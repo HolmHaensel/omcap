@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Looks and HSL colour wheel editor, stage 1 (REQ-I01, REQ-I04): look cards with live thumbnails, intensity blend (`0–100%`), 12-sector OM-style colour wheel (H/S/L `−7…+7`, All mode, Undo/Redo, A/B compare, Pick colour eyedropper), `COLOR1–3` slots and user looks ("My looks") persisted on the server (`POST /api/hsl/looks`, `POST /api/hsl/slots`), fast downscaled server preview (`POST /api/hsl/preview`), and RAW "Brightness like camera JPG" option (`auto_bright`). Offline-tested (647 tests).
+
 ## 0.8.0 – 2026-11-24
 
 - MCP full control (REQ-F35): with `--allow-write`, `--allow-shutter`, `--allow-erase` an assistant can focus, run live view, Playback, connect, shoot, record and erase; every camera change is a dry-run first and needs `confirm=true`. USB- and Wi-Fi-tested; time lapse, AE BKT, long exposure and erase offline-tested.

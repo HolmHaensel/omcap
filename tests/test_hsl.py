@@ -121,6 +121,32 @@ class HslTests(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(out)),
                              ["a_hsl.jpg", "a_hsl_sheet.jpg", "a_hsl_wheel.jpg"])
 
+    def test_intensity_blend_and_validation(self):
+        img = patch((0.7, 0.3, 0.3))
+        p = prof(red={"h": 4})
+        out0 = hsl.apply_hsl(img, p, intensity=0.0)
+        self.assertLess(np.abs(out0 - img).max(), 1e-6)
+        out_half = hsl.apply_hsl(img, p, intensity=0.5)
+        out_full = hsl.apply_hsl(img, p, intensity=1.0)
+        h0, h_half, h_full = lch(img[0, 0])[2], lch(tuple(out_half[0, 0]))[2], lch(tuple(out_full[0, 0]))[2]
+        self.assertAlmostEqual(h0 - h_half, (h0 - h_full) * 0.5, delta=0.5)
+        for bad in (-0.1, 1.1, True, "0.5"):
+            with self.assertRaises(ValueError):
+                hsl.apply_hsl(img, p, intensity=bad)
+
+    def test_preview_downscale_and_render(self):
+        import imageio.v2 as imageio
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, "big.jpg")
+            rng = np.random.RandomState(4)
+            imageio.imwrite(src, (rng.rand(120, 240, 3) * 255).astype(np.uint8))
+            small, is_raw = hsl.read_preview_source(src, max_width=80)
+            self.assertFalse(is_raw)
+            self.assertEqual(small.shape, (40, 80, 3))
+            u8 = hsl.render_preview(small, prof(red={"s": 5}), intensity=0.5)
+            self.assertEqual(u8.dtype, np.uint8)
+            self.assertEqual(u8.shape, (40, 80, 3))
+
 
 if __name__ == "__main__":
     unittest.main()

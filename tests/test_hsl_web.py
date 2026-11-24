@@ -82,6 +82,32 @@ class HslWebTests(unittest.TestCase):
             threading.Event().wait(0.05)
         self.assertTrue(os.path.isfile(target))
 
+    def test_preview_endpoint(self):
+        code, b = self.call("/api/hsl/preview", {
+            "name": "a.jpg", "profile": "Teal & orange", "intensity": 0.5, "max_width": 64
+        })
+        self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+
+    def test_my_looks_and_slots(self):
+        p = {"name": "Sunset", "sectors": {"orange": {"h": 1, "s": 4, "l": 1}}}
+        code, b = self.call("/api/hsl/looks", {"action": "save", "look": p})
+        self.assertEqual(code, 200)
+        looks = json.loads(b)["my_looks"]
+        self.assertEqual(len(looks), 1)
+        self.assertEqual(looks[0]["name"], "Sunset")
+        code, b = self.call("/api/hsl", {"name": "a.jpg", "profile": "Sunset", "intensity": 0.5})
+        self.assertEqual(code, 200)
+        code, b = self.call("/api/hsl/slots", {"slot": 1, "profile": p})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["slots"][1]["sectors"]["orange"]["s"], 4)
+        code, b = self.call("/api/hsl/presets")
+        data = json.loads(b)
+        self.assertEqual(len(data["my_looks"]), 1)
+        self.assertEqual(data["slots"][1]["sectors"]["orange"]["s"], 4)
+        code, b = self.call("/api/hsl/looks", {"action": "delete", "id": looks[0]["id"]})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["my_looks"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

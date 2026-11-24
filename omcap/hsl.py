@@ -116,6 +116,12 @@ def save_profile(path, profile):
         json.dump(data, f, indent=2)
 
 
+def load_presets():
+    """Return the list of built-in preset dicts from PRESET_FILE."""
+    with open(PRESET_FILE, encoding="utf-8") as f:
+        return [validate_profile(p) for p in json.load(f)["presets"]]
+
+
 def load_profile(path_or_name):
     """Name of a preset (hsl_presets.json), or path to a profile/slot JSON.
     For a slot file the first slot counts; 'file.json#2' picks slot 2."""
@@ -197,19 +203,29 @@ def _sector_weights(h):
     return idx[pos % 12], idx[nxt], t
 
 
-def apply_hsl(rgb_float, profile, dtype=np.float32):
+def apply_hsl(rgb_float, profile, dtype=np.float32, intensity=1.0):
     """rgb_float: H x W x 3 (or ... x 3), sRGB 0..1. Returns the same shape.
 
-    float32 math halves memory and time; it stays within 1 LSB of 16-bit output (tests/test_hsl.py)."""
+    intensity (0.0..1.0) scales the hue, saturation and lightness shifts.
+    float32 math halves memory and time; it stays within 1 LSB of 16-bit output (tests/test_hsl.py).
+    """
     prof = validate_profile(profile)
+    if isinstance(intensity, bool) or not isinstance(intensity, (int, float)):
+        raise ValueError("intensity must be a number 0..1")
+    k = float(intensity)
+    if not 0.0 <= k <= 1.0:
+        raise ValueError("intensity out of range 0..1")
     rgb = np.asarray(rgb_float, dtype=dtype)
     if rgb.shape[-1] != 3:
         raise ValueError("last axis must be 3 (RGB)")
+    if k == 0.0:
+        return np.clip(rgb, 0.0, 1.0).copy()
     sec = prof["sectors"]
-    dh = np.array([-HUE_DEG_PER_STEP * sec[s]["h"] for s in SECTORS], dtype=dtype)
-    gain = np.array([1 + SAT_GAIN_PER_STEP * sec[s]["s"] for s in SECTORS], dtype=dtype)
+    kf = dtype(k)
+    dh = np.array([-HUE_DEG_PER_STEP * sec[s]["h"] for s in SECTORS], dtype=dtype) * kf
+    gain = 1 + (np.array([1 + SAT_GAIN_PER_STEP * sec[s]["s"] for s in SECTORS], dtype=dtype) - 1) * kf
     dl = np.array([L_NATIVE[sec[s]["l"] - SLIDER_MIN] / 1000.0 * L_STAR_PER_1000
-                   for s in SECTORS], dtype=dtype)
+                   for s in SECTORS], dtype=dtype) * kf
 
     L, C, h = srgb_to_lch(rgb, dtype)
     a, b, t = _sector_weights(h)
@@ -246,17 +262,42 @@ def wheel_chart(profile, size=360):
     return img, out
 
 
-def _read_image(path):
+def _read_image(path, auto_bright=False, half_size=False):
     ext = os.path.splitext(path)[1].lower()
     if ext in (".orf", ".dng", ".raw"):
         import rawpy   # only needed for RAW
         with rawpy.imread(path) as raw:
-            rgb = raw.postprocess(use_camera_wb=True, no_auto_bright=True,
+            rgb = raw.postprocess(use_camera_wb=True, no_auto_bright=not auto_bright,
+                                  half_size=bool(half_size),
                                   output_bps=16, output_color=rawpy.ColorSpace.sRGB)
         return rgb.astype(np.float32) / np.float32(65535.0), True  # float32: half the RAM (16 MP)
     import imageio.v2 as imageio
     img = np.asarray(imageio.imread(path))[..., :3]
     return img.astype(np.float32) / np.float32(65535.0 if img.dtype == np.uint16 else 255.0), False
+
+
+def _resize_max_width(rgb, max_width):
+    """Downscale an H x W x 3 float image to at most max_width pixels wide."""
+    if not max_width or rgb.shape[1] <= max_width:
+        return rgb
+    h, w = rgb.shape[:2]
+    nw = max(1, int(max_width))
+    nh = max(1, round(h * nw / w))
+    ys = np.linspace(0, h - 1, nh).astype(int)
+    xs = np.linspace(0, w - 1, nw).astype(int)
+    return rgb[ys[:, None], xs[None, :]]
+
+
+def read_preview_source(path, max_width=960, auto_bright=False):
+    """Load an image downscaled for fast interactive preview: (rgb_float32, is_raw)."""
+    half = bool(max_width and max_width <= 1200)
+    rgb, is_raw = _read_image(path, auto_bright=auto_bright, half_size=half)
+    return _resize_max_width(rgb, max_width), is_raw
+
+
+def render_preview(rgb_float, profile, intensity=1.0):
+    """Apply HSL at the given intensity to a preview array and return uint8 RGB."""
+    return _to_u8(apply_hsl(rgb_float, profile, intensity=intensity))
 
 
 def _to_u8(x):
