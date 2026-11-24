@@ -1078,13 +1078,25 @@ def _hsl_slots_file():
     return os.path.join(HSL_OUT, "hsl_slots.json")
 
 
-def hsl_my_looks():
-    """Return user-saved looks from HSL_OUT/my_looks.json."""
+def _atomic_json_write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _read_my_looks_locked():
     hsl = _hsl_module()
     path = _hsl_my_looks_file()
-    with _hsl_store_lock:
-        if not os.path.isfile(path):
-            return []
+    if not os.path.isfile(path):
+        return []
+    try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         out = []
@@ -1093,6 +1105,14 @@ def hsl_my_looks():
             lid = str(item.get("id") or ("my_" + re.sub(r"[^a-zA-Z0-9_-]+", "_", prof["name"]).strip("_").lower()))
             out.append({"id": lid, "name": prof["name"], "sectors": prof["sectors"]})
         return out
+    except (ValueError, OSError, json.JSONDecodeError, TypeError, AttributeError):
+        return []
+
+
+def hsl_my_looks():
+    """Return user-saved looks from HSL_OUT/my_looks.json."""
+    with _hsl_store_lock:
+        return _read_my_looks_locked()
 
 
 def hsl_save_my_look(look):
@@ -1105,48 +1125,42 @@ def hsl_save_my_look(look):
     lid = str(look.get("id") or ("my_%d" % int(time.time() * 1000)))
     entry = {"id": lid, "name": name, "sectors": prof["sectors"]}
     with _hsl_store_lock:
-        os.makedirs(HSL_OUT, exist_ok=True)
-        path = _hsl_my_looks_file()
-        existing = []
-        if os.path.isfile(path):
-            with open(path, encoding="utf-8") as f:
-                existing = json.load(f).get("looks", [])
+        existing = _read_my_looks_locked()
         updated = [e for e in existing if e.get("id") != lid]
         updated.append(entry)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"looks": updated}, f, indent=2)
-    return hsl_my_looks()
+        _atomic_json_write(_hsl_my_looks_file(), {"looks": updated})
+        return _read_my_looks_locked()
 
 
 def hsl_delete_my_look(look_id):
     """Delete a user look by id from HSL_OUT/my_looks.json."""
     lid = str(look_id or "")
     with _hsl_store_lock:
-        path = _hsl_my_looks_file()
-        if not os.path.isfile(path):
-            return []
-        with open(path, encoding="utf-8") as f:
-            existing = json.load(f).get("looks", [])
+        existing = _read_my_looks_locked()
         updated = [e for e in existing if e.get("id") != lid]
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"looks": updated}, f, indent=2)
-    return hsl_my_looks()
+        if os.path.isfile(_hsl_my_looks_file()) or updated:
+            _atomic_json_write(_hsl_my_looks_file(), {"looks": updated})
+        return _read_my_looks_locked()
+
+
+def _read_slots_locked():
+    hsl = _hsl_module()
+    path = _hsl_slots_file()
+    if os.path.isfile(path):
+        try:
+            slots = hsl.load_slots(path)
+            while len(slots) < 3:
+                slots.append(hsl.neutral_profile("COLOR%d" % (len(slots) + 1)))
+            return slots[:3]
+        except (ValueError, OSError, json.JSONDecodeError, TypeError):
+            pass
+    return [hsl.neutral_profile("COLOR%d" % (i + 1)) for i in range(3)]
 
 
 def hsl_slots():
     """Return the 3 COLOR1-3 slots from HSL_OUT/hsl_slots.json."""
-    hsl = _hsl_module()
-    path = _hsl_slots_file()
     with _hsl_store_lock:
-        if os.path.isfile(path):
-            try:
-                slots = hsl.load_slots(path)
-                while len(slots) < 3:
-                    slots.append(hsl.neutral_profile("COLOR%d" % (len(slots) + 1)))
-                return slots[:3]
-            except (ValueError, OSError, json.JSONDecodeError):
-                pass
-        return [hsl.neutral_profile("COLOR%d" % (i + 1)) for i in range(3)]
+        return _read_slots_locked()
 
 
 def hsl_save_slot(slot_idx, profile):
@@ -1156,25 +1170,24 @@ def hsl_save_slot(slot_idx, profile):
         raise ValueError("slot must be 0, 1 or 2")
     prof = hsl.validate_profile(profile)
     prof["name"] = "COLOR%d" % (slot_idx + 1)
-    slots = hsl_slots()
-    slots[slot_idx] = prof
     with _hsl_store_lock:
-        os.makedirs(HSL_OUT, exist_ok=True)
-        hsl.save_slots(_hsl_slots_file(), slots)
-    return slots
+        slots = _read_slots_locked()
+        slots[slot_idx] = prof
+        _atomic_json_write(_hsl_slots_file(), {"slots": slots})
+        return slots
 
 
 def _resolve_hsl_profile(hsl, profile):
     if isinstance(profile, dict):
         return hsl.validate_profile(profile)
     ref = str(profile or "Neutral")
-    try:
-        return hsl.load_profile(ref)
-    except ValueError:
-        for look in hsl_my_looks():
-            if look["id"] == ref or look["name"].lower() == ref.lower():
-                return hsl.validate_profile(look)
-        raise
+    for p in hsl.load_presets():
+        if p["name"].lower() == ref.lower():
+            return p
+    for look in hsl_my_looks():
+        if look["id"] == ref or look["name"].lower() == ref.lower():
+            return hsl.validate_profile(look)
+    raise ValueError("no such preset or look: %s" % ref)
 
 
 def hsl_presets():
@@ -1208,11 +1221,16 @@ def hsl_preview(name, profile, max_width=960, intensity=1.0, auto_bright=False):
     with hsl_lock:
         rgb = _hsl_preview_cache.get(key)
         if rgb is None:
+            for ckey, crgb in reversed(_hsl_preview_cache.items()):
+                if ckey[0] == src and ckey[1] == st_mtime and ckey[3] == ab and ckey[2] >= mw:
+                    rgb = hsl._resize_max_width(crgb, mw)
+                    break
+        if rgb is None:
             rgb, _ = hsl.read_preview_source(src, max_width=mw, auto_bright=ab)
             _hsl_preview_cache[key] = rgb
             while len(_hsl_preview_cache) > _HSL_CACHE_MAX:
                 _hsl_preview_cache.popitem(last=False)
-        else:
+        elif key in _hsl_preview_cache:
             _hsl_preview_cache.move_to_end(key)
         u8 = hsl.render_preview(rgb, prof, intensity=k)
     buf = io.BytesIO()
@@ -1256,14 +1274,19 @@ def hsl_out_path(name):
 
 def hsl_auto_run(dest):
     """After a save to the computer: extra _hsl.jpg in a background thread (errors go to state)."""
+    with _hsl_store_lock:
+        cfg = dict(hsl_auto)
+
     def run():
         try:
-            hsl_apply(os.path.basename(dest), hsl_auto["preset"],
-                      intensity=hsl_auto["intensity"],
-                      auto_bright=hsl_auto["auto_bright"])
-            hsl_auto["error"] = None
+            hsl_apply(os.path.basename(dest), cfg["preset"],
+                      intensity=cfg["intensity"],
+                      auto_bright=cfg["auto_bright"])
+            with _hsl_store_lock:
+                hsl_auto["error"] = None
         except (ValueError, KeyError, OSError) as e:
-            hsl_auto["error"] = str(e)
+            with _hsl_store_lock:
+                hsl_auto["error"] = str(e)
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -1547,7 +1570,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
+        data = json.loads(self.rfile.read(n) or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        return data
 
     def _local(self):
         return self.client_address[0] in ("127.0.0.1", "::1")
@@ -1867,11 +1893,12 @@ class Handler(BaseHTTPRequestHandler):
             if b.get("enabled"):
                 hsl_presets()   # clear error if numpy is missing
             k = max(0.0, min(1.0, float(1.0 if b.get("intensity") is None else b.get("intensity"))))
-            hsl_auto.update(enabled=bool(b.get("enabled")),
-                            preset=str(b.get("preset") or "Neutral"),
-                            intensity=k,
-                            auto_bright=bool(b.get("auto_bright", False)))
-            return {"auto": dict(hsl_auto)}
+            with _hsl_store_lock:
+                hsl_auto.update(enabled=bool(b.get("enabled")),
+                                preset=str(b.get("preset") or "Neutral"),
+                                intensity=k,
+                                auto_bright=bool(b.get("auto_bright", False)))
+                return {"auto": dict(hsl_auto)}
         if path == "/api/hsl/looks":
             act = b.get("action")
             if act == "save":

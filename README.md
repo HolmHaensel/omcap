@@ -34,7 +34,7 @@ on your own computer, without the internet. A new life for a great classic camer
 **Look at your pictures**
 - **Playback** with Index and Calendar display, shooting data, pinch zoom and swipe.
 - **Copy to the computer** while you shoot, or save pictures from the card later.
-- **HSL color profiles** inspired by the PEN-F COLOR mode, with a before/after view.
+- **Looks & HSL color wheel editor** inspired by the PEN-F COLOR mode (12-sector wheel H/S/L −7…+7, look cards, intensity blend, `COLOR1–3` slots, own looks, and before/after view).
 
 **Beyond the camera**
 - **Use it on a phone** in your home Wi-Fi – scan a QR code, done.

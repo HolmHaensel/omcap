@@ -108,6 +108,30 @@ class HslWebTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(b)["my_looks"], [])
 
+    def test_validation_and_corrupt_stores(self):
+        # non-dict JSON body must return 502, never 409 Not connected
+        code, _ = self.call("/api/hsl", ["not", "an", "object"])
+        self.assertEqual(code, 502)
+        # path traversal via profile string must be rejected
+        f = os.path.join(self.tmp.name, "secret.json")
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump({"name": "Leak", "sectors": {}}, fh)
+        code, _ = self.call("/api/hsl", {"name": "a.jpg", "profile": f})
+        self.assertEqual(code, 502)
+        # slot index out of bounds
+        code, _ = self.call("/api/hsl/slots", {"slot": 3, "profile": {"name": "X", "sectors": {}}})
+        self.assertEqual(code, 502)
+        # corrupt JSON files in HSL_OUT fall back safely
+        os.makedirs(server.HSL_OUT, exist_ok=True)
+        for fn in ("my_looks.json", "hsl_slots.json"):
+            with open(os.path.join(server.HSL_OUT, fn), "w", encoding="utf-8") as fh:
+                fh.write("{corrupt")
+        code, b = self.call("/api/hsl/presets")
+        self.assertEqual(code, 200)
+        data = json.loads(b)
+        self.assertEqual(data["my_looks"], [])
+        self.assertEqual(len(data["slots"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

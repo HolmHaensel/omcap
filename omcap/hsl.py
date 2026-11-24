@@ -137,13 +137,11 @@ def load_profile(path_or_name):
                 raise ValueError("slot out of range")
             return slots[idx]
         return validate_profile(data)
-    with open(PRESET_FILE, encoding="utf-8") as f:
-        presets = json.load(f)["presets"]
-    for p in presets:
+    for p in load_presets():
         if p["name"].lower() == ref.lower():
-            return validate_profile(p)
+            return p
     raise ValueError("no such preset or file: %s (presets: %s)"
-                     % (ref, ", ".join(p["name"] for p in presets)))
+                     % (ref, ", ".join(p["name"] for p in load_presets())))
 
 
 # ---------- Colour space ----------
@@ -223,7 +221,7 @@ def apply_hsl(rgb_float, profile, dtype=np.float32, intensity=1.0):
     sec = prof["sectors"]
     kf = dtype(k)
     dh = np.array([-HUE_DEG_PER_STEP * sec[s]["h"] for s in SECTORS], dtype=dtype) * kf
-    gain = 1 + (np.array([1 + SAT_GAIN_PER_STEP * sec[s]["s"] for s in SECTORS], dtype=dtype) - 1) * kf
+    gain = 1 + np.array([SAT_GAIN_PER_STEP * sec[s]["s"] for s in SECTORS], dtype=dtype) * kf
     dl = np.array([L_NATIVE[sec[s]["l"] - SLIDER_MIN] / 1000.0 * L_STAR_PER_1000
                    for s in SECTORS], dtype=dtype) * kf
 
