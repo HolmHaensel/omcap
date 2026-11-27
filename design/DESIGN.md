@@ -2,9 +2,10 @@
 
 Design canvas (private to the maintainer, ask for access): Live View, 2026-11-11; design system board
 "Quiet Precision" v0.2, 2026-11-26.
-Tokens: [`tokens.css`](tokens.css) (production values, implemented in version 0.4.0 on 2026-11-11; the build
-order at the end of this file is done). The confirmed 1.0 direction below is recorded here first; the page and
-`tokens.css` are not yet migrated to it. V4.0 tokens and components exist isolated in `omcap/web/ds/` (section below).
+Tokens: one source, [`omcap/web/ds/tokens.css`](../omcap/web/ds/tokens.css) (V4.0, Theme V1.0, Typography V1.1,
+Instrument Library V2.2, Color Controls V9.1, Detent V2.1). The 0.x page `index.html` still carries its own inline
+dark tokens from 0.4.0 until it migrates; `design/tokens.css` (the 0.4.0 copy) was removed on 2026-11-28 to avoid a
+second, older source.
 
 ## Design system 1.0: Quiet Precision (v0.2, confirmed direction 2026-11-26)
 
@@ -252,6 +253,24 @@ aperture only in A and M, EV not in iAUTO, M or SCN (p.51), ISO as `FEATURES`; B
 only one connection can set (AF mode, metering, stabilizer: USB only) are hidden on the other connection; the relative
 focus control is hidden on Wi-Fi on the real page (the gallery shows it disabled for review only).
 
+**Scale Layout V2.2 and one token source (Instrument Library V2.2, Figma 57:1312, 2026-11-28):**
+
+- Fixed Range only for ISO, aperture and EV (`allowedVariant`); shutter and Custom WB are always Center Lock.
+- Labels by rendered width (`pickLabels`, `measureLabels` in the DOM, so tabular figures and tracking count): at least
+  `--qp-label-gap` (8 px) between labels; when space runs out fewer stops are labelled, the font size stays; every
+  tick and detent stays; the active value and the range limits come first. Kelvin unit only in the large value.
+- Shutter modes: BULB, LIVE TIME and LIVECOMP leave the numeric scale (`splitModes`) and get their own access under
+  it inside the same instrument (placement provisional). Choosing a mode only requests the mode; it never starts an
+  exposure. While a mode is active the scale marker is hidden; turning the scale goes back to the last numeric time.
+- Long exposures read "30 s" (number and unit, as Figma V2.2); the E-M1 manual writes 30". Open design decision.
+- Tokens: `omcap/web/ds/tokens.css` is the single source for components and themes; `design/tokens.css` (0.4.0) was
+  removed. Older candidates in the local, untracked `out/` folder (`out/quiet-precision-v0.2/tokens.css`,
+  `out/design-phase-1/tokens.css`) are superseded and not used by anything.
+- QA (browser, no camera; Dark, Daylight, Astro Red; Center Lock and Fixed Range; 600/343/200 px): label gaps at least
+  8.0 px over every value of all five scales (198 key steps per theme and variant), active value always labelled,
+  display and detent in sync, one pulse per detent and none at the limits, no layout shift or clipping for shutter
+  values incl. modes, theme switches 0 camera commands.
+
 **Capability notes (E-M1 Mark I, fw 4.6):** Color Creator is a picture mode of the body, but hue/saturation have
 no USB or Wi-Fi property (firmware study 2026-11-24); Color Profile and the Monochrome filter strength are PEN-F
 functions and would be computed by the app (software HSL), never written to the camera.
@@ -453,7 +472,7 @@ recording a movie, read only, Wi-Fi drop-out (last good frame kept, "No signal f
 
 ## Build order for `omcap/web/index.html` (done in 0.4.0; kept as record)
 
-1. Load `design/tokens.css` (inline copy in the page) and switch colours, type and radii to tokens; dark only.
+1. Load the tokens (then `design/tokens.css`, removed 2026-11-28; inline copy in the page) and switch colours, type and radii to tokens; dark only.
 2. New page skeleton: header row, two columns (live view 1044 px max / right column 340 px), responsive
    stack below 1100 px.
 3. Live view overlays: value strip, focus status chip (amber → green), last shot bottom-right,

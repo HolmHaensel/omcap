@@ -230,7 +230,7 @@ export function formatValue(kind, stop) {
   if (stop.special) return { prefix: "", text: label, unit: "", word: true };
   switch (kind) {
     case "aperture": return { prefix: "ƒ", text: label, unit: "" };
-    case "shutter": return { prefix: "", text: /"$/.test(label) ? label : `1/${label}`, unit: "" };
+    case "shutter": return /"$/.test(label) ? { prefix: "", text: label.slice(0, -1), unit: "s" } : { prefix: "", text: `1/${label}`, unit: "" };
     case "ev": {
       const n = parseFloat(stop.value);
       if (!Number.isFinite(n)) return { prefix: "", text: label, unit: "" };
@@ -288,21 +288,100 @@ function stateClass(phase) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Precision Scale (Center Lock default, Fixed Range alternative)
+// Scale Layout V2.2 (Figma 57:1312): variant per parameter, labels by measured width, shutter modes apart
+// ---------------------------------------------------------------------------------------------
+
+/** Fixed Range only where the whole valid range can be shown sensibly; everything else is Center Lock. */
+export const FIXED_RANGE_KINDS = new Set(["iso", "aperture", "ev"]);
+
+/** The variant a scale may use: Fixed Range only for ISO, aperture and EV (and correction axes). */
+export function allowedVariant(kind, wanted) {
+  return wanted === "fixed" && (FIXED_RANGE_KINDS.has(kind) || kind === "axis") ? "fixed" : "center";
+}
+
+/**
+ * Split a camera list into numeric stops (on the scale) and categorical modes (own access in the same
+ * instrument). Shutter: BULB, LIVE TIME, LIVECOMP are modes, not exposure times. Other kinds keep their
+ * semantic stops on the scale (ISO AUTO/LOW are short and sit at the end with a gap).
+ * Returns index lists into the full camera list; nothing is dropped.
+ */
+export function splitModes(kind, stops) {
+  const numeric = [];
+  const modes = [];
+  stops.forEach((s, i) => ((kind === "shutter" && s.special) ? modes : numeric).push(i));
+  return { numeric, modes };
+}
+
+/**
+ * Which tick labels to show (Scale Layout V2.2). Every tick stays; only labels thin out.
+ *   xs:     tick centre positions (px), widths: measured label widths (px)
+ *   eligible(i): may this tick carry a label (main values, semantic words, the active value)
+ *   active: index of the current value (always labelled), gap: minimum free space between labels
+ * Priority: the active value, then the range limits, then the other eligible ticks by distance from the
+ * active one. A label is shown only if it keeps `gap` px to every label already placed.
+ */
+export function pickLabels(xs, widths, eligible, active, gap = 8) {
+  const n = xs.length;
+  const order = [];
+  if (active >= 0 && active < n) order.push(active);
+  for (const e of [0, n - 1]) if (e !== active && e >= 0 && eligible(e)) order.push(e);
+  const rest = [];
+  for (let i = 0; i < n; i++) if (i !== active && i !== 0 && i !== n - 1 && eligible(i)) rest.push(i);
+  rest.sort((a, b) => Math.abs(a - active) - Math.abs(b - active) || a - b);
+  order.push(...rest);
+  const placed = [];
+  const shown = new Set();
+  for (const i of order) {
+    const l = xs[i] - widths[i] / 2;
+    const r = xs[i] + widths[i] / 2;
+    if (placed.every(([pl, pr]) => r + gap <= pl || l >= pr + gap)) { placed.push([l, r]); shown.add(i); }
+  }
+  return shown;
+}
+
+/**
+ * Rendered widths (px) of scale labels, measured in the DOM with the label's own classes, so tabular figures,
+ * tracking and the loaded font count exactly as drawn (a canvas measure misses font-variant-numeric).
+ */
+export function measureLabels(strip, items) {
+  const box = document.createElement("div");
+  box.style.cssText = "position:absolute;visibility:hidden;left:0;top:0;white-space:nowrap";
+  strip.appendChild(box);
+  const widths = items.map(({ text, special }) => {
+    const t = document.createElement("span");
+    t.className = special ? "qp-tick special" : "qp-tick";
+    t.style.cssText = "position:static;display:inline-block;width:auto;height:auto;margin:0;transform:none";
+    const l = document.createElement("span");
+    l.className = "qp-tick-label qp-num";
+    l.style.cssText = "position:static;width:auto;left:auto;top:auto;visibility:visible";
+    l.textContent = text;
+    t.appendChild(l);
+    box.appendChild(t);
+    return l.getBoundingClientRect().width;
+  });
+  box.remove();
+  return widths;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Precision Scale (Center Lock default, Fixed Range alternative for ISO / aperture / EV)
 // ---------------------------------------------------------------------------------------------
 
 /**
- * mountScale(host, {state, label, variant, format, ends, onRequest})
+ * mountScale(host, {state, kind, label, variant, format, ends, feedback, detent, onRequest})
  *   state:      ValueState; its stops carry major/special flags (see stopsFor)
- *   variant:    "center" (Center Lock, standard) or "fixed" (Fixed Range, alternative)
+ *   kind:       aperture | shutter | iso | ev | kelvin | axis; decides the allowed variant and the mode split
+ *   variant:    "center" (Center Lock, standard) or "fixed" (Fixed Range, only ISO, aperture, EV)
  *   ends:       optional [left, right] end labels (Precision Axis)
- *   onRequest:  called with the requested camera value on every detent (tap, drag, wheel, key, crown); the caller
- *               sends it through a command gate, so fast turning does not queue stale commands.
+ *   onRequest:  called with the requested camera value on every detent (tap, drag, wheel, key, crown) and on a
+ *               mode choice; the caller sends it through a command gate. Choosing a mode never starts an exposure.
  * Direct operation only: drag, swipe, tap, wheel/trackpad, arrow keys and crown on the scale; no extra slider.
  * Detents only: the scale never rests between two values and does not coast after release.
  */
 export function mountScale(host, opts) {
-  const o = { variant: "center", format: (s) => s.label, label: "Value", ...opts };
+  const o = { variant: "center", format: (s) => s.label, label: "Value", kind: "value", ...opts };
+  o.variant = allowedVariant(o.kind, o.variant);
+  const wrap = el("div", "qp-scale-wrap");
   const root = el("div", "qp-scale");
   root.dataset.variant = o.variant;
   root.tabIndex = 0;
@@ -315,57 +394,86 @@ export function mountScale(host, opts) {
     root.classList.add("qp-axis-scale");
     root.append(el("span", "qp-axis-end left", o.ends[0]), el("span", "qp-axis-end right", o.ends[1]));
   }
-  host.appendChild(root);
+  const modeRow = el("div", "qp-scale-modes");
+  modeRow.setAttribute("role", "radiogroup");
+  modeRow.setAttribute("aria-label", `${o.label} modes`);
+  wrap.append(root, modeRow);
+  host.appendChild(wrap);
 
-  let xs = [];          // strip position of every stop (px)
+  let split = splitModes(o.kind, o.state.stops); // indices into the full camera list
+  let xs = [];          // strip position of every numeric stop (px)
+  let widths = [];      // measured label width of every numeric stop (px)
   let pointer = null;   // {x, startX, moved, target}
 
   const step = () => parseFloat(getComputedStyle(root).getPropertyValue("--qp-tick-step")) || 41;
+  const view = () => split.numeric.map((i) => o.state.stops[i]);
+  const fullIndex = () => o.state.shownIndex;
+  const viewIndexOf = (fi) => split.numeric.indexOf(fi);
 
-  // One detent per camera value. A detent changes value display, scale position and marker together.
+  // One detent per numeric camera value. A detent changes value display, scale position and marker together.
   const engine = createDetent({
-    count: o.state.stops.length,
-    index: Math.max(0, o.state.shownIndex),
+    count: split.numeric.length,
+    index: Math.max(0, viewIndexOf(fullIndex())),
     config: o.detent,
-    onDetent: (i, dir, source) => {
-      o.feedback?.pulse(source);
-      const s = o.state.stops[i];
-      o.state.request(s.value);
-      render();
-      o.onRequest?.(s.value, source);
-    },
+    onDetent: (vi, dir, source) => choose(split.numeric[vi], source),
   });
 
+  function choose(fi, source) {
+    o.feedback?.pulse(source);
+    const s = o.state.stops[fi];
+    o.state.request(s.value);
+    render();
+    o.onRequest?.(s.value, source);
+  }
+
   function computeXs() {
-    const base = scaleLayout(o.state.stops, step());
+    const base = scaleLayout(view(), step());
     xs = o.variant === "fixed" ? fitLayout(base, root.clientWidth, o.ends ? 36 : 24) : base;
+    widths = measureLabels(strip, view().map((s) => ({ text: s.special ? s.label : o.format(s), special: s.special })));
   }
 
   function build() {
     strip.textContent = "";
-    o.state.stops.forEach((s, i) => {
+    view().forEach((s, vi) => {
       const t = el("button", "qp-tick");
       t.type = "button";
       t.tabIndex = -1;
-      t.dataset.i = i;
+      t.dataset.i = vi;
       t.dataset.value = s.value;
       t.setAttribute("aria-label", o.format(s));
       if (s.special) t.classList.add("special");
-      else if (stopIsMajor(o.state.stops, i)) t.classList.add("major");
+      else if (stopIsMajor(view(), vi)) t.classList.add("major");
       t.appendChild(el("span", "qp-tick-label qp-num", s.special ? s.label : o.format(s)));
       strip.appendChild(t);
     });
+    modeRow.textContent = "";
+    modeRow.hidden = split.modes.length === 0;
+    for (const fi of split.modes) {
+      const s = o.state.stops[fi];
+      const b = el("button", "qp-mode", s.label);
+      b.type = "button";
+      b.dataset.fi = fi;
+      b.dataset.value = s.value;
+      b.setAttribute("role", "radio");
+      modeRow.appendChild(b);
+    }
     computeXs();
   }
 
-  function layout(i) {
+  function layout(vi) {
     const w = root.clientWidth;
     const ticks = strip.children;
+    const onScale = viewIndexOf(fullIndex()) >= 0;
+    const eligible = (k) => ticks[k].classList.contains("major") || ticks[k].classList.contains("special");
+    const gap = parseFloat(getComputedStyle(root).getPropertyValue("--qp-label-gap")) || 8;
+    const shown = pickLabels(xs, widths, eligible, onScale ? vi : -1, gap);
     for (let k = 0; k < ticks.length; k++) {
       ticks[k].style.transform = `translateX(${xs[k]}px)`;
-      ticks[k].classList.toggle("active", k === i);
+      ticks[k].classList.toggle("active", onScale && k === vi);
+      ticks[k].classList.toggle("labelled", shown.has(k));
     }
-    const x = xs[i] ?? 0;
+    marker.hidden = !onScale;
+    const x = xs[vi] ?? 0;
     if (o.variant === "fixed") {
       strip.style.transform = "";
       marker.style.transform = `translateX(${x}px)`;
@@ -373,18 +481,25 @@ export function mountScale(host, opts) {
       strip.style.transform = `translateX(${centerLockOffset(x, w)}px)`;
       marker.style.transform = `translateX(${w / 2}px)`;
     }
+    const fi = fullIndex();
+    for (const b of modeRow.children) {
+      const on = +b.dataset.fi === fi;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    }
   }
 
   function render() {
-    const i = o.state.shownIndex;
-    if (i >= 0 && i !== engine.index) engine.set(i); // readback or list change: no pulse
+    const fi = fullIndex();
+    const vi = viewIndexOf(fi);
+    if (vi >= 0 && vi !== engine.index) engine.set(vi); // readback or list change: no pulse
     root.className = `qp-scale ${o.ends ? "qp-axis-scale " : ""}${stateClass(o.state.phase)}${pointer?.moved ? " dragging" : ""}`;
     root.dataset.phase = o.state.phase;
     root.setAttribute("aria-valuemin", 0);
-    root.setAttribute("aria-valuemax", o.state.stops.length - 1);
-    root.setAttribute("aria-valuenow", Math.max(0, i));
-    const s = o.state.stops[i];
-    root.setAttribute("aria-valuetext", s ? `${o.format(s)}, ${o.state.phase}` : "unknown");
+    root.setAttribute("aria-valuemax", split.numeric.length - 1);
+    root.setAttribute("aria-valuenow", Math.max(0, engine.index));
+    const s = o.state.stops[fi];
+    root.setAttribute("aria-valuetext", s ? `${s.special ? s.label : o.format(s)}, ${o.state.phase}` : "unknown");
     root.setAttribute("aria-busy", o.state.phase === "pending" ? "true" : "false");
     layout(engine.index);
   }
@@ -408,7 +523,12 @@ export function mountScale(host, opts) {
     pointer = null;
     if (!p.moved) {
       const t = p.target.closest?.(".qp-tick"); // tap on a tick: one jump; elsewhere: nothing
-      if (t) engine.jump(+t.dataset.i, "tap");
+      if (t) {
+        const vi = +t.dataset.i;
+        // From a mode back to the same numeric value: no detent travelled, but a new choice
+        if (vi === engine.index && viewIndexOf(fullIndex()) < 0) choose(split.numeric[vi], "tap");
+        else engine.jump(vi, "tap");
+      }
     }
     render();
   };
@@ -423,7 +543,13 @@ export function mountScale(host, opts) {
     const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (k) { e.preventDefault(); engine.step(k, "key"); }
     else if (e.key === "Home") { e.preventDefault(); engine.jump(0, "key"); }
-    else if (e.key === "End") { e.preventDefault(); engine.jump(o.state.stops.length - 1, "key"); }
+    else if (e.key === "End") { e.preventDefault(); engine.jump(split.numeric.length - 1, "key"); }
+  });
+  // Mode access: a categorical choice inside the same instrument. It only sets the shutter mode; no exposure.
+  modeRow.addEventListener("click", (e) => {
+    const b = e.target.closest(".qp-mode");
+    if (!b || +b.dataset.fi === fullIndex()) return;
+    choose(+b.dataset.fi, "tap");
   });
   const ro = new ResizeObserver(() => { computeXs(); render(); });
   ro.observe(root);
@@ -431,14 +557,20 @@ export function mountScale(host, opts) {
   build();
   render();
   return {
-    el: root,
+    el: wrap,
     render,
     engine,
     /** Digital Crown or another rotary input; native=true when the platform already gives crown haptics. */
     crown(delta, native = false) { return engine.crown(delta, native ? "crown-native" : "crown"); },
-    setStops(stops) { o.state.setStops(stops); engine.setCount(o.state.stops.length, Math.max(0, o.state.shownIndex)); build(); render(); },
-    setVariant(v) { o.variant = v; root.dataset.variant = v; build(); render(); },
-    destroy() { ro.disconnect(); root.remove(); },
+    setStops(stops) {
+      o.state.setStops(stops);
+      split = splitModes(o.kind, o.state.stops);
+      engine.setCount(split.numeric.length, Math.max(0, viewIndexOf(fullIndex())));
+      build(); render();
+    },
+    setVariant(v) { o.variant = allowedVariant(o.kind, v); root.dataset.variant = o.variant; build(); render(); },
+    get variant() { return o.variant; },
+    destroy() { ro.disconnect(); wrap.remove(); },
   };
 }
 
@@ -458,7 +590,7 @@ export function mountAxis(host, opts) {
     root.appendChild(empty);
     return { el: root, render() {}, destroy() { root.remove(); } };
   }
-  const scale = mountScale(root, { state: opts.state, label: opts.label, variant: "fixed", ends: opts.ends,
+  const scale = mountScale(root, { state: opts.state, label: opts.label, kind: "axis", variant: "fixed", ends: opts.ends,
     feedback: opts.feedback, detent: opts.detent, onRequest: opts.onRequest });
   return { el: root, render: scale.render, crown: scale.crown, destroy() { scale.destroy(); root.remove(); } };
 }
@@ -641,7 +773,7 @@ export function mountRelative(host, opts) {
 
 export const QCP_PARAMS = [
   { key: "aperture", label: "APERTURE", kind: "aperture", scaleFmt: (s) => s.label },
-  { key: "shutter", label: "SHUTTER", kind: "shutter", scaleFmt: (s) => s.label },
+  { key: "shutter", label: "SHUTTER", kind: "shutter", scaleFmt: (s) => (/"$/.test(s.label) ? `${s.label.slice(0, -1)} s` : s.label) },
   { key: "iso", label: "ISO", kind: "iso", scaleFmt: (s) => s.label },
   { key: "ev", label: "EV", kind: "ev", scaleFmt: (s) => formatValue("ev", s).text },
 ].map((p) => ({ ...p, fmt: (s) => valueText(formatValue(p.kind, s)) }));
@@ -716,7 +848,7 @@ export function mountQCP(host, opts) {
       } else if (o.values[o.active]) {
         const p = QCP_PARAMS.find((x) => x.key === o.active);
         inst = mountScale(scaleHost, {
-          state: o.values[o.active], label: p.label, variant: o.variant || "center", format: p.scaleFmt,
+          state: o.values[o.active], label: p.label, kind: p.kind, variant: o.variant || "center", format: p.scaleFmt,
           feedback: o.feedback, detent: o.detent,
           onRequest: (v, src) => { o.onRequest?.(p.key, v, src); render(false); },
         });

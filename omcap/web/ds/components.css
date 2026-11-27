@@ -56,7 +56,8 @@
   font-variant-numeric: tabular-nums; color: var(--qp-muted); }
 .qp-tick.active .qp-tick-label { color: var(--qp-accent); }
 /* Minor ticks carry no label; majors and semantic values do (Every tick has a purpose) */
-.qp-tick:not(.major):not(.special) .qp-tick-label { display: none; }
+/* Labels by measured width (Scale Layout V2.2): every tick stays, only labels thin out; visibility keeps metrics */
+.qp-tick:not(.labelled) .qp-tick-label { visibility: hidden; }
 .qp-tick.special::before { width: 5px; height: 5px; border-radius: 50%; left: 10px; top: 21px; }
 .qp-tick.special .qp-tick-label { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); }
 .qp-tick.active::before { background: var(--qp-accent); }
@@ -217,3 +218,15 @@
 @container (max-width: 220px) {
   .qp-scp-expo, .qp-scp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Shutter modes (BULB, LIVE TIME, LIVECOMP): categorical access inside the same instrument, under the scale.
+   Placement provisional (Scale Layout V2.2 study). A mode choice sets the mode only; it never starts an exposure. */
+.qp-scale-wrap { display: grid; }
+.qp-scale-modes { display: flex; justify-content: space-around; gap: var(--qp-target-gap); flex-wrap: wrap;
+  border-top: 1px solid var(--qp-panel-line); margin-top: 2px; padding-top: 4px; }
+.qp-mode { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-muted); background: none; border: 0;
+  min-height: var(--qp-touch-min); padding: 0 10px; cursor: pointer; white-space: nowrap; position: relative; }
+.qp-mode.active { color: var(--qp-accent); }
+.qp-mode.active::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 24px; height: 2px; margin-left: -12px;
+  background: var(--qp-accent); }
+.qp-mode:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; border-radius: 4px; }

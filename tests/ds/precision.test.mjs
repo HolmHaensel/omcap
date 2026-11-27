@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, normStops, indexOfValue, clampIndex, centerLockOffset, dragToX, fitLayout, scaleLayout, nearestStop,
   stopsFor, isMainValue, shutterSeconds, stopIsMajor, ringLabels, formatValue, valueText,
+  allowedVariant, splitModes, pickLabels,
   angleToSegment, segmentAngle, radiusToValue, valueToRadius } from "../../omcap/web/ds/precision.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
@@ -190,7 +191,7 @@ test("value typography: aperture sign as prefix, one EV sign rule with a real mi
   assert.deepEqual(formatValue("aperture", { value: "2.8", label: "2.8" }), { prefix: "ƒ", text: "2.8", unit: "" });
   assert.equal(t("aperture", "22"), "ƒ22");
   assert.equal(t("shutter", "8000"), "1/8000");
-  assert.equal(t("shutter", '60"'), '60"');
+  assert.equal(t("shutter", '60"'), "60 s");   // long exposures as number + unit (Figma V2.2)
   assert.equal(t("ev", "-0.3"), "−0.3");   // real minus sign
   assert.equal(t("ev", "0.0"), "±0.0");
   assert.equal(t("ev", "+1.7"), "+1.7");
@@ -199,4 +200,67 @@ test("value typography: aperture sign as prefix, one EV sign rule with a real mi
   // the camera value is untouched: only the display changes
   const ev = stopsFor("ev", ["-0.3", "0.0"]);
   assert.deepEqual(ev.map((s) => s.value), ["-0.3", "0.0"]);
+});
+
+// ---- Scale Layout V2.2 ----
+
+test("Fixed Range only for ISO, aperture and EV; shutter and Custom WB stay Center Lock", () => {
+  for (const k of ["iso", "aperture", "ev"]) assert.equal(allowedVariant(k, "fixed"), "fixed", k);
+  for (const k of ["shutter", "kelvin", "value"]) assert.equal(allowedVariant(k, "fixed"), "center", k);
+  assert.equal(allowedVariant("iso", "center"), "center");
+});
+
+test("shutter modes are split from numeric times; nothing is dropped, other kinds keep their stops", () => {
+  const sh = stopsFor("shutter", FX.props.shutspeedvalue.values);
+  const { numeric, modes } = splitModes("shutter", sh);
+  assert.deepEqual(modes.map((i) => sh[i].label), ["LIVECOMP", "LIVE TIME", "BULB"]);
+  assert.equal(numeric.length + modes.length, sh.length);
+  assert.ok(numeric.every((i) => !sh[i].special));
+  const iso = stopsFor("iso", FX.props.isospeedvalue.values);
+  assert.equal(splitModes("iso", iso).modes.length, 0);   // AUTO and LOW stay on the ISO scale
+});
+
+function labelsFor(values, step, charW, activeValue) {
+  const st = stopsFor("kelvin", values);
+  const xs = scaleLayout(st, step);
+  const widths = st.map((s) => s.label.length * charW);
+  const active = st.findIndex((s) => s.value === activeValue);
+  const shown = pickLabels(xs, widths, (i) => st[i].major, active, 8);
+  return { st, xs, widths, shown, active };
+}
+function assertNoCollision({ xs, widths, shown }) {
+  const iv = [...shown].map((i) => [xs[i] - widths[i] / 2, xs[i] + widths[i] / 2]).sort((a, b) => a[0] - b[0]);
+  for (let k = 1; k < iv.length; k++) assert.ok(iv[k][0] - iv[k - 1][1] >= 8 - 1e-9, `gap ${iv[k][0] - iv[k - 1][1]}`);
+}
+
+test("labels never overlap (>= 8 px), with 4- and 5-digit Kelvin, at wide and narrow tick spacing", () => {
+  const K = FX.wb.custom_kelvin.values.map(String);
+  for (const step of [41, 24]) {                 // Center Lock spacing and a narrow Fixed-Range-like spacing
+    for (const active of ["2000", "5400", "9800", "14000"]) {
+      const r = labelsFor(K, step, 7.5, active);
+      assertNoCollision(r);
+      assert.ok(r.shown.has(r.active), `active ${active} labelled`);
+    }
+  }
+});
+
+test("label frequency drops when space shrinks; every tick (detent) stays", () => {
+  const K = FX.wb.custom_kelvin.values.map(String);
+  const wide = labelsFor(K, 41, 7.5, "5400");
+  const narrow = labelsFor(K, 20, 7.5, "5400");
+  assert.ok(narrow.shown.size < wide.shown.size, `${narrow.shown.size} < ${wide.shown.size}`);
+  assert.equal(narrow.xs.length, K.length);      // no detent removed
+  assert.equal(wide.xs.length, K.length);
+});
+
+test("active value and range limits take priority; no value beyond the maximum", () => {
+  const K = FX.wb.custom_kelvin.values.map(String);
+  const r = labelsFor(K, 41, 7.5, "14000");
+  assert.ok(r.shown.has(r.st.length - 1));       // 14000 = active = limit
+  assert.ok(r.shown.has(0));                     // 2000 limit labelled too
+  assert.equal(r.st[r.st.length - 1].value, "14000");
+  // a minor active value is labelled even though minors normally are not
+  const m = labelsFor(K, 41, 7.5, "5400");
+  assert.equal(r.st[m.active].major, false);
+  assert.ok(m.shown.has(m.active));
 });

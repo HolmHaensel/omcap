@@ -102,6 +102,9 @@
     <label><input type="checkbox" id="simRefuse"> Simulated camera refuses the next value</label>
     <label><input type="checkbox" id="simSlow" checked> Slow readback (900 ms)</label>
   </div>
+  <p class="note">Fixed Range only for ISO, aperture and EV; shutter and Custom WB stay Center Lock. Labels thin out by
+    measured width (8 px gap), every tick stays. Shutter modes BULB, LIVE TIME, LIVECOMP have their own access under the
+    scale (placement provisional); choosing one never starts an exposure.</p>
   <p class="note">Every tick is one value from the camera's own list; long ticks with labels are main values (full stops,
     ISO doublings, whole EV, every 1000 K), short ticks real intermediate stops. AUTO, LOW, BULB and LIVE modes are semantic
     values set apart by a gap. Nothing is added at the ends. Swipe, drag, tap or arrow keys.</p>
@@ -269,7 +272,7 @@ for (const p of QCP_PARAMS) {
   const st = states[p.key];
   box.innerHTML = `<span class="qp-param-label">${p.label} · ${st.stops.length} camera values · ${st.stops.filter((s) => s.major).length} main · ${st.stops.filter((s) => s.special).length} special</span>`;
   $("#scales").appendChild(box);
-  const api = mountScale(box, { state: st, label: p.label, format: p.scaleFmt, feedback: fb, onRequest: () => simulateCamera(p.key) });
+  const api = mountScale(box, { state: st, label: p.label, kind: p.kind, format: p.scaleFmt, feedback: fb, onRequest: () => simulateCamera(p.key) });
   box.addEventListener("pointerdown", () => { crownFocus = api; }); box.addEventListener("focusin", () => { crownFocus = api; });
   scaleApis.push(api);
   views.add(api.render);
@@ -325,7 +328,7 @@ views.add(wbSel.render);
 const kBox = document.createElement("div");
 kBox.innerHTML = `<span class="qp-param-label">CUSTOM WB · ${states.kelvin.stops.length} values from the body (USB) · Wi-Fi: no Kelvin property</span>`;
 $("#scpWb").appendChild(kBox);
-const kScale = mountScale(kBox, { state: states.kelvin, label: "Custom WB", format: (s) => s.label, feedback: fb, onRequest: () => simulateCamera("kelvin") });
+const kScale = mountScale(kBox, { state: states.kelvin, label: "Custom WB", kind: "kelvin", format: (s) => s.label, feedback: fb, onRequest: () => simulateCamera("kelvin") });
 views.add(kScale.render);
 views.add(() => { kBox.querySelector(".qp-param-label").dataset.k = states.kelvin.shown; });
 for (const [label, ends] of [["WB CORRECTION A–B", ["A", "B"]], ["WB CORRECTION G–M", ["G", "M"]]]) {
