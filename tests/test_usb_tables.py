@@ -13,6 +13,11 @@ class Tables(unittest.TestCase):
         names = usb_camera._table_names("d003")(["2", "32770", "1", "32769", "99"])
         self.assertEqual(names, {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF"})
 
+    def test_white_balance_names(self):
+        full = [str(i) for i in range(1, 14)]
+        self.assertEqual(usb_camera._wb_names(full)["13"], "CWB")
+        self.assertEqual(usb_camera._wb_names(["1"]), {"1": "AUTO"})  # Color Creator offers AUTO only
+
     def test_confirmed_values(self):
         t = usb_camera.USB_TABLES
         self.assertEqual((t["d004"]["2"], t["d00d"]["290"], t["d01a"]["32772"], t["d005"]["2"]),
