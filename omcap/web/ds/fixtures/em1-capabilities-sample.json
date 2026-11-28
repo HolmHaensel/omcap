@@ -427,7 +427,8 @@
     "kelvin": null,
     "wifi": "256",
     "usb": 9,
-    "icon": "wb-custom-1"
+    "icon": "wb-custom-1",
+    "group": "custom"
    },
    {
     "key": "wb2",
@@ -436,7 +437,8 @@
     "kelvin": null,
     "wifi": "257",
     "usb": 10,
-    "icon": "wb-custom-2"
+    "icon": "wb-custom-2",
+    "group": "custom"
    },
    {
     "key": "wb3",
@@ -445,7 +447,8 @@
     "kelvin": null,
     "wifi": "258",
     "usb": 11,
-    "icon": "wb-custom-3"
+    "icon": "wb-custom-3",
+    "group": "custom"
    },
    {
     "key": "wb4",
@@ -454,7 +457,8 @@
     "kelvin": null,
     "wifi": "259",
     "usb": 12,
-    "icon": "wb-custom-4"
+    "icon": "wb-custom-4",
+    "group": "custom"
    },
    {
     "key": "cwb",
@@ -463,7 +467,8 @@
     "kelvin": "custom",
     "wifi": "512",
     "usb": 13,
-    "icon": "wb-kelvin"
+    "icon": "wb-kelvin",
+    "group": "custom"
    }
   ],
   "custom_kelvin": {
@@ -558,5 +563,18 @@
    "lens": null,
    "_source": "No power-zoom control over USB or Wi-Fi; app loupe zoom (REQ-F53/F55) is a view, not a lens zoom."
   }
+ },
+ "modes": {
+  "_source": "What the body lets the user set per shooting mode: omcap/web/index.html FEATURES (inMode) and E-M1 manual p.51. Capability data, not a rule for other bodies (some allow EV in M with Auto ISO).",
+  "P": ["iso", "ev", "wb"],
+  "A": ["aperture", "iso", "ev", "wb"],
+  "S": ["shutter", "iso", "ev", "wb"],
+  "M": ["aperture", "shutter", "iso", "wb"]
+ },
+ "aspect": {
+  "_source": "E-M1 manual p.71 (Setting the image aspect): 4:3 (standard), 16:9, 3:2, 1:1, 3:4. No USB or Wi-Fi property known: set on the body.",
+  "values": ["4:3", "16:9", "3:2", "1:1", "3:4"],
+  "current": "4:3",
+  "remote": false
  }
 }

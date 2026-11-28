@@ -84,7 +84,8 @@
   min-height: var(--qp-touch); padding: 12px 2px; border-radius: 8px; }
 .qp-scp-tile > .qp-icon { flex: none; }
 .qp-scp-tile-value { font: var(--qp-body); text-align: center; overflow-wrap: anywhere; }
-.qp-scp-tile.unavailable { color: var(--qp-muted); cursor: not-allowed; outline: 1px dashed var(--qp-panel-line); outline-offset: -2px; }
+.qp-scp-tile.unavailable { color: var(--qp-muted); cursor: not-allowed; } /* no frame: muted and marked with " ·" */
+.qp-scp-tile.selected, .qp-scp-expo-item.selected .qp-scp-expo-value, .qp-scp-expo-item.selected .qp-param-label { color: var(--qp-accent); }
 .qp-scp-tile.unavailable .qp-scp-tile-value::after { content: " ·"; }
 .qp-scp-foot { display: flex; justify-content: space-between; padding-top: 18px; font: var(--qp-body); }
 .qp-scp-foot span:last-child { color: var(--qp-muted); }
@@ -124,8 +125,13 @@
 .qp-divider:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: -2px; }
 .qp-shell:not([data-layout^="split"]) { grid-template-columns: 1fr; }
 .qp-shell:not([data-layout^="split"]) .qp-divider, .qp-shell:not([data-layout^="split"]) .qp-side { display: none; }
-.qp-shell[data-layout="split-vertical"] { grid-template-columns: 1fr; grid-template-rows: minmax(0, 45%) 0 minmax(0, 1fr); }
-.qp-shell[data-layout="split-vertical"] .qp-divider { display: none; }
+/* Phone portrait: the panel is pulled up from below (same split value, along the height) */
+.qp-shell[data-layout="split-vertical"] { grid-template-columns: 1fr; grid-template-rows: minmax(0, var(--qp-split, 45%)) 12px minmax(0, 1fr); }
+.qp-shell[data-layout="split-vertical"] .qp-divider { cursor: row-resize; }
+.qp-shell[data-layout="split-vertical"] .qp-side { padding-block: 4px; }
+.qp-shell[data-layout="split-vertical"] .qp-divider::after { left: 50%; top: 5px; width: 48px; height: 2px; margin: 0 0 0 -24px; }
+/* Released here the panel closes to Full View: say so while dragging */
+.qp-shell[data-closing="true"] .qp-side { opacity: .35; }
 .qp-shell[data-layout="instrument-screen"] .qp-stage { display: none; }
 .qp-shell[data-layout="instrument-screen"] .qp-side { display: block; }
 .qp-stage > * { object-fit: fill; }
@@ -172,30 +178,28 @@
   color: var(--qp-text); }
 .qp-option-icon { width: 28px; height: 28px; }
 .qp-option-text { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); }
-.qp-option-tick { width: 1px; height: var(--qp-tick-minor); background: var(--qp-muted); }
-.qp-option.active .qp-option-tick { width: 2px; height: var(--qp-tick-major); background: var(--qp-accent); }
+/* Categorical choice: no scale ticks; the active option is amber with a short underline (no frame) */
+.qp-option-mark { width: 16px; height: 2px; border-radius: 1px; background: transparent; }
+.qp-option.active .qp-option-mark { background: var(--qp-accent); }
 .qp-option.active, .qp-option.hover { color: var(--qp-accent); }
-.qp-selector.qp-state-pending .qp-option.active .qp-option-tick { opacity: .55; }
-.qp-selector.qp-state-failed .qp-option.active .qp-option-tick { background: var(--qp-recording); }
+.qp-selector.qp-state-pending .qp-option.active .qp-option-mark { opacity: .55; }
+.qp-selector.qp-state-failed .qp-option.active .qp-option-mark { background: var(--qp-recording); }
+.qp-selector-big[hidden], .qp-selector-icon[hidden] { display: none; }
+/* Grouped selector (WB presets / custom WB): each group one row while it fits, then a deliberate grid */
+.qp-selector-groups { display: grid; gap: 18px; container-type: inline-size; touch-action: pan-y; }
+.qp-selector-group { display: grid; grid-template-columns: repeat(var(--qp-group-cols, 8), minmax(0, 1fr)); gap: 12px 2px; }
+.qp-selector-group[data-count="8"] { --qp-group-cols: 8; }
+.qp-selector-group[data-count="5"] { --qp-group-cols: 5; }
+@container (max-width: 470px) { .qp-selector-group[data-count="8"] { --qp-group-cols: 4; } }
+@container (max-width: 260px) { .qp-selector-group[data-count="5"] { --qp-group-cols: 3; } }
 .qp-selector.qp-state-requested, .qp-selector.qp-state-pending, .qp-selector.qp-state-failed { text-decoration: none; }
 .qp-selector.qp-state-requested .qp-selector-big { text-decoration: underline dashed var(--qp-muted) 1px; text-underline-offset: 8px; }
 .qp-selector.qp-state-pending .qp-selector-big { text-decoration: underline dotted var(--qp-accent) 2px; text-underline-offset: 8px; }
-
-/* QCP white balance entry (placement provisional until the Application Map decides it) */
-.qp-wb-entry { display: flex; justify-content: center; margin-top: 6px; }
-.qp-wb-btn { display: inline-flex; align-items: center; gap: var(--qp-optical); min-height: var(--qp-touch-min); padding: 0 14px;
-  border: 1px solid var(--qp-panel-line) !important; border-radius: 999px; }
-.qp-wb-btn.selected { border-color: var(--qp-accent) !important; color: var(--qp-accent); }
-.qp-panel .qp-wb-btn { padding: 0 12px 0 4px; }
-.qp-wb-btn .qp-icon { width: 40px; height: 40px; } /* WB glyphs are 40 px masters: shown at full size (Icon Audit V4.2) */
 
 /* White Balance Precision Selector (Figma 60:1324): WB glyphs at their 40 px master size, Kelvin unit subordinate,
    the Custom WB scale only under CWB */
 .qp-wb-selector { display: grid; gap: 12px; }
 .qp-wb-selector .qp-option-icon, .qp-wb-selector .qp-icon-primary { width: 40px; height: 40px; }
-/* every preset in view: the row wraps instead of scrolling, so CWB is never hidden past the edge */
-.qp-wb-selector .qp-selector-row { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); row-gap: 12px;
-  overflow: visible; }
 .qp-option-caption { font: var(--qp-label-s); color: var(--qp-muted); min-height: 1.2em; white-space: nowrap; }
 .qp-option.active .qp-option-caption { color: var(--qp-accent); }
 .qp-wb-selector .qp-selector-big .qp-unit { color: var(--qp-muted); }
@@ -218,7 +222,7 @@
 /* Typography Refinement V1.1: values never wrap; the large value is centred as one group with its prefix */
 .qp-big, .qp-selector-big, .qp-color-value, .qp-param-value, .qp-scp-expo-value, .qp-wb-value { white-space: nowrap; }
 .qp-big { text-align: center; }
-.qp-big[hidden], .qp-params[hidden] { display: none; } /* WB selector replaces the large exposure value in the QCP */
+.qp-big[hidden] { display: none; }
 /* Long camera words in narrow value slots (SCP exposure row, QCP positions) shrink further instead of clipping */
 .qp-scp-expo-value .qp-word, .qp-param-value .qp-word { --qp-word-size: 0.5em; }
 /* Compact values follow the panel width so the longest camera value (1/8000, 25600) fits its slot; capped at the
@@ -251,3 +255,37 @@
 .qp-mode.active::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 24px; height: 2px; margin-left: -12px;
   background: var(--qp-accent); }
 .qp-mode:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; border-radius: 4px; }
+
+/* Unified Control Panel V1.1 (Application Map V1.0, Figma 74:1760): one header with typographic tabs, one
+   instrument area, QCP positions or the SCP overview, one action bar. */
+.qp-tabs { display: flex; gap: 18px; margin-right: auto; margin-left: 24px; }
+.qp-tabs[hidden] { display: none; }
+.qp-panel .qp-tab { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-muted);
+  min-height: var(--qp-touch-min); padding: 0 2px; border-bottom: 2px solid transparent; border-radius: 0; }
+.qp-panel .qp-tab.selected { color: var(--qp-text); border-bottom-color: var(--qp-accent); }
+.qp-ucp-body { display: grid; gap: 8px; align-items: start; }
+.qp-ucp-instbar { display: flex; min-height: 0; }
+.qp-panel .qp-ucp-back { display: inline-flex; align-items: center; gap: 6px; min-height: var(--qp-touch-min); padding: 0 8px 0 0;
+  font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-muted); }
+.qp-ucp-back[hidden] { display: none; }
+.qp-ucp-back-arrow { font: var(--qp-value-s); line-height: 1; }
+.qp-ucp-note { font: var(--qp-status); color: var(--qp-muted); text-align: center; margin: 12px 0 0; }
+.qp-param-free { visibility: hidden; }
+.qp-scp-expo-item .qp-param-bar { background: transparent; }
+.qp-scp-expo-item.selected .qp-param-bar { background: var(--qp-accent); }
+/* Read only (set by the body in this mode), unknown (no value yet), unavailable: three distinct quiet states */
+.qp-scp-expo-item[data-role="readonly"] .qp-scp-expo-value { color: var(--qp-muted); }
+.qp-scp-expo-item[data-role="unknown"] .qp-scp-expo-value,
+.qp-scp-expo-item[data-role="unavailable"] .qp-scp-expo-value { color: var(--qp-muted); }
+.qp-scp-expo-item[data-role="unavailable"] { cursor: default; }
+/* QCP: instrument on top, positions under it. SCP: overview; an open instrument replaces it (compact) or sits
+   beside it (wide panel). */
+.qp-ucp[data-panel="scp"][data-instrument="closed"] .qp-ucp-instrument { display: none; }
+.qp-ucp[data-panel="scp"][data-instrument="open"]:not([data-wide="true"]) .qp-ucp-overview { display: none; }
+.qp-ucp[data-panel="scp"][data-instrument="open"][data-wide="true"] .qp-ucp-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
+.qp-ucp[data-panel="scp"][data-instrument="open"][data-wide="true"] .qp-ucp-instrument { order: 2; }
+.qp-ucp[data-panel="scp"][data-wide="true"] .qp-ucp-back span:last-child::before { content: ""; }
+.qp-ucp .qp-scp-foot[hidden] { display: none; }
+/* Overview and instrument are their own containers: in a wide SCP each half sizes its type by its own width
+   (the narrow rules above then apply per column, so APERTURE and 1/8000 never run together) */
+.qp-ucp-overview, .qp-ucp-instrument { container-type: inline-size; min-width: 0; }

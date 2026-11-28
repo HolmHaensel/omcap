@@ -12,9 +12,50 @@ export const CAMERA_ORIENTATION = [0, 90, 180, 270];
 
 // Split between live view and instruments (desktop, Resizable Panel variant A).
 // 65/35 is the approved starting proposal; the limits are a PROPOSAL (Figma: "exact constraints open").
+// SPLIT_MIN 0.3 leaves room for the wide SCP (overview and instrument side by side) on a desktop window.
 export const SPLIT_DEFAULT = 0.65;
-export const SPLIT_MIN = 0.4;
+export const SPLIT_MIN = 0.3;
 export const SPLIT_MAX = 0.8;
+export const PANELS = ["qcp", "scp"];
+
+/**
+ * Adaptive Panel Switching (Unified Control Panel V1.1), in panel pixels along the split axis. PROPOSAL values,
+ * taken from the content, not from window percentages:
+ *   qcp   one Center Lock scale + four positions + action bar read comfortably (360 px)
+ *   scp   five exposure values + four tile columns of >= 88 px without label collisions (540 px)
+ *   wide  SCP overview and one open instrument side by side (820 px; the panel itself switches at 760 px)
+ *   enter / exit  QCP -> SCP at >= enter, SCP -> QCP below exit: 50 px hysteresis, no flicker at a border
+ *   close  dragging the panel below this closes it to Full View (deliberate, released below the line)
+ * Vertical (mobile portrait): the panel is pulled up from below; heights instead of widths.
+ */
+export const PANEL_SIZES = {
+  horizontal: { qcp: 360, scp: 540, wide: 820, enter: 480, exit: 430, close: 220 },
+  vertical: { qcp: 570, scp: 720, wide: 720, enter: 650, exit: 600, close: 220 },
+};
+
+/** Panel level for a panel size, with hysteresis around the switch line. */
+export function panelModeFor(px, current, axis = "horizontal") {
+  const z = PANEL_SIZES[axis];
+  if (current === "scp") return px < z.exit ? "qcp" : "scp";
+  return px >= z.enter ? "scp" : "qcp";
+}
+
+/** Snap a released panel size to the nearest content size within tol px; otherwise it stays where it was let go. */
+export function snapPanel(px, axis = "horizontal", tol = 48) {
+  const z = PANEL_SIZES[axis];
+  let best = px;
+  let d = tol + 1;
+  for (const p of [z.qcp, z.scp, z.wide]) {
+    const dd = Math.abs(px - p);
+    if (dd <= tol && dd < d) { best = p; d = dd; }
+  }
+  return best;
+}
+
+/** Split (live share) that gives the panel `px` in a shell of `size` px, inside the split limits. */
+export function splitForPanel(px, size) {
+  return clampSplit(size > 0 ? 1 - px / size : SPLIT_DEFAULT);
+}
 
 /** Default view per device and display orientation (Figma "Device / default state"). */
 export function defaultView(device, display) {
@@ -31,6 +72,7 @@ export function initialState(device = "desktop", display = "landscape") {
     scaling: "fit",            // Fit is the default
     theme: "dark",             // Dark is primary
     split: SPLIT_DEFAULT,
+    panel: "qcp",              // level of detail of the control panel (QCP / SCP); the watch has only reduced instruments
     cameraOrientation: 0,      // from the camera (level/orientation sensor), never from the display
   };
 }
@@ -44,7 +86,7 @@ const oneOf = (list, v, what) => {
  * reduce(state, action) -> next state. Actions:
  *   {type:"view", view}  {type:"clean"} (toggle, remembers the way back)  {type:"scaling", scaling}
  *   {type:"theme", theme}  {type:"split", split}  {type:"display", display}
- *   {type:"device", device}  {type:"cameraOrientation", deg}
+ *   {type:"device", device}  {type:"cameraOrientation", deg}  {type:"panel", panel, split?} (QCP/SCP, optional size)
  * The returned object is new; unknown actions throw (no silent no-ops).
  */
 export function reduce(s, a) {
@@ -66,8 +108,15 @@ export function reduce(s, a) {
     case "display":
       // Turning the phone changes only the display axis; view, theme and camera orientation stay.
       return { ...s, display: oneOf(DISPLAY, a.display, "display") };
-    case "device":
-      return { ...s, device: oneOf(DEVICES, a.device, "device") };
+    case "device": {
+      const device = oneOf(DEVICES, a.device, "device");
+      return { ...s, device, panel: device === "watch" ? "qcp" : s.panel }; // no SCP miniature on the watch
+    }
+    case "panel": {
+      const panel = oneOf(PANELS, a.panel, "panel");
+      if (s.device === "watch" && panel === "scp") return s;
+      return { ...s, panel, split: a.split === undefined ? s.split : clampSplit(a.split) };
+    }
     case "cameraOrientation":
       return { ...s, cameraOrientation: oneOf(CAMERA_ORIENTATION, a.deg, "cameraOrientation") };
     default:
@@ -115,7 +164,7 @@ export function previewGeometry(frameW, frameH, vpW, vpH, scaling, cameraOrienta
 // Store with per-viewer persistence of view preferences only (never camera state)
 // ---------------------------------------------------------------------------------------------
 
-const PERSIST = ["view", "scaling", "theme", "split"];
+const PERSIST = ["view", "scaling", "theme", "split", "panel"];
 
 export function createViewStore(init, key = "qp.view") {
   let s = init;
@@ -143,8 +192,11 @@ export function createViewStore(init, key = "qp.view") {
 /**
  * mountViewShell(host, {store, live, panel, frame:{w,h}})
  *   live:  element that shows the camera frame (img/canvas/video), sized by previewGeometry
- *   panel: element with SCP/QCP
+ *   panel: element with the control panel (QCP / SCP)
  * The shell writes data attributes and sizes only. It never calls the camera.
+ * Resizing the divider switches QCP <-> SCP with hysteresis (panelModeFor), snaps to content sizes on release
+ * (snapPanel) and closes the panel to Full View when released below PANEL_SIZES.close. setPanel(p) (the tabs)
+ * gives the panel its content size. Desktop and phone landscape split sideways, phone portrait pulls up from below.
  */
 export function mountViewShell(host, { store, live, panel, frame }) {
   const root = document.createElement("div");
@@ -155,7 +207,7 @@ export function mountViewShell(host, { store, live, panel, frame }) {
   divider.className = "qp-divider";
   divider.tabIndex = 0;
   divider.setAttribute("role", "separator");
-  divider.setAttribute("aria-orientation", "vertical");
+  divider.setAttribute("aria-orientation", "vertical"); // updated per layout in apply()
   divider.setAttribute("aria-label", "Resize live view and instruments");
   const side = document.createElement("aside");
   side.className = "qp-side";
@@ -174,7 +226,9 @@ export function mountViewShell(host, { store, live, panel, frame }) {
     root.dataset.display = s.display;
     root.dataset.qpTheme = s.theme;
     root.dataset.overlays = overlaysFor(s.view);
-    root.style.setProperty("--qp-split", `${(lay.live ?? s.split) * 100}%`);
+    root.style.setProperty("--qp-split", `${s.split * 100}%`);
+    root.dataset.panel = s.panel;
+    divider.setAttribute("aria-orientation", lay.kind === "split-vertical" ? "horizontal" : "vertical");
     divider.setAttribute("aria-valuenow", Math.round(s.split * 100));
     divider.setAttribute("aria-valuemin", Math.round(SPLIT_MIN * 100));
     divider.setAttribute("aria-valuemax", Math.round(SPLIT_MAX * 100));
@@ -191,20 +245,63 @@ export function mountViewShell(host, { store, live, panel, frame }) {
     }
   }
 
+  const axis = () => (layoutFor(store.get()).kind === "split-vertical" ? "vertical" : "horizontal");
+  const size = () => { const r = root.getBoundingClientRect(); return axis() === "vertical" ? r.height : r.width; };
+  const panelPx = () => (1 - store.get().split) * size();
+  // One step: new size; the level follows with hysteresis. Layout only, nothing is sent to the camera.
+  function resizeTo(px) {
+    const s = store.get();
+    const panel = s.device === "watch" ? "qcp" : panelModeFor(px, s.panel, axis());
+    store.dispatch({ type: "panel", panel, split: splitForPanel(px, size()) });
+  }
   let drag = null;
-  divider.addEventListener("pointerdown", (e) => { drag = root.getBoundingClientRect(); divider.setPointerCapture(e.pointerId); });
-  divider.addEventListener("pointermove", (e) => { if (drag) store.dispatch({ type: "split", split: (e.clientX - drag.left) / drag.width }); });
-  divider.addEventListener("pointerup", () => { drag = null; });
-  divider.addEventListener("pointercancel", () => { drag = null; });
+  divider.addEventListener("pointerdown", (e) => {
+    drag = { rect: root.getBoundingClientRect() };
+    divider.setPointerCapture(e.pointerId);
+  });
+  divider.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const r = drag.rect;
+    const px = axis() === "vertical" ? r.bottom - e.clientY : r.right - e.clientX;
+    drag.px = px;
+    root.dataset.closing = String(px < PANEL_SIZES[axis()].close); // released here = Full View
+    resizeTo(Math.max(px, PANEL_SIZES[axis()].close));
+  });
+  const release = () => {
+    if (!drag) return;
+    const px = drag.px ?? panelPx();
+    drag = null;
+    root.dataset.closing = "false";
+    if (px < PANEL_SIZES[axis()].close) { store.dispatch({ type: "view", view: "full" }); return; }
+    resizeTo(snapPanel(panelPx(), axis()));
+  };
+  divider.addEventListener("pointerup", release);
+  divider.addEventListener("pointercancel", () => { drag = null; root.dataset.closing = "false"; });
   divider.addEventListener("keydown", (e) => {
-    const d = { ArrowLeft: -0.05, ArrowRight: 0.05 }[e.key];
-    if (d) { e.preventDefault(); store.dispatch({ type: "split", split: store.get().split + d }); }
+    const d = { ArrowLeft: 40, ArrowRight: -40, ArrowUp: 40, ArrowDown: -40 }[e.key];
+    if (d) { e.preventDefault(); resizeTo(snapPanel(panelPx() + d, axis(), 0)); }
   });
   const unsub = store.subscribe(apply);
   const ro = new ResizeObserver(apply);
   ro.observe(stage);
   apply();
-  return { el: root, apply, destroy() { unsub(); ro.disconnect(); root.remove(); } };
+  // Content first: on a small window the 65/35 start would squeeze the panel below its level's content size
+  {
+    const s = store.get();
+    const want = PANEL_SIZES[axis()][s.panel];
+    if (s.view === "panel" && layoutFor(s).kind.startsWith("split") && size() > 0 && panelPx() < want) {
+      store.dispatch({ type: "panel", panel: s.panel, split: splitForPanel(want, size()) });
+    }
+  }
+  return {
+    el: root, apply,
+    /** Tabs: give the panel its content size for the level (QCP compact, SCP larger); keeps Panel View. */
+    setPanel(p) {
+      if (store.get().view !== "panel") store.dispatch({ type: "view", view: "panel" });
+      store.dispatch({ type: "panel", panel: p, split: splitForPanel(PANEL_SIZES[axis()][p], size()) });
+    },
+    destroy() { unsub(); ro.disconnect(); root.remove(); },
+  };
 }
 
 // ---------------------------------------------------------------------------------------------

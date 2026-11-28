@@ -1,0 +1,383 @@
+// Unified Control Panel V1.1 (OMCAP Application Map V1.0, Figma 74:1760; REQ-D06).
+// QCP and SCP are two levels of detail of one photographic control panel: one header with typographic tabs,
+// one instrument area, one action bar, the same ValueStates, the same precision instruments (scale, selector,
+// WB selector) and the same command path. The panel never writes to the camera itself: every wish goes out
+// through onRequest (the caller's command gate); switching QCP/SCP, opening or closing an instrument and any
+// layout change send nothing.
+
+import {
+  el, icon, stateClass, setValue, formatValue, mountScale, mountSelector, mountWbSelector, wbShort,
+  connectionBadge, actionButton, QCP_PARAMS,
+} from "./precision.js";
+
+const EXPO = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p]));
+const PRIMARY = ["aperture", "shutter", "ev"]; // order of the mode-dependent positions 1 and 2
+
+/**
+ * Mode-aware QCP positions from the body's capabilities in the current mode (never hard-coded per mode):
+ * positions 1 and 2 take the first two settable of aperture, shutter, EV (in that order), position 3 ISO,
+ * position 4 White Balance. A position with nothing settable stays free (null), it is never filled with a
+ * function the body cannot set. E-M1 Mark I: P -> EV, free, ISO, WB; A -> aperture, EV; S -> shutter, EV;
+ * M -> aperture, shutter. A body that also allows EV in M keeps aperture and shutter in front; EV stays in the SCP.
+ */
+export function qcpSlots(settable) {
+  const can = new Set(settable);
+  const front = PRIMARY.filter((k) => can.has(k)).slice(0, 2);
+  while (front.length < 2) front.push(null);
+  return [...front, can.has("iso") ? "iso" : null, can.has("wb") ? "wb" : null];
+}
+
+/**
+ * Role of a value in the SCP: "settable" (the user can change it now), "readonly" (the body reports it but sets
+ * it itself in this mode), "unknown" (it should be there but no value has come yet), "unavailable" (no value
+ * on this connection or in this mode). The three non-settable roles stay distinguishable.
+ */
+export function valueRole(key, settable, state) {
+  const known = !!state && state.shownIndex >= 0;
+  if (settable.includes(key)) return state ? (known ? "settable" : "unknown") : "unavailable";
+  if (!state) return "unavailable";
+  return known ? "readonly" : "unknown";
+}
+
+const ROLE_TEXT = { unavailable: "–", unknown: "?" };
+const ROLE_NOTE = {
+  readonly: "Set by the camera in this mode",
+  unknown: "No value from the camera yet",
+  unavailable: "Not available in this mode or on this connection",
+};
+
+/**
+ * mountControlPanel(host, opts)
+ *   title, connection {kind:"usb"|"wifi", label?}, mode ("P"|"A"|"S"|"M"|...), settable: keys settable now
+ *   values:  {aperture, shutter, iso, ev, wb, kelvin}: ValueState or null (one set for QCP and SCP)
+ *   wb:      {options, kelvinNote?}: WB options (with group "custom" for WB 1-4 / CWB); Kelvin from values.kelvin
+ *   tiles:   SCP tiles [{key, icon, label, short?, redundant?, value? | state+fmt?, available, reason?,
+ *            instrument?: {kind:"selector", state, options, note?} | {kind:"info", note}}]
+ *   panel:   "qcp" | "scp" (start), tabs: show the QCP/SCP tabs (false on the watch), labels: SCP tile labels
+ *   onPanel(panel): a tab was chosen (the view shell resizes and calls setPanel); without it the panel switches itself
+ *   onRequest(key, value, source), onAction("af"|"capture"|"review"), feedback, detent, footer {left, right}
+ */
+export function mountControlPanel(host, opts) {
+  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, settable: [], tiles: [], ...opts };
+  const root = el("section", "qp-panel qp-ucp");
+  root.setAttribute("aria-label", "Control panel");
+  host.appendChild(root);
+
+  // Header: brand, typographic tabs, connection
+  const head = el("header", "qp-panel-head");
+  const brand = el("span", "qp-brand", o.title);
+  const tabs = el("div", "qp-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Panel");
+  const tabBtn = {};
+  for (const [p, name, full] of [["qcp", "QCP", "Quick Control Panel"], ["scp", "SCP", "Super Control Panel"]]) {
+    const b = el("button", "qp-tab", name);
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.title = full;
+    b.dataset.panel = p;
+    b.addEventListener("click", () => { if (o.panel !== p) (o.onPanel ? o.onPanel(p) : api.setPanel(p)); });
+    tabs.appendChild(b);
+    tabBtn[p] = b;
+  }
+  tabs.hidden = !o.tabs;
+  let badge = connectionBadge(o.connection);
+  head.append(brand, tabs, badge);
+
+  // Body: instrument area + overview (QCP positions or SCP overview)
+  const body = el("div", "qp-ucp-body");
+  const inst = el("div", "qp-ucp-instrument");
+  const instBar = el("div", "qp-ucp-instbar");
+  const back = el("button", "qp-ucp-back");
+  back.type = "button";
+  back.append(el("span", "qp-ucp-back-arrow", "\u2039"), el("span", "", "Overview"));
+  back.addEventListener("click", () => api.close());
+  instBar.appendChild(back);
+  const instHost = el("div", "qp-ucp-insthost");
+  inst.append(instBar, instHost);
+  const over = el("div", "qp-ucp-overview");
+  body.append(inst, over);
+
+  // Shared action bar
+  const bar = el("div", "qp-capture-bar");
+  const cap = el("button", "qp-capture");
+  cap.type = "button";
+  cap.setAttribute("aria-label", "Capture");
+  cap.dataset.action = "capture";
+  bar.append(actionButton("af", "s-af", "AF"), cap, actionButton("review", "review", "Review"));
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-action]");
+    if (b && !b.disabled) o.onAction?.(b.dataset.action);
+  });
+  const foot = el("footer", "qp-scp-foot");
+  foot.append(el("span"), el("span", "qp-num"));
+  root.append(head, body, bar, foot);
+
+  let active = null;     // key of the open instrument (QCP: always one; SCP: null = overview only)
+  let shown = null;      // {key, readonly, api} of the mounted instrument
+  let lastQcp = null;    // QCP position to return to
+
+  const can = (k) => o.settable.includes(k);
+  const slots = () => qcpSlots(o.settable);
+  const tile = (k) => o.tiles.find((t) => t.key === k);
+
+  // ---- instruments (the existing ones; nothing is rebuilt per panel) ----
+  function mountInstrument(k) {
+    instHost.textContent = "";
+    const readonly = (k in EXPO || k === "wb") && !can(k);
+    const req = (key) => (v, src) => { o.onRequest?.(key, v, src); render(); };
+    if (k in EXPO) {
+      const p = EXPO[k];
+      const st = o.values[k];
+      const lab = el("div", "qp-active-label", p.label);
+      const big = el("output", "qp-big qp-num");
+      instHost.append(lab, big);
+      let scale = null;
+      if (!readonly && st) {
+        scale = mountScale(instHost, { state: st, label: p.label, kind: p.kind, variant: o.variant || "center", format: p.scaleFmt,
+          feedback: o.feedback, detent: o.detent, onRequest: req(k) });
+      } else instHost.appendChild(el("p", "qp-ucp-note", ROLE_NOTE[valueRole(k, o.settable, st)]));
+      const draw = () => {
+        const s = st?.stops[st.shownIndex];
+        if (s) setValue(big, formatValue(p.kind, s)); else big.textContent = ROLE_TEXT[valueRole(k, o.settable, st)] || "–";
+        big.className = `qp-big qp-num ${st ? stateClass(st.phase) : ""}`;
+      };
+      draw();
+      return { render() { draw(); scale?.render(); }, crown: (d, n) => scale?.crown(d, n) ?? 0, destroy() { scale?.destroy(); } };
+    }
+    if (k === "wb") {
+      if (readonly || !o.values.wb) {
+        instHost.append(el("div", "qp-active-label", "WHITE BALANCE"), el("p", "qp-ucp-note", ROLE_NOTE[valueRole("wb", o.settable, o.values.wb)]));
+        return { render() {}, crown: () => 0, destroy() {} };
+      }
+      return mountWbSelector(instHost, { state: o.values.wb, options: o.wb.options, kelvin: o.values.kelvin || null,
+        kelvinNote: o.wb.kelvinNote, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent,
+        onRequest: (key, v, src) => { o.onRequest?.(key, v, src); render(); } });
+    }
+    if (k === "mode") {
+      const big = el("output", "qp-big qp-num", o.mode || "–");
+      instHost.append(el("div", "qp-active-label", "MODE"), big,
+        el("p", "qp-ucp-note", o.modeNote || "Set on the camera's mode dial; the app does not change it."));
+      return { render() { big.textContent = o.mode || "–"; }, crown: () => 0, destroy() {} };
+    }
+    const t = tile(k);
+    const ins = t?.instrument;
+    if (ins?.kind === "selector" && t.available) {
+      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, label: t.label.toUpperCase(),
+        feedback: o.feedback, detent: o.detent, display: ins.display || ((op) => ({ big: op.short || op.label, sub: "" })),
+        onRequest: req(k) });
+      if (ins.note) instHost.appendChild(el("p", "qp-ucp-note", ins.note));
+      return sel;
+    }
+    instHost.append(el("div", "qp-active-label", (t?.label || k).toUpperCase()),
+      el("p", "qp-ucp-note", t && !t.available ? (t.reason || ROLE_NOTE.unavailable)
+        : ins?.note || "No camera value list for this function here: nothing to choose."));
+    return { render() {}, crown: () => 0, destroy() {} };
+  }
+
+  function showInstrument() {
+    const want = active ? `${active}:${(active in EXPO || active === "wb") && !can(active)}` : "";
+    if (shown?.id === want) { shown.api.render(); return; }
+    shown?.api.destroy();
+    shown = null;
+    instHost.textContent = "";
+    if (active) shown = { id: want, api: mountInstrument(active) };
+  }
+
+  // ---- overview: QCP positions ----
+  function drawQcp() {
+    over.textContent = "";
+    const row = el("div", "qp-params");
+    row.setAttribute("role", "tablist");
+    row.setAttribute("aria-label", "Exposure and white balance");
+    for (const k of slots()) {
+      if (!k) { const free = el("div", "qp-param qp-param-free"); free.setAttribute("aria-hidden", "true"); row.appendChild(free); continue; }
+      const b = el("button", "qp-param");
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.dataset.key = k;
+      b.append(el("span", "qp-param-label", k === "wb" ? "WB" : EXPO[k].label), el("span", "qp-param-value qp-num"), el("span", "qp-param-bar"));
+      b.addEventListener("click", () => api.open(k));
+      row.appendChild(b);
+    }
+    over.appendChild(row);
+  }
+
+  // ---- overview: SCP ----
+  function drawScp() {
+    over.textContent = "";
+    const expo = el("div", "qp-scp-expo");
+    for (const [k, label] of [["mode", "MODE"], ["shutter", "SHUTTER"], ["aperture", "APERTURE"], ["iso", "ISO"], ["ev", "EV"]]) {
+      const b = el("button", "qp-scp-expo-item");
+      b.type = "button";
+      b.dataset.key = k;
+      b.append(el("span", "qp-param-label", label), el("span", "qp-scp-expo-value qp-num"), el("span", "qp-param-bar"));
+      b.addEventListener("click", () => api.open(k));
+      expo.appendChild(b);
+    }
+    const grid = el("div", "qp-scp-grid");
+    for (const t of o.tiles) {
+      const b = el("button", "qp-scp-tile");
+      b.type = "button";
+      b.dataset.key = t.key;
+      b.append(icon(t.icon), el("span", "qp-scp-tile-value"));
+      if (o.labels && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.short || t.label));
+      b.addEventListener("click", () => { if (b.getAttribute("aria-disabled") !== "true") api.open(t.key); });
+      grid.appendChild(b);
+    }
+    over.append(expo, grid);
+  }
+
+  let drawn = "";
+  function render() {
+    const key = JSON.stringify([o.panel, o.labels, slots(), o.tiles.map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant])]);
+    if (key !== drawn) { drawn = key; (o.panel === "qcp" ? drawQcp : drawScp)(); }
+    root.dataset.panel = o.panel;
+    root.dataset.instrument = active ? "open" : "closed";
+    for (const [p, b] of Object.entries(tabBtn)) {
+      b.setAttribute("aria-selected", String(p === o.panel));
+      b.classList.toggle("selected", p === o.panel);
+      b.tabIndex = p === o.panel ? 0 : -1;
+    }
+    back.hidden = o.panel === "qcp";
+    showInstrument();
+    // QCP positions
+    for (const b of over.querySelectorAll(".qp-param[data-key]")) {
+      const k = b.dataset.key;
+      const st = o.values[k];
+      const v = b.querySelector(".qp-param-value");
+      if (k === "wb") {
+        const op = o.wb.options.find((x) => String(x.value) === String(st?.shown));
+        v.textContent = wbShort(op, o.values.kelvin);
+      } else {
+        const s = st?.stops[st.shownIndex];
+        if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = "–";
+      }
+      v.className = `qp-param-value qp-num ${st ? stateClass(st.phase) : ""}`;
+      b.classList.toggle("selected", k === active);
+      b.setAttribute("aria-selected", String(k === active));
+    }
+    // SCP exposure row with roles
+    for (const b of over.querySelectorAll(".qp-scp-expo-item")) {
+      const k = b.dataset.key;
+      const v = b.querySelector(".qp-scp-expo-value");
+      let role;
+      if (k === "mode") { role = "readonly"; v.textContent = o.mode || "–"; v.className = "qp-scp-expo-value qp-num"; }
+      else {
+        const st = o.values[k];
+        role = valueRole(k, o.settable, st);
+        const s = st?.stops[st.shownIndex];
+        if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = ROLE_TEXT[role] || "–";
+        v.className = `qp-scp-expo-value qp-num ${st ? stateClass(st.phase) : ""}`;
+      }
+      b.dataset.role = role;
+      b.disabled = role === "unavailable";
+      b.title = role === "settable" ? "" : (k === "mode" ? "Set on the camera's mode dial" : ROLE_NOTE[role]);
+      b.setAttribute("aria-label", `${k === "mode" ? "Mode" : EXPO[k].label}: ${v.textContent}${role === "settable" ? "" : ` (${b.title.toLowerCase()})`}`);
+      b.classList.toggle("selected", k === active);
+    }
+    // SCP tiles
+    for (const b of over.querySelectorAll(".qp-scp-tile")) {
+      const t = tile(b.dataset.key);
+      let text = t.value ?? "–";
+      let phase = "confirmed";
+      if (t.key === "wb" && o.values.wb) {
+        const op = o.wb.options.find((x) => String(x.value) === String(o.values.wb.shown));
+        text = wbShort(op, o.values.kelvin);
+        phase = o.values.wb.phase;
+      } else if (t.state) {
+        const s = t.state.stops[t.state.shownIndex];
+        text = s ? (t.fmt ? t.fmt(s) : s.label) : "–";
+        phase = t.state.phase;
+      }
+      const v = b.querySelector(".qp-scp-tile-value");
+      v.textContent = text;
+      v.className = `qp-scp-tile-value ${stateClass(phase)}`;
+      b.classList.toggle("unavailable", !t.available);
+      b.classList.toggle("selected", t.key === active);
+      if (t.available) { b.removeAttribute("aria-disabled"); b.title = t.label; }
+      else { b.setAttribute("aria-disabled", "true"); b.title = `${t.label}: ${t.reason || "Not available"}`; }
+      b.setAttribute("aria-label", `${t.label}: ${text}${t.available ? "" : " (not available)"}`);
+    }
+    foot.hidden = o.panel !== "scp";
+    foot.children[0].textContent = o.footer?.left ?? "";
+    foot.children[1].textContent = o.footer?.right ?? "";
+  }
+
+  // In the QCP one position is always open; it follows the mode (a position that left the QCP falls back).
+  function qcpActive() {
+    const s = slots().filter(Boolean);
+    if (active && s.includes(active)) return active;
+    if (lastQcp && s.includes(lastQcp)) return lastQcp;
+    return s[0] || null;
+  }
+
+  // Wide SCP: overview and instrument side by side (container width, content-based: 4 tile columns + one scale)
+  const WIDE = 760;
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { root.dataset.wide = String(root.clientWidth >= WIDE); }) : null;
+  ro?.observe(root);
+
+  const api = {
+    el: root,
+    render,
+    get panel() { return o.panel; },
+    get active() { return active; },
+    /** Switch level of detail. The open instrument stays open if it exists on the other level. Nothing is sent. */
+    setPanel(p) {
+      if (p !== "qcp" && p !== "scp") throw new Error(`panel: ${p}`);
+      o.panel = p;
+      if (p === "qcp") active = qcpActive();
+      render();
+    },
+    /** Open the instrument of a position or tile (same instrument on both levels). */
+    open(k) {
+      if (o.panel === "qcp") { if (!slots().includes(k)) return; lastQcp = k; }
+      active = k;
+      render();
+    },
+    /** SCP: back to the overview. QCP: nothing to close (one position is always open). */
+    close() {
+      if (o.panel === "qcp") return;
+      const k = active;
+      active = null;
+      render();
+      over.querySelector(`[data-key="${k}"]`)?.focus();
+    },
+    /** New shooting mode / capabilities (the body's mode dial changed, or another connection). */
+    setMode(mode, settable) {
+      o.mode = mode;
+      o.settable = settable;
+      if (o.panel === "qcp") active = qcpActive();
+      render();
+    },
+    setConnection(c, extra = {}) {
+      o.connection = c;
+      Object.assign(o, extra);
+      const nb = connectionBadge(c);
+      badge.replaceWith(nb);
+      badge = nb;
+      shown?.api.destroy();
+      shown = null;
+      render();
+    },
+    setLabels(on) { o.labels = !!on; render(); },
+    /** Watch: no SCP miniature, so no tabs (the reduced instruments only). */
+    setTabs(on) {
+      o.tabs = !!on;
+      tabs.hidden = !o.tabs;
+      if (!o.tabs && o.panel === "scp") api.setPanel("qcp");
+    },
+    setVariant(v) { o.variant = v; shown?.api.destroy(); shown = null; render(); },
+    /** Rotary input acts on the open instrument only. */
+    crown(delta, native = false) { return shown?.api.crown?.(delta, native) ?? 0; },
+    destroy() { ro?.disconnect(); shown?.api.destroy(); root.remove(); },
+  };
+
+  root.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && o.panel === "scp" && active) { e.preventDefault(); api.close(); }
+  });
+
+  if (o.panel === "qcp") active = qcpActive();
+  render();
+  return api;
+}

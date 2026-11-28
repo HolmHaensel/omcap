@@ -104,12 +104,13 @@ class Tokens(unittest.TestCase):
 class Icons(unittest.TestCase):
     def test_gallery_icons_exist_in_sprite(self):
         ids = set(re.findall(r'<symbol id="i-([a-z0-9-]+)"', read("icons.svg")))
-        self.assertEqual(len(ids), 61)
+        self.assertEqual(len(ids), 66)
         gallery = re.search(r"const ICONS = \[(.*?)\];", read("gallery.html"), re.S).group(1)
         used = set(re.findall(r'"([a-z0-9-]+)"', gallery))
         self.assertEqual(used - ids, set())
-        js = set(re.findall(r'icon\("([a-z0-9-]+)"', read("precision.js")))
-        self.assertEqual(js - ids, set())
+        for mod in ("precision.js", "panel.js"):
+            js = set(re.findall(r'icon\("([a-z0-9-]+)"', read(mod)))
+            self.assertEqual(js - ids, set(), mod)
 
     def symbol(self, name):
         return re.search(r'<symbol id="i-%s"(.*?)</symbol>' % name, read("icons.svg"), re.S).group(1)
@@ -138,6 +139,18 @@ class Icons(unittest.TestCase):
         self.assertIn('stroke-width="1.2"', self.symbol("af-group"))
         self.assertIn('stroke-width="1"', self.symbol("metering-esp"))
 
+    def test_aspect_variants_are_the_figma_originals(self):
+        # Icon Audit V4.2: the five single Aspect Ratio variants are kept (Figma 24:260-24:280), 40 x 40, geometry
+        # proportional to the ratio
+        for ratio, (w, h) in {"4-3": (22.4, 16.8), "3-2": (24, 16), "16-9": (25.6, 14.4), "1-1": (19.2, 19.2), "3-4": (16.8, 22.4)}.items():
+            sym = self.symbol("aspect-" + ratio)
+            self.assertIn('viewBox="0 0 40 40"', sym)
+            d = re.search(r' d="([^"]+)"', sym).group(1)
+            xs = [float(x) for x in re.findall(r"H(-?\d+\.?\d*)", d)]  # straight edges between the 0.8 px corners
+            ys = [float(y) for y in re.findall(r"V(-?\d+\.?\d*)", d)]
+            self.assertAlmostEqual(max(xs) - min(xs) + 1.6, w, places=1, msg=ratio)
+            self.assertAlmostEqual(max(ys) - min(ys) + 1.6, h, places=1, msg=ratio)
+
     def test_sprite_uses_current_colour_only(self):
         svg = read("icons.svg")
         self.assertNotIn("#F1EFE8", svg)
@@ -146,7 +159,7 @@ class Icons(unittest.TestCase):
 
 class Route(unittest.TestCase):
     def test_serves_known_files(self):
-        for name in ("tokens.css", "components.css", "precision.js", "views.js", "detent.js", "icons.svg", "gallery.html",
+        for name in ("tokens.css", "components.css", "precision.js", "panel.js", "views.js", "detent.js", "icons.svg", "gallery.html",
                      "fixtures/em1-capabilities-sample.json", "fonts/InterVariable.woff2", "fonts/Inter-OFL.txt"):
             self.assertTrue(server.ds_path(name), name)
 
@@ -186,7 +199,7 @@ class NodeTests(unittest.TestCase):
     def test_modules_resolve_their_imports(self):
         """Every ds module imports what it uses (a missing import only fails when a component is mounted)."""
         ds = DS
-        for name in ("precision.js", "views.js", "detent.js"):
+        for name in ("precision.js", "panel.js", "views.js", "detent.js"):
             src = read(name)
             used = set(re.findall(r"\b(createDetent|createFeedback|createCommandGate)\(", src))
             defined = set(re.findall(r"export function (\w+)", src)) | set(

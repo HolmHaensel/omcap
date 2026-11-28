@@ -276,14 +276,14 @@ export function icon(name, cls = "qp-icon") {
   return s;
 }
 
-function el(tag, cls, text) {
+export function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
 }
 
-function stateClass(phase) {
+export function stateClass(phase) {
   return `qp-state-${phase}`;
 }
 
@@ -638,8 +638,12 @@ export function mountAxis(host, opts) {
 /**
  * mountSelector(host, {state, options, label, display, onRequest})
  *   options: [{value, label, short?, icon?}] in camera order; state.stops must hold the same values
- *   display(option) -> {big, sub, phase?}: the large value (string, or {text, unit} for a smaller unit), the name
- *               under it, and optionally the phase of a value shown instead of the selector's own (CWB Kelvin)
+ *   display(option) -> {big, sub, phase?, icon?}: the large value (string, or {prefix, text, unit, word} parts),
+ *               the name under it, optionally the phase of a value shown instead of the selector's own (CWB Kelvin),
+ *               and icon:false where the large value already says what the glyph would (WB AUTO)
+ *   groups:     optional [[value, ...], ...]: semantic groups shown as separate rows (WB presets / custom WB);
+ *               the detent order stays the camera order
+ * A categorical selector has no scale ticks: the active option is amber with a short underline.
  */
 export function mountSelector(host, opts) {
   const o = { display: (op) => ({ big: op.short || op.label, sub: op.label }), ...opts };
@@ -652,9 +656,16 @@ export function mountSelector(host, opts) {
   const big = el("output", "qp-selector-big qp-num"); // the radio group announces the choice
   const sub = el("div", "qp-selector-sub");
   head.append(lab, ic, big, sub);
-  const row = el("div", "qp-selector-row");
+  const row = el("div", o.groups ? "qp-selector-groups" : "qp-selector-row");
   row.setAttribute("role", "radiogroup");
   row.setAttribute("aria-label", o.label);
+  const groupRows = (o.groups || []).map((g) => {
+    const r = el("div", "qp-selector-group");
+    r.setAttribute("role", "group");
+    r.dataset.count = g.length;
+    row.appendChild(r);
+    return { r, values: new Set(g.map(String)) };
+  });
   root.append(head, row);
   host.appendChild(root);
 
@@ -670,8 +681,8 @@ export function mountSelector(host, opts) {
     if (op.icon) b.appendChild(icon(op.icon, "qp-icon qp-option-icon"));
     else b.appendChild(el("span", "qp-option-text", op.short || op.label));
     if ("caption" in op) b.appendChild(el("span", "qp-option-caption qp-num", op.caption || ""));
-    b.appendChild(el("span", "qp-option-tick"));
-    row.appendChild(b);
+    b.appendChild(el("span", "qp-option-mark"));
+    (groupRows.find((g) => g.values.has(String(s.value)))?.r || groupRows[groupRows.length - 1]?.r || row).appendChild(b);
     return b;
   });
 
@@ -681,9 +692,11 @@ export function mountSelector(host, opts) {
     const op = i >= 0 ? byValue.get(o.state.stops[i].value) : null;
     const d = op ? o.display(op) : { big: "–", sub: "" };
     if (typeof d.big === "object") setValue(big, { prefix: "", unit: "", ...d.big }); else big.textContent = d.big;
-    sub.textContent = d.sub;
+    big.hidden = !d.big;
+    sub.textContent = d.sub || "";
     ic.textContent = "";
-    if (op?.icon) ic.appendChild(icon(op.icon, "qp-icon qp-icon-primary"));
+    if (op?.icon && d.icon !== false) ic.appendChild(icon(op.icon, "qp-icon qp-icon-primary"));
+    ic.hidden = !ic.firstChild;
     root.className = `qp-selector ${stateClass(d.phase || o.state.phase)}`;
     btns.forEach((b, k) => {
       b.setAttribute("aria-checked", k === i ? "true" : "false");
@@ -769,20 +782,36 @@ export function mountSelector(host, opts) {
 export const isCustomWb = (op) => op?.kelvin === "custom";
 
 /**
- * What the WB head shows for an option: the active icon sits above (selector head), the large value is the
- * Kelvin figure with a smaller "K" where it is known, else the mode word. CWB without a camera Kelvin list
- * (Wi-Fi) shows "CWB", never an invented number.
+ * Adaptive Value Display (WB Selector V2.0): what the WB head shows, without repeating what another element says.
+ *   AUTO                  -> "AUTO" large, no icon above (the glyph would say AUTO a second time)
+ *   preset, Kelvin known  -> icon + large Kelvin (unit subordinate)
+ *   preset, Kelvin unknown-> icon + mode name (the glyph is a picture, not the word)
+ *   WB 1-4                -> "WB" + large slot number, no icon (the glyph reads "WB 1")
+ *   CWB                   -> CWB icon + large Kelvin (+ Center Lock scale); without a Kelvin property (Wi-Fi) the
+ *                            icon and the reason, never an invented number
+ * The full name stays the accessible name of every option.
  */
 export function wbDisplay(op, kelvin, kelvinNote, wbPhase = "confirmed") {
   if (isCustomWb(op)) {
     const k = kelvin?.stops[kelvin.shownIndex];
     // An open WB mode request wins over the Kelvin value's own state
-    if (k) return { big: { text: k.label, unit: "K" }, sub: op.label, phase: wbPhase !== "confirmed" ? wbPhase : kelvin.phase };
-    return { big: op.short || "CWB", sub: kelvinNote ? `${op.label} · ${kelvinNote}` : op.label };
+    if (k) return { icon: true, big: { text: k.label, unit: "K" }, sub: "", phase: wbPhase !== "confirmed" ? wbPhase : kelvin.phase };
+    return { icon: true, big: "", sub: kelvinNote || "" };
   }
-  if (typeof op.kelvin === "number") return { big: { text: String(op.kelvin), unit: "K" }, sub: op.label };
-  const word = (op.short || op.label).toUpperCase();
-  return { big: word, sub: word === op.label.toUpperCase() ? "" : op.label }; // "AUTO" needs no "Auto" under it
+  if (typeof op.kelvin === "number") return { icon: true, big: { text: String(op.kelvin), unit: "K" }, sub: "" };
+  const slot = /^WB\s*(\d)$/i.exec(op.short || "");
+  if (slot) return { icon: false, big: { prefix: "WB", text: slot[1] }, sub: "" };
+  if ((op.short || "").toUpperCase() === "AUTO") return { icon: false, big: "AUTO", sub: "" };
+  return { icon: true, big: { text: op.label, word: true }, sub: "" };
+}
+
+/** Short text of a WB option for a compact place (QCP position, SCP tile): Kelvin where known, else the short name. */
+export function wbShort(op, kelvin) {
+  if (!op) return "–";
+  const d = wbDisplay(op, kelvin);
+  if (isCustomWb(op)) return typeof d.big === "object" ? `${d.big.text} K` : "CWB";
+  if (typeof op.kelvin === "number") return `${op.kelvin} K`;
+  return op.short || op.label;
 }
 
 /**
@@ -803,8 +832,11 @@ export function mountWbSelector(host, opts) {
   // the one-touch slots WB1-4 are measured by the body and report no Kelvin: nothing is invented.
   const caption = (op) => (typeof op.kelvin === "number" ? `${op.kelvin} K`
     : isCustomWb(op) && o.kelvin ? `${o.kelvin.shown} K` : "");
+  // Two semantic groups: presets, then the custom ones (stored slots WB 1-4 and CWB), each its own row
+  const custom = (op) => op.group === "custom" || isCustomWb(op);
+  const groups = [o.options.filter((op) => !custom(op)), o.options.filter(custom)].filter((g) => g.length).map((g) => g.map((op) => op.value));
   const sel = mountSelector(root, {
-    state: o.state, options: o.options.map((op) => ({ ...op, caption: caption(op) })), label: o.label, feedback: o.feedback, detent: o.detent,
+    state: o.state, options: o.options.map((op) => ({ ...op, caption: caption(op) })), groups, label: o.label, feedback: o.feedback, detent: o.detent,
     display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote, o.state.phase),
     onRequest: (v, src) => { o.onRequest?.("wb", v, src); sync(); },
   });
@@ -882,8 +914,8 @@ export function mountRelative(host, opts) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// QCP - Quick Control Panel: four fixed positions (aperture, shutter, ISO, EV), Center Lock scale,
-// AF / Capture / Review in the lower bar. Optional WB preset selector entry (placement provisional).
+// Exposure parameters shared by every panel and the gallery (label, value kind, scale label format).
+// The Unified Control Panel (panel.js) places them by the body's capabilities in the current mode.
 // ---------------------------------------------------------------------------------------------
 
 export const QCP_PARAMS = [
@@ -893,149 +925,7 @@ export const QCP_PARAMS = [
   { key: "ev", label: "EV", kind: "ev", scaleFmt: (s) => formatValue("ev", s).text },
 ].map((p) => ({ ...p, fmt: (s) => valueText(formatValue(p.kind, s)) }));
 
-/**
- * mountQCP(host, {title, connection, values, active, wb, feedback, detent, onRequest, onAction})
- *   values:     {aperture: ValueState|null, shutter, iso, ev}; null = not available in this mode/connection
- *   wb:         optional {state, options, kelvin?, kelvinNote?} for the White Balance Precision Selector
- *   onRequest(key, value): user wish for a camera value (key "wb" for a preset, "kelvin" for a Custom WB value)
- *   onAction(name): "af" | "capture" | "review" - the panel never triggers the camera itself
- */
-export function mountQCP(host, opts) {
-  const o = { title: "OMCAP", active: "aperture", ...opts };
-  const root = el("section", "qp-panel qp-qcp");
-  root.setAttribute("aria-label", "Quick Control Panel");
-  const head = el("header", "qp-panel-head");
-  head.append(el("span", "qp-brand", o.title), connectionBadge(o.connection));
-  const kicker = el("div", "qp-kicker", "QUICK CONTROL PANEL");
-  const activeLabel = el("div", "qp-active-label");
-  const big = el("output", "qp-big qp-num"); // no aria-live: the focused scale announces its value itself
-  const scaleHost = el("div", "qp-scale-host");
-  const params = el("div", "qp-params");
-  params.setAttribute("role", "tablist");
-  const wbRow = el("div", "qp-wb-entry");
-  const bar = el("div", "qp-capture-bar");
-  const af = actionButton("af", "s-af", "AF");
-  const cap = el("button", "qp-capture");
-  cap.type = "button";
-  cap.setAttribute("aria-label", "Capture");
-  cap.dataset.action = "capture";
-  const rev = actionButton("review", "review", "Review");
-  bar.append(af, cap, rev);
-  root.append(head, kicker, activeLabel, big, scaleHost, params, wbRow, bar);
-  host.appendChild(root);
-
-  let inst = null;
-  let lastExpo = o.active === "wb" ? "aperture" : o.active;
-  const paramBtns = {};
-  for (const p of QCP_PARAMS) {
-    const b = el("button", "qp-param");
-    b.type = "button";
-    b.setAttribute("role", "tab");
-    b.dataset.key = p.key;
-    b.append(el("span", "qp-param-label", p.label), el("span", "qp-param-value qp-num"), el("span", "qp-param-bar"));
-    b.addEventListener("click", () => { if (o.values[p.key]) { o.active = p.key; render(true); } });
-    params.appendChild(b);
-    paramBtns[p.key] = b;
-  }
-  let wbBtn = null;
-  if (o.wb) {
-    wbBtn = el("button", "qp-wb-btn");
-    wbBtn.type = "button";
-    wbBtn.dataset.key = "wb";
-    // WB is a mode of the panel, not a fifth exposure parameter: while it is open the preset row takes the place of
-    // the exposure row; the chip (or Escape) goes back to the exposure parameter that was active before.
-    wbBtn.addEventListener("click", () => { o.active = o.active === "wb" ? lastExpo : "wb"; render(true); });
-    root.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && o.active === "wb") { e.preventDefault(); o.active = lastExpo; render(true); wbBtn.focus(); }
-    });
-    wbRow.appendChild(wbBtn);
-  } else wbRow.hidden = true;
-  bar.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-action]");
-    if (b && !b.disabled) o.onAction?.(b.dataset.action);
-  });
-
-  function render(rebuild) {
-    const isWb = o.active === "wb" && o.wb;
-    if (!isWb && !o.values[o.active]) o.active = QCP_PARAMS.find((p) => o.values[p.key])?.key ?? o.active;
-    if (!isWb) lastExpo = o.active;
-    activeLabel.hidden = !!isWb;
-    big.hidden = !!isWb;
-    params.hidden = !!isWb;
-    root.classList.toggle("qp-qcp-wb", !!isWb);
-    if (rebuild || !inst) {
-      inst?.destroy();
-      inst = null;
-      if (isWb) {
-        inst = mountWbSelector(scaleHost, { ...o.wb, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent,
-          onRequest: (k, v, src) => { o.onRequest?.(k, v, src); render(false); } });
-      } else if (o.values[o.active]) {
-        const p = QCP_PARAMS.find((x) => x.key === o.active);
-        inst = mountScale(scaleHost, {
-          state: o.values[o.active], label: p.label, kind: p.kind, variant: o.variant || "center", format: p.scaleFmt,
-          feedback: o.feedback, detent: o.detent,
-          onRequest: (v, src) => { o.onRequest?.(p.key, v, src); render(false); },
-        });
-      }
-    } else inst.render();
-    if (!isWb) {
-      const p = QCP_PARAMS.find((x) => x.key === o.active);
-      const st = o.values[o.active];
-      activeLabel.textContent = p.label;
-      const s = st?.stops[st.shownIndex];
-      if (s) setValue(big, formatValue(p.kind, s)); else big.textContent = "–";
-      big.className = `qp-big qp-num ${st ? stateClass(st.phase) : ""}`;
-    }
-    for (const q of QCP_PARAMS) {
-      const b = paramBtns[q.key];
-      const s = o.values[q.key];
-      b.disabled = !s;
-      b.title = s ? "" : "Not available in this mode or on this connection";
-      b.setAttribute("aria-selected", q.key === o.active ? "true" : "false");
-      b.classList.toggle("selected", q.key === o.active);
-      const v = b.querySelector(".qp-param-value");
-      const stop = s?.stops[s.shownIndex];
-      if (stop) setValue(v, formatValue(q.kind, stop)); else v.textContent = "–";
-      v.className = `qp-param-value qp-num ${s ? stateClass(s.phase) : ""}`;
-    }
-    if (wbBtn) {
-      const st = o.wb.state;
-      const op = o.wb.options.find((x) => String(x.value) === st.shown);
-      wbBtn.textContent = "";
-      wbBtn.className = "qp-wb-btn";
-      // The WB glyph names the mode (it reads "WB AUTO", "CWB" ...); the chip adds only a known Kelvin value,
-      // never the mode word a second time (Adaptive SCP: no redundant label).
-      const d = op ? wbDisplay(op, o.wb.kelvin, o.wb.kelvinNote, st.phase) : null;
-      wbBtn.setAttribute("aria-label", `White balance: ${op ? op.label : "unknown"}${d && typeof d.big === "object" ? `, ${d.big.text} K` : ""}`);
-      if (op?.icon) wbBtn.append(icon(op.icon, "qp-icon"));
-      else wbBtn.append(el("span", "qp-param-label", "WB"), el("span", "qp-wb-value", op ? (op.short || op.label) : "–"));
-      if (d && typeof d.big === "object") {
-        const v = el("span", `qp-wb-value qp-num ${stateClass(d.phase || st.phase)}`);
-        setValue(v, { prefix: "", ...d.big });
-        wbBtn.append(v);
-      } else if (op?.icon) wbBtn.classList.add(stateClass(st.phase));
-      wbBtn.classList.toggle("selected", !!isWb);
-      wbBtn.setAttribute("aria-pressed", isWb ? "true" : "false");
-    }
-  }
-
-  render(true);
-  return {
-    el: root,
-    render: () => render(false),
-    setActive(k) { o.active = k; render(true); },
-    setVariant(v) { o.variant = v; render(true); },
-    /** New availability (shooting mode or connection changed): null hides nothing, it marks the position "–". */
-    setValues(values) { o.values = values; render(true); },
-    /** Digital Crown in the instrument view: changes the active parameter only. */
-    crown(delta, native = false) { return inst?.crown?.(delta, native) ?? 0; },
-    get active() { return o.active; },
-    setConnection(c) { head.lastChild.replaceWith(connectionBadge(c)); },
-    destroy() { inst?.destroy(); root.remove(); },
-  };
-}
-
-function actionButton(action, iconName, label) {
+export function actionButton(action, iconName, label) {
   const b = el("button", "qp-icon-btn");
   b.type = "button";
   b.dataset.action = action;
@@ -1044,7 +934,7 @@ function actionButton(action, iconName, label) {
   return b;
 }
 
-function connectionBadge(c) {
+export function connectionBadge(c) {
   const b = el("span", "qp-conn");
   if (!c) { b.textContent = "Not connected"; return b; }
   b.append(icon(c.kind === "usb" ? "usb" : "wifi", "qp-icon qp-icon-sm"), el("span", "", c.label || (c.kind === "usb" ? "USB" : "Wi-Fi")));
@@ -1052,102 +942,6 @@ function connectionBadge(c) {
   return b;
 }
 
-// ---------------------------------------------------------------------------------------------
-// SCP - Super Control Panel: fixed exposure positions, tiles with icon, value and label.
-// Exposure positions read the same ValueState objects as the QCP (same values, same precision).
-// Tapping an item asks to open its precision control (onOpen); unavailable functions stay visible but marked.
-// ---------------------------------------------------------------------------------------------
-
-/**
- * mountSCP(host, {title, connection, exposure, tiles, labels, footer, onOpen})
- *   exposure: [{key, label, state?: ValueState, kind?, fmt?, value?, available}] - state wins over a fixed value;
- *             kind (aperture, shutter, iso, ev, kelvin) uses the shared value typography
- *   tiles:    [{key, icon, value | state+fmt, label, redundant?, available, reason?}]
- *   labels:   false (default, Adaptive SCP "compact"): a tile shows two levels, icon and value. true: the
- *             parameter name is added as a third level, except where it repeats the glyph (redundant: true,
- *             e.g. the WB glyphs that read "WB"). The full name is always the tile's accessible name and
- *             tooltip; the precision instrument shows it in full.
- *   footer:   {left, right}
- */
-export function mountSCP(host, opts) {
-  const o = { title: "OMCAP", ...opts };
-  const root = el("section", "qp-panel qp-scp");
-  root.setAttribute("aria-label", "Super Control Panel");
-  host.appendChild(root);
-
-  const shown = (x) => {
-    if (!x.state) return { f: { prefix: "", text: x.value ?? "–", unit: "" }, phase: x.phase || "confirmed" };
-    const s = x.state.stops[x.state.shownIndex];
-    if (!s) return { f: { prefix: "", text: "–", unit: "" }, phase: x.state.phase };
-    const f = x.kind ? formatValue(x.kind, s) : { prefix: "", text: x.fmt ? x.fmt(s) : s.label, unit: "" };
-    return { f, phase: x.state.phase };
-  };
-  const fillValue = (e, cls, v) => { e.className = `${cls} ${stateClass(v.phase)}`; setValue(e, v.f); };
-
-  // Built once (and again only when the set of items changes); readbacks update the existing nodes in place,
-  // so keyboard focus stays on the item the user is on.
-  let shape = "";
-  const items = new Map();
-  function build() {
-    root.textContent = "";
-    items.clear();
-    const head = el("header", "qp-panel-head");
-    head.append(el("span", "qp-brand", o.title), connectionBadge(o.connection));
-    const expo = el("div", "qp-scp-expo");
-    for (const x of o.exposure || []) {
-      const b = el("button", "qp-scp-expo-item");
-      b.type = "button";
-      b.dataset.key = x.key;
-      const val = el("span");
-      b.append(el("span", "qp-param-label", x.label), val);
-      expo.appendChild(b);
-      items.set(`e:${x.key}`, { b, val, cls: "qp-scp-expo-value qp-num" });
-    }
-    const grid = el("div", "qp-scp-grid");
-    for (const t of o.tiles || []) {
-      const b = el("button", "qp-scp-tile");
-      b.type = "button";
-      b.dataset.key = t.key;
-      const val = el("span");
-      b.append(icon(t.icon), val);
-      if (o.labels && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.short || t.label)); // short form of the manual term
-      grid.appendChild(b);
-      items.set(`t:${t.key}`, { b, val, cls: "qp-scp-tile-value" });
-    }
-    const foot = el("footer", "qp-scp-foot");
-    foot.append(el("span", "", ""), el("span", "qp-num", ""));
-    root.append(head, el("div", "qp-kicker", "SUPER CONTROL PANEL"), expo, grid, foot);
-  }
-
-  function render() {
-    const next = JSON.stringify([o.title, o.connection, !!o.labels, (o.exposure || []).map((x) => [x.key, x.label]), (o.tiles || []).map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant])]);
-    if (next !== shape) { shape = next; build(); }
-    for (const x of o.exposure || []) {
-      const it = items.get(`e:${x.key}`);
-      it.b.disabled = !x.available;
-      fillValue(it.val, it.cls, shown(x));
-    }
-    for (const t of o.tiles || []) {
-      const it = items.get(`t:${t.key}`);
-      it.b.classList.toggle("unavailable", !t.available);
-      const v = shown(t);
-      if (t.available) { it.b.removeAttribute("aria-disabled"); it.b.title = t.label; }
-      else { it.b.setAttribute("aria-disabled", "true"); it.b.title = `${t.label}: ${t.reason || "Not available"}`; }
-      it.b.setAttribute("aria-label", `${t.label}: ${valueText(v.f)}${t.available ? "" : " (not available)"}`);
-      fillValue(it.val, it.cls, v);
-    }
-    const foot = root.querySelector(".qp-scp-foot");
-    foot.children[0].textContent = o.footer?.left ?? "";
-    foot.children[1].textContent = o.footer?.right ?? "";
-  }
-  root.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-key]");
-    if (!b || b.disabled || b.getAttribute("aria-disabled") === "true") return;
-    o.onOpen?.(b.dataset.key);
-  });
-  render();
-  return { el: root, render, update(next) { Object.assign(o, next); render(); }, destroy() { root.remove(); } };
-}
 
 // ---------------------------------------------------------------------------------------------
 // Precision Wheel - Precision Color Controls V9.1: Color Profile, Color Creator, Monochrome Profile.

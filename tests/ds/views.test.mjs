@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initialState, reduce, defaultView, layoutFor, previewGeometry, clampSplit, overlaysFor,
-  SPLIT_MIN, SPLIT_MAX } from "../../omcap/web/ds/views.js";
+  SPLIT_MIN, SPLIT_MAX, PANEL_SIZES, panelModeFor, snapPanel, splitForPanel } from "../../omcap/web/ds/views.js";
 
 test("default view per device (Figma: desktop panel, phone landscape full, portrait panel, watch full)", () => {
   assert.equal(defaultView("desktop", "landscape"), "panel");
@@ -67,4 +67,38 @@ test("Fit shows the whole frame, Fill crops the preview only", () => {
   const turned = previewGeometry(4, 3, 900, 1600, "fit", 90);
   assert.equal(turned.w, 900);
   assert.equal(turned.h, 1200);
+});
+
+test("panel level follows the size with hysteresis: no flicker around the switch line", () => {
+  const z = PANEL_SIZES.horizontal;
+  assert.equal(panelModeFor(z.enter - 1, "qcp"), "qcp");
+  assert.equal(panelModeFor(z.enter, "qcp"), "scp");
+  assert.equal(panelModeFor(z.enter - 20, "scp"), "scp");                     // inside the band: stays SCP
+  assert.equal(panelModeFor(z.exit - 1, "scp"), "qcp");
+  assert.ok(z.enter - z.exit >= 40);
+  for (const axis of ["horizontal", "vertical"]) {
+    const v = PANEL_SIZES[axis];
+    assert.ok(v.close < v.qcp && v.qcp < v.exit && v.exit < v.enter && v.enter <= v.scp, axis);
+  }
+});
+
+test("released sizes snap to content sizes nearby, elsewhere they stay", () => {
+  const z = PANEL_SIZES.horizontal;
+  assert.equal(snapPanel(z.qcp + 30), z.qcp);
+  assert.equal(snapPanel(z.scp - 40), z.scp);
+  assert.equal(snapPanel(700), 700);                                         // far from every snap point
+  assert.equal(snapPanel(z.qcp + 30, "horizontal", 0), z.qcp + 30);          // keyboard steps: no snap
+  assert.ok(Math.abs(splitForPanel(420, 1200) - 0.65) < 1e-9);
+  assert.equal(splitForPanel(2000, 1200), SPLIT_MIN);                        // inside the limits
+});
+
+test("panel level is a view preference: tabs and resize change layout only; the watch keeps the QCP", () => {
+  let s = reduce(initialState("desktop"), { type: "panel", panel: "scp", split: 0.5 });
+  assert.equal(s.panel, "scp");
+  assert.equal(s.split, 0.5);
+  assert.deepEqual(Object.keys(s).sort(), Object.keys(initialState("desktop")).sort()); // no camera state added
+  s = reduce(s, { type: "device", device: "watch" });
+  assert.equal(s.panel, "qcp");                                               // no SCP miniature on the watch
+  assert.equal(reduce(s, { type: "panel", panel: "scp" }).panel, "qcp");
+  assert.throws(() => reduce(s, { type: "panel", panel: "big" }));
 });

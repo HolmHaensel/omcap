@@ -1,0 +1,31 @@
+// Unified Control Panel V1.1: pure placement and role logic (no DOM). Run: node --test tests/ds
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { ValueState, stopsFor } from "../../omcap/web/ds/precision.js";
+import { qcpSlots, valueRole } from "../../omcap/web/ds/panel.js";
+
+const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
+
+test("mode-aware QCP positions come from the body's capabilities (E-M1 Mark I)", () => {
+  assert.deepEqual(qcpSlots(FX.modes.P), ["ev", null, "iso", "wb"]);          // P: second position stays free
+  assert.deepEqual(qcpSlots(FX.modes.A), ["aperture", "ev", "iso", "wb"]);
+  assert.deepEqual(qcpSlots(FX.modes.S), ["shutter", "ev", "iso", "wb"]);
+  assert.deepEqual(qcpSlots(FX.modes.M), ["aperture", "shutter", "iso", "wb"]);
+});
+
+test("QCP positions are not hard-coded per mode: another body's capabilities give its own layout", () => {
+  // e.g. a body that allows EV in M with Auto ISO: aperture and shutter keep the front, EV stays in the SCP
+  assert.deepEqual(qcpSlots(["aperture", "shutter", "iso", "ev", "wb"]), ["aperture", "shutter", "iso", "wb"]);
+  assert.deepEqual(qcpSlots(["iso"]), [null, null, "iso", null]);             // nothing invented for free positions
+  assert.deepEqual(qcpSlots([]), [null, null, null, null]);
+});
+
+test("SCP roles keep read only, unknown and unavailable apart", () => {
+  const st = new ValueState(stopsFor("shutter", FX.props.shutspeedvalue.values), "250");
+  assert.equal(valueRole("shutter", FX.modes.M, st), "settable");
+  assert.equal(valueRole("shutter", FX.modes.A, st), "readonly");             // A: the body sets the time, still shown
+  assert.equal(valueRole("shutter", FX.modes.A, null), "unavailable");        // no value on this connection
+  const none = new ValueState(stopsFor("shutter", FX.props.shutspeedvalue.values), "nope");
+  assert.equal(valueRole("shutter", FX.modes.M, none), none.shownIndex >= 0 ? "settable" : "unknown");
+});

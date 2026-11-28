@@ -53,14 +53,18 @@
   .g-stress div > span:first-child { width: 120px; flex: none; font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); }
   .g-chip { font: var(--qp-label-m); letter-spacing: var(--qp-track-label); color: var(--qp-text); background: var(--qp-ground);
     border: 1px solid var(--qp-surface); border-radius: 8px; padding: 6px 12px; }
-  #scpWb, #relHost { gap: 18px; }
+  #wbAxes, #relHost { gap: 18px; }
+  .g-shell-ucp { height: 760px; margin: 0 auto; }
+  .g-shell-ucp[data-dev="portrait"] { width: 390px; height: 800px; }
+  .g-shell-ucp[data-dev="landscape"] { width: 844px; height: 390px; }
+  .g-shell-ucp[data-dev="watch"] { width: 208px; height: 248px; border-radius: 44px; }
   @media (max-width: 640px) { .g h1 { font: var(--qp-value-l); } .g-shell { height: 520px; } }
 </style>
 </head>
 <body>
 <div class="g qp-theme-root" id="g" data-qp-theme="dark">
   <div class="g-bar">
-    <strong style="font:var(--qp-nav)">Quiet Precision V4.2</strong>
+    <strong style="font:var(--qp-nav)">Quiet Precision V4.2 · Control Panel V1.1</strong>
     <span class="g-seg" id="themeSeg" role="group" aria-label="Theme">
       <button data-v="dark" aria-pressed="true">Dark</button><button data-v="daylight">Daylight</button><button data-v="astro">Astro Red</button>
     </span>
@@ -91,7 +95,7 @@
   <div class="g-states qp-num"><span class="qp-state-requested">ƒ4.0 requested</span><span class="qp-state-pending" aria-busy="true">ƒ4.0 pending</span><span class="qp-state-confirmed">ƒ4.0 confirmed</span><span class="qp-state-failed">ƒ4.0 failed</span></div>
 
   <h2>Iconography V4.2</h2>
-  <p class="note">60 glyphs exported from Figma (43 core, 4 V3.2 extensions used by the SCP, 13 V3.4 white balance). 1.5 px stroke, currentColor.</p>
+  <p class="note">66 glyphs exported from Figma (43 core, 4 V3.2 extensions used by the SCP, 13 V3.4 white balance, 5 Aspect Ratio variants). 1.5 px stroke, currentColor.</p>
   <div class="g-icons" id="icons"></div>
 
   <h2>Adaptive Precision Scale V2.2</h2>
@@ -110,28 +114,31 @@
     values set apart by a gap. Nothing is added at the ends. Swipe, drag, tap or arrow keys.</p>
   <div class="g-row"><div class="g-col g-scales" id="scales"></div></div>
 
-  <h2>QCP · SCP</h2>
-  <p class="note">Both panels read the same value objects: a change in one shows in the other with the same precision.
-    QCP: White Balance Precision Selector; while open it takes the place of the exposure row (chip or Escape goes back). Tap an SCP position to open its instrument beside it (gallery wiring, provisional). SCP: Adaptive Tile Content V4.2,
-    compact (icon + value) and with labels where they add information; the WB tile has no label (its glyph reads "WB").</p>
-  <div class="g-sim">
+  <h2>Unified Control Panel V1.1</h2>
+  <p class="note">QCP and SCP are two levels of one control panel: same values, same instruments, same command path. Switch
+    with the typographic tabs in the panel header, or drag the divider (wider: SCP, narrower: QCP, released below the
+    close line: Full View). The QCP positions follow the shooting mode; in P the second position stays free. Tap an SCP
+    value or tile to open its instrument (beside the overview in a wide panel, in place of it in a compact one; Escape or
+    "Overview" goes back). Layout changes, tabs, themes and the sample controls below never send a camera command (log).</p>
+  <div class="g-sim" id="ucpCtl">
     <span class="g-seg" id="modeSeg" role="group" aria-label="Sample shooting mode">
       <button data-v="P">P</button><button data-v="A">A</button><button data-v="S">S</button><button data-v="M" aria-pressed="true">M</button>
     </span>
-    <span class="note">Sample shooting mode (the body's mode dial; the app never changes it). What can be set follows the
-      manual p.51: aperture in A and M, shutter in S and M, EV in P, A and S, ISO in all four.</span>
+    <span class="g-seg" id="connSeg" role="group" aria-label="Sample connection">
+      <button data-v="usb" aria-pressed="true">USB</button><button data-v="wifi">Wi-Fi</button>
+    </span>
+    <span class="g-seg" id="devSeg" role="group" aria-label="Sample device">
+      <button data-v="desktop" aria-pressed="true">Desktop</button><button data-v="portrait">Phone portrait</button><button data-v="landscape">Phone landscape</button><button data-v="watch">Watch</button>
+    </span>
+    <label><input type="checkbox" id="scpLabels"> SCP labels</label>
   </div>
-  <div class="g-row">
-    <div class="g-col" id="qcp"></div>
-    <div class="g-col" id="scp"></div>
-  </div>
+  <div class="g-sim" id="viewCtl"></div>
+  <p class="note">QA tools of this page, not camera controls: the sample mode stands for the body's mode dial (what can be set
+    follows the body's capabilities, manual p.51), the connection switch for USB or Wi-Fi capabilities. Simulated refusals and
+    slow readback: switches under the scales above.</p>
+  <div class="g-shell g-shell-ucp" id="shellHost" data-dev="desktop"></div>
   <div class="g-row" style="margin-top:24px">
-    <div class="g-col" id="scpLabels"></div>
-    <div class="g-col"><div class="qp-panel" id="scpDetail" aria-live="polite"></div></div>
-  </div>
-  <div class="g-row" style="margin-top:24px">
-    <div class="g-col"><div class="qp-panel" id="scpWb"><div class="qp-kicker" style="margin-top:0">SCP · WHITE BALANCE · USB</div></div>
-      <div class="qp-panel" id="scpWbWifi" style="margin-top:24px"><div class="qp-kicker" style="margin-top:0">SCP · WHITE BALANCE · WI-FI</div></div></div>
+    <div class="g-col"><div class="qp-panel" id="wbAxes"><div class="qp-kicker" style="margin-top:0">WB CORRECTION (SEPARATE AXES)</div></div></div>
     <div class="g-col"><div class="qp-panel" id="relHost"><div class="qp-kicker" style="margin-top:0">RELATIVE CONTROL · FOCUS</div></div></div>
   </div>
 
@@ -155,20 +162,14 @@
       <code id="crownTarget"></code></span>
   </div>
 
-  <h2>View architecture</h2>
-  <div class="g-sim" id="viewCtl"></div>
-  <p class="note">Full View: whole viewport, essential overlays. Clean View: overlays hidden, explicit way back. Panel View: live
-    view beside the instruments, divider draggable (keyboard: focus the divider, left/right). Fit shows the whole frame; Fill
-    crops the preview only. No view change produces a camera action (see log).</p>
-  <div class="g-shell" id="shellHost"></div>
-
   <h2>Event log</h2>
   <div class="g-log" id="log" role="log" aria-live="polite"></div>
 </div>
 
 <script type="module">
-import { formatValue, setValue, ValueState, stopsFor, mountScale, mountQCP, mountSCP, mountWbSelector, wbDisplay, isCustomWb, mountAxis, mountRelative, mountColorRing,
+import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, QCP_PARAMS } from "/ds/precision.js";
+import { mountControlPanel } from "/ds/panel.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
 
@@ -228,7 +229,8 @@ const ICONS = ["aperture", "shutter", "ev", "tracking", "s-af", "c-af", "mf", "s
   "multiple-exposure", "color-profile", "color-creator", "monochrome", "super-control", "capture", "review",
   "photo-coach", "voice", "fullscreen", "settings", "usb", "wifi", "stabilizer", "tone", "aspect", "face-af",
   "wb-auto", "wb-daylight", "wb-shade", "wb-cloudy", "wb-tungsten", "wb-fluorescent", "wb-underwater", "wb-flash",
-  "wb-kelvin", "wb-custom-1", "wb-custom-2", "wb-custom-3", "wb-custom-4"];
+  "wb-kelvin", "wb-custom-1", "wb-custom-2", "wb-custom-3", "wb-custom-4",
+  "aspect-4-3", "aspect-16-9", "aspect-3-2", "aspect-1-1", "aspect-3-4"];
 for (const n of ICONS) {
   const f = document.createElement("figure");
   f.appendChild(icon(n));
@@ -250,6 +252,7 @@ const states = {
   ev: new ValueState(stopsFor("ev", P.expcomp.values), P.expcomp.current),
   wb: new ValueState(WB.presets.map((p) => p.key), "auto"),
   kelvin: new ValueState(stopsFor("kelvin", WB.custom_kelvin.values.map(String), (v) => v), "5400"),
+  aspect: new ValueState(caps.aspect.values, caps.aspect.current),
 };
 const views = new Set();
 const refresh = () => views.forEach((r) => r());
@@ -291,104 +294,81 @@ for (const p of QCP_PARAMS) {
   views.add(api.render);
 }
 
-const wbOptions = WB.presets.map((p) => ({ value: p.key, label: p.label, short: p.short, icon: p.icon, kelvin: p.kelvin }));
-const qcp = mountQCP($("#qcp"), {
-  // Sample shooting mode M: exposure compensation is not available in M (manual p.51), so the EV position is off
-  // USB sample: Custom WB takes its Kelvin value in the QCP (the Wi-Fi case without Kelvin is the SCP · WHITE BALANCE · WI-FI panel)
-  connection: { kind: "usb" }, values: { ...states, ev: null }, wb: { state: states.wb, options: wbOptions, kelvin: states.kelvin }, feedback: fb,
+// View store first: the control panel's level (QCP/SCP) and size live there with the other view preferences
+const store = createViewStore(initialState(innerWidth < 700 ? "mobile" : "desktop", innerHeight > innerWidth ? "portrait" : "landscape"), "qp.gallery.view");
+store.subscribe((s, a) => log(`view: ${a.type} -> view=${s.view} panel=${s.panel} split=${s.split.toFixed(2)} device=${s.device}/${s.display} (no camera action)`));
+
+const wbOptions = WB.presets.map((p) => ({ value: p.key, label: p.label, short: p.short, icon: p.icon, kelvin: p.kelvin, group: p.group }));
+const aspectOptions = caps.aspect.values.map((v) => ({ value: v, label: v, icon: `aspect-${v.replace(":", "-")}`, caption: v }));
+let mode = "M";
+let conn = "usb";
+// Functions only one connection can set (DESIGN.md capability notes): AF mode, metering, stabilizer over USB only
+const USB_ONLY = new Set(["afmode", "metering", "is"]);
+const tilesFor = (c) => [
+  { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE" },
+  { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET" },
+  { key: "wb", icon: "wb", label: "WHITE BALANCE", redundant: true },
+  { key: "metering", icon: "metering-esp", value: "ESP", label: "METERING" },
+  { key: "drive", icon: "drive", value: "Single", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER" }, // manual p.57
+  { key: "flash", icon: "flash", value: "Off", label: "FLASH" },
+  { key: "aspect", icon: "aspect", label: "ASPECT RATIO", state: states.aspect, fmt: (s) => s.label,
+    instrument: { kind: "selector", state: states.aspect, options: aspectOptions, display: (op) => ({ big: op.label, sub: "" }),
+      note: "Gallery simulation: the E-M1 has no USB or Wi-Fi property for the aspect ratio (manual p.71); in the app it stays read only until one is mapped." } },
+  { key: "is", icon: "stabilizer", value: "S-IS AUTO", label: "IMAGE STABILIZER" },
+  { key: "picture", icon: "picture-mode", value: "Natural", label: "PICTURE MODE" },
+  { key: "tone", icon: "tone", value: "±0", label: "TONE", unavailableAlways: true, reason: "Example of an unavailable function: shown, marked, not operable" },
+  { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY" },
+  { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING" },
+].map((t) => ({ ...t, available: !t.unavailableAlways && !(c === "wifi" && USB_ONLY.has(t.key)),
+  reason: t.reason || (c === "wifi" && USB_ONLY.has(t.key) ? "USB only: no Wi-Fi property" : undefined) }));
+const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : null }); // Wi-Fi: no Kelvin property
+
+const panelHost = document.createElement("div");
+const ucp = mountControlPanel(panelHost, {
+  connection: { kind: conn }, mode, settable: caps.modes[mode], values: valuesFor(conn),
+  wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn), panel: store.get().panel,
+  tabs: store.get().device !== "watch", feedback: fb, footer: { left: "RAW + JPEG", right: "842 frames" },
+  onPanel: (p) => shell.setPanel(p),
   onRequest: (k) => simulateCamera(k),
-  onAction: (a) => log(`QCP action "${a}" (gallery: logged only, no camera call)`),
+  onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
 });
-views.add(qcp.render);
-segButtons($("#variantSeg"), (v) => { scaleApis.forEach((s) => s.setVariant(v)); qcp.setVariant(v); });
+views.add(ucp.render);
+segButtons($("#variantSeg"), (v) => { scaleApis.forEach((s) => s.setVariant(v)); ucp.setVariant(v); });
 
-// SCP: exposure and WB read the same ValueState objects as the QCP; other tiles are the Figma reference state (31:438).
-const fmt = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p.fmt]));
-const scpOpts = {
-  connection: { kind: "usb" },
-  exposure: [
-    { key: "mode", label: "MODE", value: "M", available: false },
-    { key: "shutter", label: "SHUTTER", state: states.shutter, kind: "shutter", available: true },
-    { key: "aperture", label: "APERTURE", state: states.aperture, kind: "aperture", available: true },
-    { key: "iso", label: "ISO", state: states.iso, kind: "iso", available: true },
-    { key: "ev", label: "EV", state: states.ev, kind: "ev", available: false }, // M mode: no exposure compensation (manual p.51)
-  ],
-  tiles: [
-    { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE", available: true },
-    { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET", available: true },
-    { key: "wb", icon: "wb", state: states.wb, fmt: (s) => { const op = wbOptions.find((o) => o.value === s.value); const d = wbDisplay(op, states.kelvin).big; return isCustomWb(op) && typeof d === "object" ? `${d.text} K` : (op.short || op.label); }, label: "WHITE BALANCE", redundant: true, available: true },
-    { key: "metering", icon: "metering-esp", value: "ESP", label: "METERING", available: true },
-    { key: "drive", icon: "drive", value: "Single", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", available: true }, // manual p.57
-    { key: "flash", icon: "flash", value: "Off", label: "FLASH", available: true },
-    { key: "aspect", icon: "aspect", value: "4:3", label: "ASPECT RATIO", available: true },
-    { key: "is", icon: "stabilizer", value: "S-IS AUTO", label: "IMAGE STABILIZER", available: true },
-    { key: "picture", icon: "picture-mode", value: "Natural", label: "PICTURE MODE", available: true },
-    { key: "tone", icon: "tone", value: "±0", label: "TONE", available: false, reason: "Example of an unavailable function: shown, marked, not operable" },
-    { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY", available: true },
-    { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING", available: true },
-  ],
-  footer: { left: "RAW + JPEG", right: "842 frames" },
-  onOpen: (k) => openScpDetail(k),
-};
-const scp = mountSCP($("#scp"), scpOpts);
-const scpL = mountSCP($("#scpLabels"), { ...scpOpts, labels: true });
-views.add(scp.render);
-views.add(scpL.render);
+// Live view stand-in and the view shell (Adaptive View Architecture + Adaptive Panel Switching)
+const live = document.createElement("div");
+live.className = "g-frame";
+const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 } });
+const back = document.createElement("button");
+back.className = "qp-overlay qp-return g-chip";
+back.textContent = "Show controls";
+back.style.cssText = "left:12px;top:10px;cursor:pointer;min-height:44px";
+back.addEventListener("click", () => store.dispatch({ type: "view", view: "panel" }));
+shell.el.querySelector(".qp-stage").appendChild(back);
+store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
+ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
 
-// SCP detail (gallery wiring, provisional until the Application Map): tapping a position opens its precision
-// instrument on the same value object; turning it sends the wish through the same simulated camera as the QCP.
-// Tiles that carry a fixed reference value only (no camera list in the sample) say so instead of inventing one.
-const detailHost = $("#scpDetail");
-let detail = null;
-function openScpDetail(k) {
-  detail?.destroy?.();
-  detail = null;
-  detailHost.textContent = "";
-  const head = document.createElement("div");
-  head.className = "qp-kicker";
-  detailHost.appendChild(head);
-  const p = QCP_PARAMS.find((x) => x.key === k);
-  if (p && states[k]) {
-    head.textContent = `SCP · ${p.label}`;
-    detail = mountScale(detailHost, { state: states[k], label: p.label, kind: p.kind, variant: "center", format: p.scaleFmt,
-      feedback: fb, onRequest: () => simulateCamera(k) });
-  } else if (k === "wb") {
-    head.textContent = "SCP · WHITE BALANCE";
-    detail = mountWbSelector(detailHost, { state: states.wb, options: wbOptions, kelvin: states.kelvin, feedback: fb,
-      onRequest: (kk) => simulateCamera(kk) });
-  } else {
-    const t = scpOpts.tiles.find((x) => x.key === k);
-    head.textContent = `SCP · ${(t?.label || k).toUpperCase()}`;
-    const n = document.createElement("p");
-    n.className = "note";
-    n.textContent = "Reference value only in this sample: the camera's list for this function is not loaded here, so no choices are shown.";
-    detailHost.appendChild(n);
-  }
-  log(`SCP: opened "${k}"`);
-}
-views.add(() => detail?.render?.());
-
-// Sample shooting mode: what each mode lets the user set (manual p.51). The mode itself is never sent.
-const CAN = { P: ["iso", "ev"], A: ["aperture", "iso", "ev"], S: ["shutter", "iso", "ev"], M: ["aperture", "shutter", "iso"] };
-segButtons($("#modeSeg"), (m) => {
-  const can = CAN[m];
-  qcp.setValues(Object.fromEntries(QCP_PARAMS.map((q) => [q.key, can.includes(q.key) ? states[q.key] : null])));
-  const exposure = scpOpts.exposure.map((x) => x.key === "mode" ? { ...x, value: m } : { ...x, available: can.includes(x.key) });
-  scpOpts.exposure = exposure;
-  scp.update({ exposure });
-  scpL.update({ exposure });
-  log(`Sample mode ${m} (gallery only, no camera command)`);
+// Sample controls (QA tools of the page): mode dial, connection, device, labels. None of them sends anything.
+segButtons($("#modeSeg"), (m) => { mode = m; ucp.setMode(m, caps.modes[m]); log(`sample mode ${m}: settable ${caps.modes[m].join(", ")} (gallery only, no camera command)`); });
+segButtons($("#connSeg"), (c) => {
+  conn = c;
+  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c) });
+  log(`sample connection ${c} (gallery only)`);
 });
+const DEV = { desktop: ["desktop", "landscape"], portrait: ["mobile", "portrait"], landscape: ["mobile", "landscape"], watch: ["watch", "landscape"] };
+segButtons($("#devSeg"), (d) => {
+  $("#shellHost").dataset.dev = d;
+  store.dispatch({ type: "device", device: DEV[d][0] });
+  store.dispatch({ type: "display", display: DEV[d][1] });
+  ucp.setTabs(d !== "watch");
+  shell.apply();
+  if (store.get().view === "panel" && d !== "watch") shell.setPanel(store.get().panel); // content size of the level on this device
+});
+$("#scpLabels").addEventListener("change", (e) => ucp.setLabels(e.target.checked));
 
-// SCP white balance depth: presets, Custom WB (Kelvin from the body's USB list), correction axes (not mapped)
-// USB: Custom WB has the body's Kelvin list (d00e, 56 values); Wi-Fi: wbvalue 512 selects CWB, no Kelvin property
-const wbSel = mountWbSelector($("#scpWb"), { state: states.wb, options: wbOptions, kelvin: states.kelvin, feedback: fb, onRequest: (k) => simulateCamera(k) });
-views.add(wbSel.render);
-const wbWifi = mountWbSelector($("#scpWbWifi"), { state: states.wb, options: wbOptions, kelvin: null, kelvinNote: "Kelvin over USB only",
-  feedback: fb, onRequest: (k) => simulateCamera(k) });
-views.add(wbWifi.render);
+// WB correction: separate axes, operable only with a confirmed mapping (none yet)
 for (const [label, ends] of [["WB CORRECTION A–B", ["A", "B"]], ["WB CORRECTION G–M", ["G", "M"]]]) {
-  mountAxis($("#scpWb"), { state: null, label, ends, reason: "Range not mapped: no USB or Wi-Fi property known, no values invented" });
+  mountAxis($("#wbAxes"), { state: null, label, ends, reason: "Range not mapped: no USB or Wi-Fi property known, no values invented" });
 }
 
 // Relative focus: USB has MF drive steps 1-3 (tested), Wi-Fi has no command
@@ -423,28 +403,6 @@ for (const d of colorDefs) {
   c.innerHTML = `${d.title}<small>${d.cap}</small>`;
   f.appendChild(c);
 }
-
-// View shell
-const store = createViewStore(initialState(innerWidth < 700 ? "mobile" : "desktop", innerHeight > innerWidth ? "portrait" : "landscape"), "qp.gallery.view");
-store.subscribe((s, a) => log(`view: ${a.type} -> view=${s.view} scaling=${s.scaling} theme=${s.theme} split=${s.split.toFixed(2)} (no camera action)`));
-const live = document.createElement("div");
-live.className = "g-frame";
-const panelHost = document.createElement("div");
-const fullOverlay = document.createElement("div");
-fullOverlay.className = "qp-overlay g-chip";
-fullOverlay.style.cssText = "right:12px;top:10px";
-const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 } });
-fullOverlay.textContent = "FIT";
-shell.el.querySelector(".qp-stage").appendChild(fullOverlay);
-const back = document.createElement("button");
-back.className = "qp-overlay qp-return g-chip";
-back.textContent = "Show controls";
-back.style.cssText = "left:12px;top:10px;cursor:pointer;min-height:44px";
-back.addEventListener("click", () => store.dispatch({ type: "clean" }));
-shell.el.querySelector(".qp-stage").appendChild(back);
-const mini = mountQCP(panelHost, { connection: { kind: "wifi" }, values: { ...states, ev: null }, feedback: fb, onRequest: (k) => simulateCamera(k), onAction: (a) => log(`panel action "${a}" (logged only)`) });
-views.add(mini.render);
-store.subscribe((s) => { fullOverlay.textContent = s.scaling.toUpperCase(); });
 
 const ctl = $("#viewCtl");
 const mk = (label, list, key, act) => {
@@ -485,7 +443,7 @@ setInterval(() => { pulseOut.textContent = `${fb.log.length} detent pulses · ${
 
 // Digital Crown simulator: rotary input to the instrument last touched or focused (or the QCP)
 const crownPad = $("#crownPad");
-const crown = (d) => { const t = crownFocus || qcp; const n = t.crown(d, $("#crownNative").checked); log(`crown ${d > 0 ? "+" : ""}${d} -> ${n} detent(s)${$("#crownNative").checked ? " (native haptic, no extra pulse haptic)" : ""}`); };
+const crown = (d) => { const t = crownFocus || ucp; const n = t.crown(d, $("#crownNative").checked); log(`crown ${d > 0 ? "+" : ""}${d} -> ${n} detent(s)${$("#crownNative").checked ? " (native haptic, no extra pulse haptic)" : ""}`); };
 crownPad.addEventListener("wheel", (e) => { e.preventDefault(); crown(e.deltaY > 0 ? 1 : -1); }, { passive: false });
 $("#crownUp").addEventListener("click", () => crown(1));
 $("#crownDown").addEventListener("click", () => crown(-1));
