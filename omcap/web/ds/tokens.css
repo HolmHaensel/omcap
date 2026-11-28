@@ -28,6 +28,11 @@
   --qp-muted: #BDBDB7;     /* Muted Silver: secondary values, labels, minor ticks */
   --qp-accent: #D4AA62;    /* Amber: selection, adjustment, scale marker */
   --qp-focus: #7EB89A;     /* confirmed focus or connection, always with a second cue */
+  /* State Contrast V1.1 (Figma 83:2123): read only = set by the camera, >= 4.5:1 on ground and surface;
+     disabled = non-informative placeholders and controls without write permission only. No per-control opacity. */
+  --qp-readonly: #969696;
+  --qp-disabled: #858585;
+  --qp-capture-disabled-fill: var(--qp-disabled); /* Figma variable Capture/Disabled Fill */
   --qp-recording: #D65C5C; /* recording and critical states, always with a second cue */
   /* Capture button (Control / Capture / Ready): ring = text, disk per theme */
   --qp-capture-ring: var(--qp-text);
@@ -45,6 +50,11 @@
   --qp-muted: #595959;
   --qp-accent: #87560F;
   --qp-focus: #256847;
+  /* State Contrast V1.1 (Figma 83:2123): read only = set by the camera, >= 4.5:1 on ground and surface;
+     disabled = non-informative placeholders and controls without write permission only. No per-control opacity. */
+  --qp-readonly: #606060;
+  --qp-disabled: #707070;
+  --qp-capture-disabled-fill: var(--qp-disabled); /* Figma variable Capture/Disabled Fill */
   --qp-recording: #AD3434;
   --qp-capture-ring: var(--qp-text);
   --qp-capture-fill: var(--qp-text);
@@ -60,6 +70,11 @@
   --qp-muted: #D25252;
   --qp-accent: #FF7777;
   --qp-focus: #E45A5A;
+  /* State Contrast V1.1 (Figma 83:2123): read only = set by the camera, >= 4.5:1 on ground and surface;
+     disabled = non-informative placeholders and controls without write permission only. No per-control opacity. */
+  --qp-readonly: #D25252;
+  --qp-disabled: #B84A4A;
+  --qp-capture-disabled-fill: var(--qp-surface); /* Figma variable Capture/Disabled Fill */
   --qp-recording: #FF7777;
   --qp-capture-ring: var(--qp-text);
   --qp-capture-fill: var(--qp-surface);

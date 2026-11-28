@@ -61,7 +61,7 @@ const ROLE_NOTE = {
  *   onRequest(key, value, source), onAction("af"|"capture"|"review"), feedback, detent, footer {left, right}
  */
 export function mountControlPanel(host, opts) {
-  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, chrome: true, settable: [], tiles: [], ...opts };
+  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, chrome: true, writable: true, settable: [], tiles: [], ...opts };
   o.wb = { options: [], ...o.wb };
   const root = el("section", "qp-panel qp-ucp");
   root.setAttribute("aria-label", "Control panel");
@@ -86,8 +86,20 @@ export function mountControlPanel(host, opts) {
   }
   tabs.hidden = !o.tabs;
   let badge = connectionBadge(o.connection);
-  head.append(brand, tabs, badge);
-  if (!o.chrome) { brand.hidden = true; badge.hidden = true; head.classList.add("qp-panel-head-tabs"); }
+  // Theme State Masters V1.1 (Figma 85:2122): global row brand | connection (+ Full View), local row tabs | status
+  // (the shooting mode, or READ ONLY without write permission)
+  const headRight = el("div", "qp-panel-head-right");
+  headRight.append(badge);
+  if (o.onFullView) {
+    const fs = actionButton("fullview", "fullscreen", "Full View");
+    fs.addEventListener("click", () => o.onFullView());
+    headRight.append(fs);
+  }
+  head.append(brand, headRight);
+  head.hidden = !o.chrome;
+  const sub = el("div", "qp-ucp-subhead");
+  const statusEl = el("span", "qp-ucp-status");
+  sub.append(tabs, statusEl);
 
   // Body: instrument area + overview (QCP positions or SCP overview)
   const body = el("div", "qp-ucp-body");
@@ -101,9 +113,16 @@ export function mountControlPanel(host, opts) {
 
   // Shared action bar, pinned to the panel's bottom edge, centred (Holm 2026-11-28)
   const bar = mountActionBar(null, { onAction: (a) => o.onAction?.(a) }).el;
+  // Without write permission AF and Capture are disabled; Review stays (it only reads images)
+  const syncWrite = () => {
+    for (const b of bar.querySelectorAll('[data-action="af"], [data-action="capture"]')) b.disabled = !o.writable;
+    root.dataset.writable = String(o.writable);
+    statusEl.textContent = o.writable ? (o.mode || "") : "READ ONLY";
+    instHost.inert = !o.writable; // values stay visible and legible, nothing can be turned
+  };
   const foot = el("footer", "qp-scp-foot");
   foot.append(el("span"), el("span", "qp-num"));
-  root.append(head, body, foot, bar); // the capture bar is always last: same place on both levels
+  root.append(head, sub, body, foot, bar); // the capture bar is always last: same place on both levels
 
   let active = null;     // key of the open instrument (QCP: always one; SCP: null = overview only)
   let shown = null;      // {key, readonly, api} of the mounted instrument
@@ -208,12 +227,13 @@ export function mountControlPanel(host, opts) {
       expo.appendChild(b);
     }
     const grid = el("div", "qp-scp-grid");
-    for (const t of o.tiles) {
+    for (const t of o.tiles.filter((x) => !x.unsupported)) { // unsupported on this body/connection: not shown
       const b = el("button", "qp-scp-tile");
       b.type = "button";
       b.dataset.key = t.key;
       b.append(icon(t.icon), el("span", "qp-scp-tile-value"));
-      if (o.labels && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.short || t.label));
+      // Label where the value alone is ambiguous ("Single", "Off": informative) or when all labels are asked for
+      if ((o.labels || t.informative) && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.short || t.label));
       b.addEventListener("click", () => { if (b.getAttribute("aria-disabled") !== "true") api.open(t.key); });
       grid.appendChild(b);
     }
@@ -222,7 +242,7 @@ export function mountControlPanel(host, opts) {
 
   let drawn = "";
   function render() {
-    const key = JSON.stringify([o.panel, o.labels, slots(), o.tiles.map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant])]);
+    const key = JSON.stringify([o.panel, o.labels, slots(), o.tiles.map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant, !!t.informative, !!t.unsupported])]);
     if (key !== drawn) {
       // Redrawing the overview keeps keyboard focus on the same position or tile
       const had = over.contains(document.activeElement) ? document.activeElement.dataset.key : null;
@@ -231,6 +251,7 @@ export function mountControlPanel(host, opts) {
       if (had) over.querySelector(`[data-key="${had}"]`)?.focus();
     }
     root.dataset.panel = o.panel;
+    syncWrite();
     root.dataset.instrument = active ? "open" : "closed";
     for (const [p, b] of Object.entries(tabBtn)) {
       b.setAttribute("aria-selected", String(p === o.panel));
@@ -276,7 +297,7 @@ export function mountControlPanel(host, opts) {
     // SCP tiles
     for (const b of over.querySelectorAll(".qp-scp-tile")) {
       const t = tile(b.dataset.key);
-      let text = t.value ?? "–";
+      let text = t.value ?? "\u2014";
       let phase = "confirmed";
       if (t.key === "wb" && o.values.wb) {
         const op = o.wb.options.find((x) => String(x.value) === String(o.values.wb.shown));
@@ -287,6 +308,7 @@ export function mountControlPanel(host, opts) {
         text = s ? (t.fmt ? t.fmt(s) : s.label) : "–";
         phase = t.state.phase;
       }
+      if (!t.available) text = "\u2014"; // disabled: a non-informative placeholder, never a stale value
       const v = b.querySelector(".qp-scp-tile-value");
       v.textContent = text;
       v.className = `qp-scp-tile-value ${stateClass(phase)}`;
@@ -353,7 +375,6 @@ export function mountControlPanel(host, opts) {
       o.connection = c;
       Object.assign(o, extra);
       const nb = connectionBadge(c);
-      nb.hidden = !o.chrome;
       badge.replaceWith(nb);
       badge = nb;
       shown?.api.destroy();
@@ -361,6 +382,8 @@ export function mountControlPanel(host, opts) {
       render();
     },
     setLabels(on) { o.labels = !!on; render(); },
+    /** Write permission (server started with --allow-write): without it values are read only, AF and Capture off. */
+    setWritable(on) { o.writable = !!on; render(); },
     /** Watch: no SCP miniature, so no tabs (the reduced instruments only). */
     setTabs(on) {
       o.tabs = !!on;
@@ -434,7 +457,12 @@ export function mountFullControls(host, { timer, zoom, feedback, onRequest, onAc
     zBtn.setAttribute("aria-label", `Live view zoom: ${label.zoom(zoom.shown)}`);
   }
   render();
-  return { el: root, render, destroy() { root.remove(); } };
+  return {
+    el: root, render,
+    /** Without write permission timer, capture and zoom are disabled (they would change the camera). */
+    setWritable(on) { for (const b of [tBtn, cap, zBtn]) b.disabled = !on; },
+    destroy() { root.remove(); },
+  };
 }
 
 /**

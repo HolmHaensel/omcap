@@ -14,11 +14,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Theme System V1.0, Figma node 32:482 (read 2026-11-27)
 FIGMA = {
     "dark": dict(ground="#141414", surface="#282828", text="#F1EFE8", muted="#BDBDB7",
-                 accent="#D4AA62", focus="#7EB89A", recording="#D65C5C"),
+                 accent="#D4AA62", focus="#7EB89A", recording="#D65C5C", readonly="#969696", disabled="#858585"),
     "daylight": dict(ground="#F5F4F0", surface="#E7E5DF", text="#181818", muted="#595959",
-                     accent="#87560F", focus="#256847", recording="#AD3434"),
+                     accent="#87560F", focus="#256847", recording="#AD3434", readonly="#606060", disabled="#707070"),
     "astro": dict(ground="#080000", surface="#210606", text="#E45A5A", muted="#D25252",
-                  accent="#FF7777", focus="#E45A5A", recording="#FF7777"),
+                  accent="#FF7777", focus="#E45A5A", recording="#FF7777", readonly="#D25252", disabled="#B84A4A"),
 }
 
 
@@ -66,6 +66,28 @@ class Tokens(unittest.TestCase):
         b = self.blocks()
         self.assertEqual(b["astro"]["capture-fill"], "var(--qp-surface)")
         self.assertEqual(b["dark"]["capture-fill"], "var(--qp-text)")
+
+    def test_readonly_contrast_at_least_4_5(self):
+        """State Contrast V1.1 (Figma 83:2123): read-only values stay legible on ground and surface in every theme."""
+        def lum(h):
+            def ch(c):
+                c = int(h[c:c + 2], 16) / 255
+                return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+            return 0.2126 * ch(1) + 0.7152 * ch(3) + 0.0722 * ch(5)
+        def ratio(a, b):
+            la, lb = sorted((lum(a), lum(b)), reverse=True)
+            return (la + 0.05) / (lb + 0.05)
+        for theme, block in self.blocks().items():
+            for bg in ("ground", "surface"):
+                self.assertGreaterEqual(ratio(block["readonly"], block[bg]), 4.5, f"{theme} readonly on {bg}")
+
+    def test_capture_disabled_fill(self):
+        # Figma variable Capture/Disabled Fill: disabled colour in Dark and Daylight, surface in Astro Red
+        b = self.blocks()
+        self.assertEqual(b["dark"]["capture-disabled-fill"], "var(--qp-disabled)")
+        self.assertEqual(b["daylight"]["capture-disabled-fill"], "var(--qp-disabled)")
+        self.assertEqual(b["astro"]["capture-disabled-fill"], "var(--qp-surface)")
+        self.assertNotIn("opacity: .45", read("components.css"))  # no per-control opacity for states
 
     def test_astro_red_is_red_only(self):
         """No green, blue or white UI paint in Astro Red: every colour token has red dominant, green = blue."""

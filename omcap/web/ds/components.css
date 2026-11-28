@@ -39,7 +39,11 @@
   background: var(--qp-capture-fill); border: 1px solid var(--qp-capture-ring); border-radius: 50%;
   transition: transform var(--qp-t-fast); }
 .qp-capture:active::after { transform: scale(.94); }
-.qp-capture:disabled { opacity: .45; cursor: default; }
+/* Without write permission (Theme QA V1.1): disabled ring, Capture/Disabled Fill disk; no opacity */
+.qp-capture:disabled { cursor: default; }
+.qp-capture:disabled::before { border-color: var(--qp-disabled); }
+.qp-capture:disabled::after { background: var(--qp-capture-disabled-fill); border-color: var(--qp-disabled); }
+.qp-icon-btn:disabled { color: var(--qp-disabled); cursor: default; }
 
 /* Precision Scale */
 .qp-scale { position: relative; height: 88px; overflow: hidden; touch-action: pan-y; user-select: none; cursor: grab;
@@ -83,9 +87,8 @@
   min-height: var(--qp-touch); padding: 12px 2px; border-radius: 8px; }
 .qp-scp-tile > .qp-icon { flex: none; }
 .qp-scp-tile-value { font: var(--qp-body); text-align: center; overflow-wrap: anywhere; }
-.qp-scp-tile.unavailable { color: var(--qp-muted); cursor: not-allowed; } /* no frame: muted and marked with " ·" */
+.qp-scp-tile.unavailable { color: var(--qp-disabled); cursor: not-allowed; } /* no frame: disabled token, "—" */
 .qp-scp-tile.selected, .qp-scp-expo-item.selected .qp-scp-expo-value, .qp-scp-expo-item.selected .qp-param-label { color: var(--qp-accent); }
-.qp-scp-tile.unavailable .qp-scp-tile-value::after { content: " ·"; }
 .qp-scp-foot { display: flex; justify-content: space-between; padding-top: 18px; font: var(--qp-body); }
 .qp-scp-foot span:last-child { color: var(--qp-muted); }
 
@@ -202,8 +205,7 @@
 .qp-option-caption { font: var(--qp-label-s); color: var(--qp-muted); min-height: 1.2em; white-space: nowrap; }
 .qp-option.active .qp-option-caption { color: var(--qp-accent); }
 /* A value the connection cannot read (CWB Kelvin over Wi-Fi): faded, also when its option is active */
-.qp-option-caption.qp-unavailable, .qp-option.active .qp-option-caption.qp-unavailable { color: var(--qp-muted); }
-.qp-option-caption.qp-unavailable { opacity: .55; }
+.qp-option-caption.qp-unavailable, .qp-option.active .qp-option-caption.qp-unavailable { color: var(--qp-disabled); }
 .qp-wb-selector .qp-selector-big .qp-unit { color: var(--qp-muted); }
 
 /* Relative control (focus steps; no absolute position) */
@@ -260,7 +262,13 @@
 
 /* Unified Control Panel V1.1 (Application Map V1.0, Figma 74:1760): one header with typographic tabs, one
    instrument area, QCP positions or the SCP overview, one action bar. */
-.qp-tabs { display: flex; gap: 18px; margin-right: auto; margin-left: 24px; }
+.qp-tabs { display: flex; gap: 18px; }
+/* Local panel row: tabs left, status right (shooting mode, or READ ONLY without write permission) */
+.qp-ucp-subhead { display: flex; align-items: center; justify-content: space-between; gap: var(--qp-s3); margin-top: 12px; }
+.qp-panel-head[hidden] + .qp-ucp-subhead { margin-top: 0; }
+.qp-ucp-status { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); }
+.qp-panel-head-right { display: flex; align-items: center; gap: 12px; }
+.qp-panel-head[hidden] { display: none; }
 .qp-tabs[hidden] { display: none; }
 .qp-panel .qp-tab { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-muted);
   min-height: var(--qp-touch-min); padding: 0 2px; border-bottom: 2px solid transparent; border-radius: 0; }
@@ -271,9 +279,16 @@
 .qp-scp-expo-item .qp-param-bar { background: transparent; }
 .qp-scp-expo-item.selected .qp-param-bar { background: var(--qp-accent); }
 /* Read only (set by the body in this mode), unknown (no value yet), unavailable: three distinct quiet states */
-.qp-scp-expo-item[data-role="readonly"] .qp-scp-expo-value { color: var(--qp-muted); }
+.qp-scp-expo-item[data-role="readonly"] .qp-scp-expo-value { color: var(--qp-readonly); }
 .qp-scp-expo-item[data-role="unknown"] .qp-scp-expo-value,
-.qp-scp-expo-item[data-role="unavailable"] .qp-scp-expo-value { color: var(--qp-muted); }
+.qp-scp-expo-item[data-role="unavailable"] .qp-scp-expo-value { color: var(--qp-disabled); }
+/* Read only (no write permission): every value in the read-only token, no selection accent, nothing turns */
+.qp-ucp[data-writable="false"] :is(.qp-big, .qp-param-value, .qp-scp-expo-value, .qp-scp-tile-value, .qp-selector-big,
+  .qp-scp-tile:not(.unavailable) .qp-icon) { color: var(--qp-readonly); }
+.qp-ucp[data-writable="false"] :is(.qp-param.selected, .qp-scp-expo-item.selected) :is(.qp-param-label, .qp-param-value, .qp-scp-expo-value) { color: var(--qp-readonly); }
+.qp-ucp[data-writable="false"] .qp-param-bar { background: transparent !important; }
+.qp-ucp[data-writable="false"] :is(.qp-scale-marker, .qp-tick.active::before) { background: var(--qp-text); }
+.qp-ucp[data-writable="false"] .qp-tick.active .qp-tick-label { color: var(--qp-readonly); }
 .qp-scp-expo-item[data-role="unavailable"] { cursor: default; }
 /* One anatomy: the instrument sits on top, the row under it (QCP: four positions, SCP: five exposure values and
    the tiles). The SCP shows its overview at once; with nothing open the instrument area is gone. A wide panel puts
@@ -295,29 +310,9 @@
 .qp-apphead { display: flex; align-items: center; justify-content: space-between; gap: var(--qp-s3); padding: 8px 12px 8px 20px;
   min-height: var(--qp-touch); }
 .qp-apphead-right { display: flex; align-items: center; gap: 12px; }
-.qp-apphead-rule { width: 1px; height: 28px; background: var(--qp-panel-line); }
 .qp-apphead .qp-view-toggle { color: var(--qp-text); background: none; border: 0; cursor: pointer; }
 .qp-apphead .qp-view-toggle:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
 .qp-app[data-view="clean"] > .qp-apphead { display: none; }
-.qp-panel-head-tabs { justify-content: center; }
-.qp-panel-head-tabs .qp-tabs { margin: 0; }
-.qp-panel-head-tabs [hidden] { display: none; }
-/* Navigation variant B: Full | QCP | SCP under the views; the active state is a quiet surface pill (Holm's sketch).
-   Variant A hides the bar and shows the header toggle instead. */
-.qp-appnav { display: flex; gap: 4px; padding: 8px 12px 10px; }
-.qp-appnav-btn { font: var(--qp-label-l); letter-spacing: var(--qp-track-label-l); color: var(--qp-muted); background: none;
-  border: 0; border-radius: 999px; padding: 0 22px; min-height: var(--qp-touch); cursor: pointer; }
-.qp-appnav-btn[aria-pressed="true"] { color: var(--qp-text); background: var(--qp-surface); }
-.qp-appnav-btn:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
-.qp-appnav-btn[hidden] { display: none; }
-.qp-app[data-nav="toggle"] > .qp-appnav, .qp-app[data-view="clean"] > .qp-appnav { display: none; }
-.qp-app[data-nav="bar"] .qp-apphead-rule, .qp-app[data-nav="bar"] .qp-view-toggle { display: none; }
-/* Full View is the whole frame: header and navigation bar step aside; only the exit glyph stays (bottom right) */
-.qp-app[data-view="full"] > .qp-apphead, .qp-app[data-view="full"] > .qp-appnav { display: none; }
-.qp-full-exit { right: 12px; bottom: 12px; color: var(--qp-text); background: color-mix(in srgb, var(--qp-ground) 55%, transparent);
-  border: 0; cursor: pointer; }
-.qp-shell:not([data-view="full"]) .qp-full-exit { display: none; }
-.qp-full-exit:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
 .qp-app:fullscreen { width: 100vw; height: 100vh; }
 /* Full View capture controls (Apple Watch camera remote pattern): timer | capture | zoom over the image */
 .qp-fullctl { left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 28px; }
@@ -327,7 +322,7 @@
   font: var(--qp-label-l); background: color-mix(in srgb, var(--qp-ground) 55%, transparent); }
 .qp-fullctl-btn.on { color: var(--qp-accent); }
 .qp-fullctl-btn:focus-visible, .qp-fullctl .qp-capture:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 3px; }
-.qp-fullctl .qp-capture { border: 0; background: none; cursor: pointer; }
+.qp-fullctl .qp-capture { border: 0; background: none; cursor: pointer; color: inherit; }
 .qp-fullctl-btn.qp-state-pending { opacity: .7; }
 /* The capture bar never moves (Holm 2026-11-28): pinned to the bottom edge of the panel in every layout (desktop
    and phone landscape: bottom of the side panel; phone portrait: bottom of the screen). Only the content above it

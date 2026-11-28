@@ -54,6 +54,11 @@
   .g-chip { font: var(--qp-label-m); letter-spacing: var(--qp-track-label); color: var(--qp-text); background: var(--qp-ground);
     border: 1px solid var(--qp-surface); border-radius: 8px; padding: 6px 12px; }
   #wbAxes, #relHost { gap: 18px; }
+  .g-themeqa { display: grid; gap: 32px; }
+  .g-themeqa > section { background: var(--qp-ground); color: var(--qp-text); border-radius: 12px; padding: 16px; }
+  .g-themeqa h3 { font: var(--qp-section); margin: 0 0 12px; }
+  .g-themeqa .g-qa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+  .g-themeqa .g-qa-cap { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); margin: 0 0 6px; }
   .g-shell-ucp { height: 760px; margin: 0 auto; }
   .g-shell-ucp[data-dev="portrait"] { width: 390px; height: 800px; }
   .g-shell-ucp[data-dev="landscape"] { width: 844px; height: 390px; }
@@ -130,9 +135,7 @@
     <span class="g-seg" id="devSeg" role="group" aria-label="Sample device">
       <button data-v="desktop" aria-pressed="true">Desktop</button><button data-v="portrait">Phone portrait</button><button data-v="landscape">Phone landscape</button><button data-v="watch">Watch</button>
     </span>
-    <span class="g-seg" id="navSeg" role="group" aria-label="Navigation variant">
-      <button data-v="bar" aria-pressed="true">Nav B: bar</button><button data-v="toggle">Nav A: toggle + tabs</button>
-    </span>
+    <label><input type="checkbox" id="writeOk" checked> Write permission (--allow-write)</label>
     <label><input type="checkbox" id="scpLabels"> SCP labels</label>
   </div>
   <div class="g-sim" id="viewCtl"></div>
@@ -144,6 +147,13 @@
     <div class="g-col"><div class="qp-panel" id="wbAxes"><div class="qp-kicker" style="margin-top:0">WB CORRECTION (SEPARATE AXES)</div></div></div>
     <div class="g-col"><div class="qp-panel" id="relHost"><div class="qp-kicker" style="margin-top:0">RELATIVE CONTROL · FOCUS</div></div></div>
   </div>
+
+  <h2>Theme QA V1.1 · twelve reference states</h2>
+  <p class="note">Figma 85:2546: the same panel component in Dark, Daylight and Astro Red, QCP and SCP, with and without
+    write permission. Own sample values (mode M, ƒ5.6, 1/40, ISO 640, WB AUTO); wishes here are logged only and never
+    reach the simulated camera or the panel above. EV is read only in M on the E-M1 (manual p.51), so it shows in the
+    read-only token where Figma's illustration shows +0.3 as settable.</p>
+  <div id="themeQa" class="g-themeqa"></div>
 
   <h2>Precision Color Controls V9.1</h2>
   <p class="note">One instrument in all three themes; only the paint changes. Astro Red identifies sectors by index, hue number or
@@ -314,18 +324,18 @@ const tilesFor = (c) => [
   { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE" },
   { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET" },
   { key: "wb", icon: "wb", label: "WHITE BALANCE", redundant: true },
-  { key: "metering", icon: "metering-esp", value: "ESP", label: "METERING" },
-  { key: "drive", icon: "drive", value: "Single", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER" }, // manual p.57
-  { key: "flash", icon: "flash", value: "Off", label: "FLASH" },
+  { key: "metering", icon: "metering-esp", value: "ESP", label: "METERING", informative: true },
+  { key: "drive", icon: "drive", value: "Single", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", informative: true }, // manual p.57
+  { key: "flash", icon: "flash", value: "Off", label: "FLASH", informative: true },
   { key: "aspect", icon: "aspect", label: "ASPECT RATIO", state: states.aspect, fmt: (s) => s.label,
     instrument: { kind: "selector", state: states.aspect, options: aspectOptions, display: (op) => ({ big: op.label, sub: "" }) } },
   { key: "is", icon: "stabilizer", value: "S-IS AUTO", label: "IMAGE STABILIZER" },
   { key: "picture", icon: "picture-mode", value: "Natural", label: "PICTURE MODE" },
-  { key: "tone", icon: "tone", value: "±0", label: "TONE", unavailableAlways: true, reason: "Example of an unavailable function: shown, marked, not operable" },
-  { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY" },
-  { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING" },
-].map((t) => ({ ...t, available: !t.unavailableAlways && !(c === "wifi" && USB_ONLY.has(t.key)),
-  reason: t.reason || (c === "wifi" && USB_ONLY.has(t.key) ? "USB only: no Wi-Fi property" : undefined) }));
+  { key: "tone", icon: "tone", value: "±0", label: "TONE", unavailableAlways: true, reason: "Example of a disabled function: a placeholder, not operable" },
+  { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY", informative: true },
+  { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING", informative: true },
+].map((t) => ({ ...t, available: !t.unavailableAlways,
+  unsupported: c === "wifi" && USB_ONLY.has(t.key) })); // Theme QA V1.1: unsupported on this connection = not shown
 // USB: the mode follows the dial (d006 read only). Wi-Fi can change it (takemode, tested) but this panel does not yet.
 const MODE_NOTE = { usb: "Set on the camera's mode dial; over USB the app cannot change it.",
   wifi: "Wi-Fi can change the shooting mode (takemode); not built into this panel yet." };
@@ -333,9 +343,9 @@ const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : nul
 
 const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
-  connection: { kind: conn }, mode, settable: caps.modes[mode], values: valuesFor(conn),
+  connection: { kind: conn, label: "E-M1 · USB" }, mode, settable: caps.modes[mode], values: valuesFor(conn),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn), panel: store.get().panel, modeNote: MODE_NOTE[conn],
-  tabs: false, chrome: false, feedback: fb, // variant B: the bar under the views switches QCP / SCP footer: { left: "RAW + JPEG", right: "842 frames" },
+  tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: { left: "RAW + JPEG", right: "842 frames" },
   onPanel: (p) => shell.setPanel(p),
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
@@ -348,7 +358,7 @@ const live = document.createElement("div");
 live.className = "g-frame";
 // App header status: the connection badge (the panel header inside the frame carries only the tabs)
 const status = document.createElement("span");
-status.appendChild(connectionBadge({ kind: conn }));
+status.appendChild(connectionBadge({ kind: conn, label: "E-M1 · USB" }));
 const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 }, status });
 const back = document.createElement("button");
 back.className = "qp-overlay qp-return g-chip";
@@ -368,7 +378,7 @@ segButtons($("#modeSeg"), (m) => { mode = m; ucp.setMode(m, caps.modes[m]); log(
 segButtons($("#connSeg"), (c) => {
   conn = c;
   ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c), modeNote: MODE_NOTE[c] });
-  status.replaceChildren(connectionBadge({ kind: c }));
+  status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   log(`sample connection ${c} (gallery only)`);
 });
 const DEV = { desktop: ["desktop", "landscape"], portrait: ["mobile", "portrait"], landscape: ["mobile", "landscape"], watch: ["watch", "landscape"] };
@@ -376,14 +386,46 @@ segButtons($("#devSeg"), (d) => {
   $("#shellHost").dataset.dev = d;
   store.dispatch({ type: "device", device: DEV[d][0] });
   store.dispatch({ type: "display", display: DEV[d][1] });
-  ucp.setTabs(navMode === "toggle" && d !== "watch");
+  ucp.setTabs(d !== "watch");
   shell.apply();
   if (store.get().view === "panel" && d !== "watch") shell.setPanel(store.get().panel); // content size of the level on this device
 });
 $("#scpLabels").addEventListener("change", (e) => ucp.setLabels(e.target.checked));
 // Navigation variants for review: B = one bar Full | QCP | SCP; A = header toggle + tabs in the panel
-let navMode = "bar";
-segButtons($("#navSeg"), (v) => { navMode = v; shell.setNav(v); ucp.setTabs(v === "toggle" && store.get().device !== "watch"); });
+// Write permission (the server's --allow-write): without it values are read only, AF / Capture / timer / zoom off
+$("#writeOk").addEventListener("change", (e) => { ucp.setWritable(e.target.checked); fullCtl.setWritable(e.target.checked);
+  log(`sample write permission ${e.target.checked ? "on" : "off"} (gallery only)`); });
+
+// Theme QA V1.1: twelve reference states (3 themes x QCP/SCP x write enabled/read only) on their own sample values
+{
+  const qa = {
+    aperture: new ValueState(stopsFor("aperture", P.focalvalue.values.filter((v) => +v >= 2.8 && +v <= 22)), "5.6"),
+    shutter: new ValueState(stopsFor("shutter", P.shutspeedvalue.values), "40"),
+    iso: new ValueState(stopsFor("iso", P.isospeedvalue.values), "640"),
+    ev: new ValueState(stopsFor("ev", P.expcomp.values), "+0.3"),
+    wb: new ValueState(WB.presets.map((p) => p.key), "auto"),
+    kelvin: new ValueState(stopsFor("kelvin", WB.custom_kelvin.values.map(String), (v) => v), "5400"),
+    aspect: new ValueState(caps.aspect.values, caps.aspect.current),
+  };
+  for (const [theme, name] of [["dark", "Dark"], ["daylight", "Daylight"], ["astro", "Astro Red"]]) {
+    const sec = document.createElement("section");
+    sec.dataset.qpTheme = theme;
+    sec.innerHTML = `<h3>${name}</h3><div class="g-qa-grid"></div>`;
+    $("#themeQa").appendChild(sec);
+    for (const [panel, writable] of [["qcp", true], ["scp", true], ["qcp", false], ["scp", false]]) {
+      const box = document.createElement("div");
+      box.innerHTML = `<p class="g-qa-cap">${panel.toUpperCase()} · ${writable ? "WRITE ENABLED" : "READ ONLY"}</p>`;
+      sec.querySelector(".g-qa-grid").appendChild(box);
+      const api = mountControlPanel(box, { connection: { kind: "usb", label: "E-M1 · USB" }, mode: "M", settable: caps.modes.M,
+        values: qa, wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor("usb"), panel, writable,
+        footer: { left: "RAW + JPEG", right: "842 frames" }, feedback: fb,
+        onFullView: () => log("theme QA: Full View (reference panel, no layout change)"),
+        onRequest: (k, v) => log(`theme QA: wish ${k} = ${v} (reference panel, not sent)`),
+        onAction: (a) => log(`theme QA: action "${a}" (reference panel, not sent)`) });
+      views.add(api.render);
+    }
+  }
+}
 
 // WB correction: separate axes, operable only with a confirmed mapping (none yet)
 for (const [label, ends] of [["WB CORRECTION A–B", ["A", "B"]], ["WB CORRECTION G–M", ["G", "M"]]]) {

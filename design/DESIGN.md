@@ -362,34 +362,44 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   presets where known. `wbShort` for compact places (QCP position, SCP tile).
 - Aspect Ratio: categorical selector with the five original variants (Figma 24:260–280, now in `icons.svg`, 66 symbols),
   values from manual p.71 (4:3, 16:9, 3:2, 1:1, 3:4); settable over USB (REQ-F10, tested), not over Wi-Fi. USB-only
-  tiles on Wi-Fi (AF mode, metering, flash, aspect, stabilizer, face priority, Focus Stacking) stay visible, muted,
-  "USB only".
+  tiles on Wi-Fi (AF mode, metering, flash, aspect, stabilizer, face priority, Focus Stacking) are not shown
+  (unsupported, Theme QA V1.1).
 - Adaptive Panel Switching (`views.js`): state `panel` (persisted with the view preferences, never camera state).
   Divider drag: QCP → SCP at ≥ 480 px, back below 440 px (hysteresis); release snaps to 400 / 540 / 820 px within
   48 px (QCP 400 px keeps the four positions in one row); released below 220 px, or stepped below it with the
-  arrow keys, the panel closes to Full View (dimmed while dragging). Explicit way as well (Holm 2026-11-28, his sketch): an app header
-  over live view and panel (`mountViewShell`): brand left; connection, a hairline and the Full View toggle right.
-  In Panel View the toggle shows the Fullscreen glyph (13:252) and opens Full View; in Full View it shows the same
-  glyph with the corners turned inward (`i-fullscreen-exit`, PROPOSAL, no Figma master yet) and brings the panel
-  back. View change only, never a camera action. Inside the frame the panel header carries only the QCP/SCP tabs
-  (`chrome: false`); Clean View hides the app header and keeps its return chip.
-- Navigation variants under review (Holm 2026-11-28, `mountViewShell` `nav`, gallery switch "Nav A / Nav B"):
-  B (default in the gallery, Holm's sketch) = one bar under live view and panel, Full | QCP | SCP, the single place for
-  all three states, visible in Full View as the way back (no SCP on the watch); the header keeps only brand and
-  connection, the panel has no tabs. A = header Full View toggle + QCP/SCP tabs in the panel. Never both: the handover
-  forbids redundant switches. Decision open.
-- Full View is really full (Holm 2026-11-28): header and navigation bar step aside; the app frame asks the browser for
-  full screen (Esc or the exit glyph at the bottom right returns to the panel). Over the image, like the Apple Watch
-  camera remote (`mountFullControls`): self-timer left (tap cycles Off → 2 s → 12 s, manual p.57; Custom stays on the
-  body), capture in the middle, live view zoom right (tap cycles 1× → 3× … 14×, wheel and arrows step; manual p.56).
-  Timer and zoom are wishes through the same command path (one pulse per step); capture goes to `onAction`.
+  arrow keys, the panel closes to Full View (dimmed while dragging). Tabs size the panel to its level (`setPanel`). Phone portrait: the panel is
+  pulled up from below (570 / 720 px, switch 650 / 600). Phone landscape: side split. Watch: QCP instruments only, no
+  tabs, no SCP. At mount a too-small start split grows to the level's content size. All values are PROPOSALS from the
+  content (open question 1).
+- Global header and local panel header (Theme QA V1.1, Figma 85:2546 / masters 85:2122, 2026-11-28; replaces the
+  navigation variants tried the same day, the Full | QCP | SCP bar is gone): the app frame (`mountViewShell`) has one
+  global header, brand left, camera and connection ("E-M1 · USB", focus token) and the Full View toggle permanently
+  top right (Fullscreen glyph 13:252; in Full View the same glyph with inward corners, `i-fullscreen-exit`, PROPOSAL,
+  no Figma master). The panel's local header: QCP / SCP tabs left (amber underline), status right (the shooting mode,
+  or READ ONLY without write permission). A panel outside the frame (`chrome: true`, the reference states) shows the
+  global row itself. Full View: the panel steps aside, the global header stays, the browser is asked for full screen
+  (Esc returns); returning restores the panel's size, level and open instrument (checked: split, SCP, ISO open, value
+  unchanged, 0 commands). Over the image, like the Apple Watch camera remote (`mountFullControls`): self-timer left
+  (tap cycles Off → 2 s → 12 s, manual p.57; Custom stays on the body), capture centred, live view zoom right (1× →
+  3× … 14×, wheel and arrows step; manual p.56); timer and zoom go through the same command path, capture to
+  `onAction`. Clean View hides the header and keeps its return chip.
 - The capture button never moves up or down (Holm 2026-11-28): the panel's action bar (`mountActionBar`, AF |
-  Capture | Review) is pinned to the panel's bottom edge, centred in the panel; only the content above it scrolls.
-  Checked: centred, 33 px above the panel's bottom in QCP, SCP and SCP with an open instrument, desktop and phone
-  portrait. Full View: bottom centre of the image, timer and zoom of equal width so capture is exactly centred. Tabs size the panel to its level
-  (`setPanel`). Phone portrait: the panel is pulled up from below (570 / 720 px, switch 650 / 600). Phone landscape:
-  side split. Watch: QCP instruments only, no tabs, no SCP. At mount a too-small start split grows to the level's
-  content size. All values are PROPOSALS from the content (open question 1).
+  Capture | Review) is pinned to the panel's bottom edge, centred in the panel; only the content above it scrolls
+  (checked: centred, 33 px above the panel's bottom in QCP, SCP and SCP with an open instrument, desktop and phone
+  portrait).
+- Theme QA V1.1 states (Figma 83:2123): tokens `--qp-readonly` (Dark #969696, Daylight #606060, Astro #D25252,
+  >= 4.5:1 on ground and surface, tested), `--qp-disabled` (#858585 / #707070 / #B84A4A: placeholders and controls
+  without write permission only), `--qp-capture-disabled-fill` (Figma Capture/Disabled Fill: disabled colour, Astro
+  surface). Available = text; selected = accent + underline; read only = its own token, no opacity; disabled =
+  placeholder "—" (e.g. Tone); unsupported on this connection = not shown (USB-only tiles on Wi-Fi). Without write
+  permission (`writable: false`, the server without `--allow-write`): READ ONLY in the local header, every value in
+  the read-only token, no selection accent, instruments visible but inert, AF and Capture disabled (Full View: timer,
+  capture, zoom too), Review stays. Labels only where the value alone is ambiguous (`informative`: metering, drive,
+  flash, face priority, Focus Stacking; Figma). Astro Red audit in the browser: every computed colour of the frame,
+  the panel and the reference states is red-dominant or black (the live image is not tinted). The twelve reference
+  states (3 themes x QCP/SCP x write/read only) are in the gallery, "Theme QA V1.1", on their own sample values.
+  Deviations: drive label stays the manual term SEQ./SELF-TIMER (Holm) where Figma writes DRIVE MODE; face and
+  stacking keep FACE PRIORITY / FOCUS STACKING (manual); EV in M shows read only (E-M1, p.51) where Figma shows +0.3.
 - QA 2026-11-28 (gallery, browser, no camera): P/A/S/M positions as listed; SCP roles in S (aperture read only);
   WB AUTO / Sunny / WB 2 / CWB displays; Wi-Fi CWB without Kelvin; USB-only tiles marked on Wi-Fi (qa-checker: list
   completed, aspect ratio is USB, mode note per connection); tab and resize
