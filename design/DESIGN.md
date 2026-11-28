@@ -76,7 +76,7 @@ The live view and *Take picture* are visible at the same time on every screen si
 |---|---|
 | Header | App name, connection chip (E-M1 · Wi-Fi/USB), *Write enabled* chip, lens, battery (USB), card space, Playback, On the computer, Disconnect, Turn off camera (Wi-Fi) |
 | Live view | Image, AF grid, Displayed Grid, Histogram, Highlight&Shadow, Peaking, focus status chip, self-timer countdown, last shot, value strip |
-| Under the image | Zoom: over USB 1×/×3–×14 (camera Zoom frame AF, see "Zoom and drag"), over Wi-Fi smooth view zoom 1×–4× with buttons 1×/2×/4× (app only, see "Zoom and drag"), Size (Wi-Fi; USB only with libgphoto2 2.5.34.1 or later), live view aids as toggles, Second monitor, Webcam (OBS), Stop live view; one status line |
+| Under the image | Zoom: over USB 1×/×3–×14 (camera Zoom frame AF, see "Zoom and drag"), over Wi-Fi smooth view zoom 1×–4× with buttons 1×/2×/4× (app only, see "Zoom and drag") and Electric Zoom (`W\|` / `W −` / mm / `T +` / `\|T`, power zoom lenses with `--allow-write` and live view), Size (Wi-Fi; USB only with libgphoto2 2.5.34.1 or later), live view aids as toggles, Second monitor, Webcam (OBS), Stop live view; one status line |
 | Right column (340 px) | LV super control panel: shooting mode, value tiles; AF target (USB); read-only settings line; Movie and Shooting options; Self-timer; Press halfway + Take picture; Save to |
 
 States: live view off, focusing (amber field), in focus (green field), self-timer running,
@@ -112,6 +112,7 @@ recording a movie, read only, Wi-Fi drop-out (last good frame kept, "No signal f
 | LV super control panel | "LV super control panel" (live view), "super control panel" (viewfinder) | p.19, p.24 |
 | Level gauge (Horizon, Tilt) | "Level gauge" (INFO cycle in live view; tilt on the vertical bar, horizon on the horizontal bar) | p.35, p.37 |
 | Zoom AF, Zoom ratio, Move the zoom frame | "Zoom frame AF/zoom AF", zoom frame, zoom ratio ×3–×14 (the app button switches the magnified stage, zoom AF) | p.56 |
+| Electric Zoom (`W\|`, `W −`, `T +`, `\|T`) | "Electric Zoom", "power zoom lens" (`W` = wide, `T` = tele; hold `W −` / `T +`, `W\|` / `\|T` to the end; Wi-Fi only) | p.95, p.130 |
 | Hold angle, Clear angle, Angle matched, Δ Horizon / Δ Tilt, "Level ✓", Sound | app terms (no manual equivalent) for a held target horizon/tilt and the level feedback, built on "Horizon" and "Tilt" | p.35, p.37 |
 | Phone, Open on a phone, Stay here, Auto · {size}, Live view adjusted to … | app terms (no manual equivalent) for the phone link, auto-connect and the automatic live view size | – |
 | Shooting mode iAUTO / P / A / S / M / ART / Movie | iAUTO, Program shooting, Aperture priority, Shutter priority, Manual shooting, ART, movie mode | p.18, p.38–50 |
@@ -139,7 +140,7 @@ recording a movie, read only, Wi-Fi drop-out (last good frame kept, "No signal f
    stack below 1100 px.
 3. Live view overlays: value strip, focus status chip (amber → green), last shot bottom-right,
    histogram top-left; keep the AF grid hit area unchanged.
-4. Toolbar under the image: view zoom segmented control, Size, aids as toggle chips, Second monitor,
+4. Toolbar under the image: view zoom segmented control, Electric Zoom (Wi-Fi, power zoom lenses), Size, aids as toggle chips, Second monitor,
    Webcam, Stop live view.
 5. LV super control panel: mode segmented control (Wi-Fi) or read-only mode card (USB), value tiles
    with the editing state, read-only settings line.

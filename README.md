@@ -89,7 +89,7 @@ More in [Start and stop](#start-and-stop).
 Every feature with details and test notes: **[FEATURES.md](FEATURES.md)**.
 
 **Not possible with the E-M1 Mark I:** level gauge, AF Area, Focus Stacking and the focus ring over Wi-Fi;
-setting the shooting mode and electric zoom (`0x948D` absent; current focal length display only via PTP `0x1015`) over USB – the camera has no command for it. Color Creator hue/saturation over Wi-Fi:
+setting the shooting mode and Electric Zoom (`0x948D` absent; current focal length display only via PTP `0x1015`) over USB – the camera has no command for it. Color Creator hue/saturation over Wi-Fi:
 no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only
 when the firmware exposes their properties; stock bodies hide them.
 

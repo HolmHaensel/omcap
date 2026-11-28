@@ -25,7 +25,7 @@ var zMeasure=function(){return vp.getBoundingClientRect()},zBox=zMeasure;
 
 
 STUBS_FULL = """
-var AUTO_LV_SLOW_MS=4000,AUTO_LV_SIZES=['0640x0480','0800x0600','1024x0768','1280x0960'],timers=[],picks=0,loupeOn=false,zBlock=false,lvPicked=false,autoLvBusy=false,autoLvLastChange=0,autoLvSlowSince=0,
+var AUTO_LV_SLOW_MS=4000,AUTO_LV_SIZES=['0640x0480','0800x0600','1024x0768','1280x0960'],timers=[],picks=0,loupeOn=false,zBlock=false,lvPicked=false,autoLvBusy=false,autoLvLastChange=0,autoLvSlowSince=0,pzActive=null,pzTermBusy=false,
   st={live:true,lvqty:'0640x0480',job:{}},enabled=true,sizing=true,ideal='0800x0600',labels=[],msgs=[],
   tr=function(k){return k},msg=function(m){msgs.push(m)},
   autoLvEnabled=function(){return enabled},wzSizingEnabled=function(){return sizing},idealMobileLvSize=function(){return ideal},autoLvLabel=function(s){labels.push(s)},

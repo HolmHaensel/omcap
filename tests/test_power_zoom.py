@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import shutil
+import subprocess
 import threading
 import time
 import unittest
@@ -11,6 +13,8 @@ from http.server import ThreadingHTTPServer
 from unittest import mock
 
 from omcap import camera, server, usb_camera
+
+HAVE_JS = shutil.which("osascript")
 
 
 class _FakeReply:
@@ -125,11 +129,12 @@ class ServerPowerZoomTest(unittest.TestCase):
     def setUp(self):
         self._orig = (
             server.cam, server.live, server.conn_type,
-            server.POWER_ZOOM_MAX_S,
+            server.POWER_ZOOM_MAX_S, server.POWER_ZOOM_RETRY_S,
             dict(server.state), dict(server.job), dict(server.star_af_state),
             set(server.allowed_hosts),
         )
         server._stop_power_zoom()
+        server.POWER_ZOOM_RETRY_S = 0.05
         server.state.update(play=None, indexing=False, take=None, movie=None, pressing=False)
         server.job.update(running=False)
         server.star_af_state.update(running=False)
@@ -145,7 +150,7 @@ class ServerPowerZoomTest(unittest.TestCase):
         self.httpd.server_close()
         self.thread.join(timeout=2)
         (server.cam, server.live, server.conn_type,
-         server.POWER_ZOOM_MAX_S,
+         server.POWER_ZOOM_MAX_S, server.POWER_ZOOM_RETRY_S,
          st, jb, sf, hosts) = self._orig
         server.state.clear()
         server.state.update(st)
@@ -284,6 +289,106 @@ class ServerPowerZoomTest(unittest.TestCase):
         server.power_off()
         self.assertEqual(c2.moves, ["widemove", "off"])
 
+    def test_failed_off_keeps_state_and_retries_via_watchdog(self):
+        c, _ = self._set_wifi()
+        self._post("/api/powerzoom", {"move": "telemove"})
+        fail_once = {"n": 1}
+
+        def hook(move):
+            if move == "off" and fail_once["n"] > 0:
+                fail_once["n"] -= 1
+                raise camera.CameraError("timeout")
+
+        c.on_zoom = hook
+        code, body = self._post("/api/powerzoom", {"move": "off"})
+        self.assertEqual(code, 502)
+        self.assertIn("timeout", body["error"])
+        # State stays active until retry succeeds
+        self.assertEqual(server.zoom_state["moving"], "telemove")
+        deadline = time.monotonic() + 1.0
+        while server.zoom_state["moving"] is not None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIsNone(server.zoom_state["moving"])
+        self.assertEqual(c.moves, ["telemove", "off"])
+
+    def test_watchdog_retries_after_failed_off(self):
+        server.POWER_ZOOM_MAX_S = 0.05
+        c, _ = self._set_wifi()
+        fails = {"n": 2}
+
+        def hook(move):
+            if move == "off" and fails["n"] > 0:
+                fails["n"] -= 1
+                raise camera.CameraError("transient")
+
+        c.on_zoom = hook
+        self._post("/api/powerzoom", {"move": "widemove"})
+        deadline = time.monotonic() + 1.5
+        while "off" not in c.moves and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(fails["n"], 0)
+        self.assertEqual(c.moves, ["widemove", "off"])
+        self.assertIsNone(server.zoom_state["moving"])
+
+    def test_failed_direction_change_sends_off_and_retries_if_off_fails(self):
+        c, _ = self._set_wifi()
+        self._post("/api/powerzoom", {"move": "telemove"})
+        off_fails = {"n": 1}
+
+        def hook(move):
+            if move == "widemove":
+                raise camera.CameraError("start failed")
+            if move == "off" and off_fails["n"] > 0:
+                off_fails["n"] -= 1
+                raise camera.CameraError("off failed")
+
+        c.on_zoom = hook
+        code, _ = self._post("/api/powerzoom", {"move": "widemove"})
+        self.assertEqual(code, 502)
+        # First off failed, so previous direction stays tracked and watchdog retries off
+        self.assertEqual(server.zoom_state["moving"], "telemove")
+        deadline = time.monotonic() + 1.0
+        while server.zoom_state["moving"] is not None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertIsNone(server.zoom_state["moving"])
+        self.assertEqual(c.moves, ["telemove", "off"])
+
+    def test_failed_fresh_start_sends_defensive_off(self):
+        c, _ = self._set_wifi()
+
+        def hook(move):
+            if move == "telemove":
+                raise camera.CameraError("timeout")
+
+        c.on_zoom = hook
+        code, _ = self._post("/api/powerzoom", {"move": "telemove"})
+        self.assertEqual(code, 502)
+        self.assertEqual(c.moves, ["off"])
+        self.assertIsNone(server.zoom_state["moving"])
+
+    def test_concurrent_end_moves_only_allow_one(self):
+        c, _ = self._set_wifi()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def hook(move):
+            if move == "teleterm":
+                entered.set()
+                release.wait(timeout=2.0)
+
+        c.on_zoom = hook
+        results = []
+        t1 = threading.Thread(target=lambda: results.append(self._post("/api/powerzoom", {"move": "teleterm"})))
+        t1.start()
+        self.assertTrue(entered.wait(timeout=1.0))
+        code2, body2 = self._post("/api/powerzoom", {"move": "wideterm"})
+        release.set()
+        t1.join(timeout=2.0)
+        self.assertEqual(results[0][0], 200)
+        self.assertEqual(code2, 502)
+        self.assertIn("busy", body2["error"].lower())
+        self.assertEqual(c.moves, ["teleterm"])
+
 
 class _FakeWidget:
     def __init__(self, value, rng=None, choices=None):
@@ -398,7 +503,7 @@ class UsbFocalLengthTest(unittest.TestCase):
         self.assertEqual(c.live_focal(), [14, 42, 42])
         self.assertEqual(be.prop_calls, 2)
 
-    def test_live_focal_skips_when_busy_and_stops_after_3_initial_errors(self):
+    def test_live_focal_skips_when_busy_and_stops_after_3_errors(self):
         be = _FakePtpBackend(desc_val=14, rng=(14, 42, 1), live_val=20)
         c = _make_usb_cam(be)
         self.assertEqual(c.live_focal(), [14, 42, 20])
@@ -415,14 +520,15 @@ class UsbFocalLengthTest(unittest.TestCase):
         self.assertEqual(be.prop_calls, 1)
         c.stage = 0
 
-        # Transient errors after d04a succeeded do not permanently disable polling
+        # 3 consecutive failures stop polling even once the range is known
         be.fail = True
-        for _ in range(3):
+        for _ in range(4):
             c._focal_at -= c.FOCAL_POLL_S + 0.1
             self.assertEqual(c.live_focal(), [14, 42, 20])
-        self.assertFalse(c._focal_unsupported)
+        self.assertEqual(be.prop_calls, 4)
+        self.assertTrue(c._focal_unsupported)
 
-        # Missing/unsupported d04a from the start stops polling after 3 failures
+        # Missing/unsupported d04a from the start also stops polling after 3 failures
         class _FailDescBackend(_FakePtpBackend):
             def get_single_config(self, name):
                 self.prop_calls += 1
@@ -481,8 +587,54 @@ class PowerZoomWebUiTest(unittest.TestCase):
             "keepalive:true",
         ):
             self.assertIn(token, html)
-        for key in ("lv.pzGroup", "lv.pzTitle", "lv.pzWide", "lv.pzTele", "lv.pzWideTerm", "lv.pzTeleTerm", "msg.pzUnsupported"):
+        for key in ("lv.pzGroup", "lv.pzTitle", "lv.pzWide", "lv.pzTele", "lv.pzWideTerm", "lv.pzTeleTerm", "msg.pzRefused"):
             self.assertRegex(html, r'"%s"\s*:' % re.escape(key))
+
+    @unittest.skipUnless(HAVE_JS, "JavaScriptCore (osascript) not available")
+    def test_refusal_hides_only_after_repeat_and_resets(self):
+        path = os.path.join(os.path.dirname(server.__file__), "web", "index.html")
+        with open(path, encoding="utf-8") as f:
+            html = f.read()
+        start = html.index("let pzActive=null")
+        end = html.index("for(const [id,move] of [['#pzWide'")
+        snippet = html[start:end].replace("$(", "Q(")
+        code = """
+        var els={}, msgs=[], features=new Set(['power_zoom']), canWrite=true, zBlock=false;
+        var st={live:true, lvinfo:{focal:[14,42,14]}};
+        var mk=function(){return {hidden:true,disabled:false,textContent:'',classList:{add:function(){},remove:function(){}}}};
+        var Q=function(s){return els[s]||(els[s]=mk())};
+        var tr=function(k){return k};
+        var msg=function(t,err){msgs.push([t,!!err])};
+        var api=function(){return Promise.resolve({})};
+        var document={hidden:false};
+        var fetch=function(){return Promise.resolve({ok:true})};
+        %s
+        updatePowerZoomUi();
+        var s0 = !Q('#powerZoom').hidden;
+        // First 520: warns but keeps control visible
+        pzHandleErr(new Error('exec_takemisc: HTTP Error 520'), 'telemove');
+        var s1 = !Q('#powerZoom').hidden;
+        // Second 520 of same move: hides control
+        pzHandleErr(new Error('exec_takemisc: HTTP Error 520'), 'telemove');
+        var s2 = !Q('#powerZoom').hidden;
+        // Live view restart resets refusal
+        st.live = false; updatePowerZoomUi();
+        st.live = true; updatePowerZoomUi();
+        var s3 = !Q('#powerZoom').hidden;
+        // Repeated 520 again hides, then focal range change resets
+        pzHandleErr(new Error('exec_takemisc: HTTP Error 520'), 'widemove');
+        pzHandleErr(new Error('exec_takemisc: HTTP Error 520'), 'widemove');
+        var s4 = !Q('#powerZoom').hidden;
+        st.lvinfo.focal = [12, 40, 12]; updatePowerZoomUi();
+        var s5 = !Q('#powerZoom').hidden;
+        JSON.stringify({s0:s0, s1:s1, s2:s2, s3:s3, s4:s4, s5:s5, msgs:msgs});
+        """ % snippet
+        out = subprocess.run(["osascript", "-l", "JavaScript", "-e", code], capture_output=True, text=True, timeout=15)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        res = json.loads(out.stdout.strip())
+        self.assertEqual((res["s0"], res["s1"], res["s2"], res["s3"], res["s4"], res["s5"]),
+                         (True, True, False, True, False, True))
+        self.assertEqual(res["msgs"][0], ["msg.pzRefused", True])
 
 
 if __name__ == "__main__":

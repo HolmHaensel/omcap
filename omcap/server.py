@@ -30,7 +30,7 @@ import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__, exif, qr, star_af, usb_camera
-from .camera import Camera, CameraError, WriteBlocked
+from .camera import Camera, CameraError, WriteBlocked, ZOOM_MOVES
 from .liveview import LiveView
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -53,8 +53,10 @@ WIFI_FEATURES = ["liveview", "lvsize", "af_area", "stages", "scp", "time_lapse",
                  "long", "playback", "transfer", "share_order", "poweroff", "focus_tone", "star_af",
                  "power_zoom"]
 POWER_ZOOM_MAX_S = 10.0  # safety cap: stop continuous zoom if a client release is lost (REQ-F22)
+POWER_ZOOM_RETRY_S = 0.5  # retry delay when an automatic or cleanup zoom("off") fails
+POWER_ZOOM_RETRIES = 3    # automatic retry attempts after a failed watchdog stop
 zoom_lock = threading.Lock()
-zoom_state = {"moving": None, "token": 0, "timer": None}
+zoom_state = {"moving": None, "token": 0, "stop_req": 0, "timer": None}
 
 cam = None   # active connection, None before the choice on the start screen
 live = None
@@ -320,58 +322,110 @@ def _cancel_zoom_timer():
         zoom_state["timer"] = None
 
 
-def _power_zoom_timeout(c, token):
+def _arm_zoom_timer(c, token, delay, retries=0):
+    _cancel_zoom_timer()
+    t = threading.Timer(delay, _power_zoom_timeout, args=(c, token, retries))
+    t.daemon = True
+    zoom_state["timer"] = t
+    t.start()
+
+
+def _power_zoom_timeout(c, token, retries=0):
     with zoom_lock:
         if zoom_state["token"] != token or zoom_state["moving"] not in ("widemove", "telemove"):
             return
-        zoom_state["moving"] = None
         zoom_state["timer"] = None
     if cam is c and conn_type == "wifi" and getattr(c, "allow_write", False):
         try:
             c.zoom("off")
-            print("Wi-Fi: power zoom stopped automatically after %.0f s" % POWER_ZOOM_MAX_S, flush=True)
         except (CameraError, WriteBlocked) as e:
             print("Wi-Fi: power zoom auto-stop failed (%s)" % e, flush=True)
+            with zoom_lock:
+                if zoom_state["token"] == token and zoom_state["moving"] in ("widemove", "telemove"):
+                    if not isinstance(e, WriteBlocked) and retries < POWER_ZOOM_RETRIES:
+                        _arm_zoom_timer(c, token, POWER_ZOOM_RETRY_S, retries + 1)
+                    else:
+                        zoom_state["moving"] = None
+            return
+        with zoom_lock:
+            if zoom_state["token"] == token:
+                zoom_state["moving"] = None
+        print("Wi-Fi: power zoom stopped automatically after %.0f s" % POWER_ZOOM_MAX_S, flush=True)
+    else:
+        with zoom_lock:
+            if zoom_state["token"] == token:
+                zoom_state["moving"] = None
 
 
 def _stop_power_zoom():
-    """Stop any running continuous power zoom (cleanup on disconnect, live view stop, playback, power off)."""
+    """Stop any running continuous power zoom (cleanup on disconnect, live view start/stop, playback, power off)."""
     with zoom_lock:
         was_cont = zoom_state["moving"] in ("widemove", "telemove")
-        zoom_state["token"] += 1
-        zoom_state["moving"] = None
-        _cancel_zoom_timer()
-    if was_cont and cam is not None and conn_type == "wifi" and getattr(cam, "allow_write", False):
+        token = zoom_state["token"]
+        c = cam
+        if not (was_cont and c is not None and conn_type == "wifi" and getattr(c, "allow_write", False)):
+            zoom_state["token"] += 1
+            zoom_state["moving"] = None
+            _cancel_zoom_timer()
+            return
+    stopped = False
+    for attempt in range(2):
         try:
-            cam.zoom("off")
+            c.zoom("off")
+            stopped = True
+            break
         except (CameraError, WriteBlocked):
-            pass
+            if attempt == 0:
+                time.sleep(0.05)
+    with zoom_lock:
+        if stopped or not (cam is c and conn_type == "wifi"):
+            zoom_state["token"] += 1
+            zoom_state["moving"] = None
+            _cancel_zoom_timer()
+        elif zoom_state["token"] == token and zoom_state["moving"] in ("widemove", "telemove"):
+            # Still connected and off failed: keep moving state and re-arm watchdog retry
+            _arm_zoom_timer(c, token, POWER_ZOOM_RETRY_S, 0)
 
 
 def power_zoom(move):
     """Electronic zoom for power zoom lenses over Wi-Fi (REQ-F22).
 
     Continuous moves (widemove/telemove) arm a server-side watchdog (POWER_ZOOM_MAX_S)
-    so a lost release from the browser never leaves the lens running.
+    so a lost release from the browser never leaves the lens running. Failed stops
+    keep the active state and re-arm a retry rather than dropping the watchdog.
     """
     if conn_type != "wifi":
         raise CameraError("Power zoom only over Wi-Fi (no USB command)")
-    if move not in ("widemove", "telemove", "off", "wideterm", "teleterm"):
+    if move not in ZOOM_MOVES:
         raise CameraError("Unknown zoom move: %r" % move)
     if move == "off":
+        c = cam
+        with zoom_lock:
+            prev_token = zoom_state["token"]
+            was_cont = zoom_state["moving"] in ("widemove", "telemove")
+            zoom_state["stop_req"] = prev_token
+        try:
+            c.zoom("off")
+        except (CameraError, WriteBlocked) as e:
+            with zoom_lock:
+                if (was_cont and not isinstance(e, WriteBlocked)
+                        and zoom_state["token"] == prev_token
+                        and zoom_state["moving"] in ("widemove", "telemove")):
+                    _arm_zoom_timer(c, prev_token, POWER_ZOOM_RETRY_S, 0)
+            raise
         with zoom_lock:
             zoom_state["token"] += 1
             zoom_state["moving"] = None
             _cancel_zoom_timer()
-        cam.zoom("off")
         return {"moving": None}
-    if not live.running:
-        raise CameraError("Start the live view first")
-    if busy.locked() or state["pressing"]:
-        raise CameraError("Camera is busy")
-    ensure_idle(allow_zoom=(move in ("widemove", "telemove") and zoom_state["moving"] in ("widemove", "telemove")))
-    c = cam
     with zoom_lock:
+        if not live.running:
+            raise CameraError("Start the live view first")
+        if busy.locked() or state["pressing"]:
+            raise CameraError("Camera is busy")
+        ensure_idle(allow_zoom=(move in ("widemove", "telemove") and zoom_state["moving"] in ("widemove", "telemove")))
+        c = cam
+        prev_moving = zoom_state["moving"]
         zoom_state["token"] += 1
         token = zoom_state["token"]
         zoom_state["moving"] = move
@@ -379,27 +433,44 @@ def power_zoom(move):
     if move in ("widemove", "telemove"):
         try:
             c.zoom(move)
-        except Exception:
+        except Exception as err:
+            off_ok = False
+            if not isinstance(err, WriteBlocked):
+                try:
+                    c.zoom("off")
+                    off_ok = True
+                except (CameraError, WriteBlocked):
+                    pass
             with zoom_lock:
                 if zoom_state["token"] == token:
-                    zoom_state["moving"] = None
+                    if off_ok or isinstance(err, WriteBlocked) or prev_moving not in ("widemove", "telemove"):
+                        zoom_state["moving"] = None
+                    else:
+                        zoom_state["moving"] = prev_moving
+                        _arm_zoom_timer(c, token, POWER_ZOOM_RETRY_S, 0)
             raise
         need_off = False
         with zoom_lock:
-            if zoom_state["token"] == token:
-                t = threading.Timer(POWER_ZOOM_MAX_S, _power_zoom_timeout, args=(c, token))
-                t.daemon = True
-                zoom_state["timer"] = t
-                t.start()
-            else:
-                # An off arrived while start was in flight: ensure the lens stops even if off ran first
+            if zoom_state["token"] == token and zoom_state["stop_req"] < token:
+                _arm_zoom_timer(c, token, POWER_ZOOM_MAX_S, 0)
+            elif zoom_state["stop_req"] >= token or (zoom_state["token"] != token and zoom_state["moving"] is None):
+                # An off was requested or completed while start was in flight: ensure the lens stops
                 need_off = True
         if need_off:
             try:
                 c.zoom("off")
+                with zoom_lock:
+                    if zoom_state["token"] == token:
+                        zoom_state["token"] += 1
+                        zoom_state["moving"] = None
+                        _cancel_zoom_timer()
             except (CameraError, WriteBlocked):
-                pass
-            return {"moving": None}
+                with zoom_lock:
+                    if zoom_state["moving"] is None:
+                        zoom_state["moving"] = move
+                        zoom_state["token"] += 1
+                    _arm_zoom_timer(c, zoom_state["token"], POWER_ZOOM_RETRY_S, 0)
+            return {"moving": zoom_state["moving"]}
         return {"moving": move}
     # wideterm / teleterm: blocks until the lens arrives at the end (~3 s on 14-42 EZ)
     try:

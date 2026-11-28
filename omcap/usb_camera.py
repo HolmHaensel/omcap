@@ -1207,7 +1207,7 @@ class UsbCamera:
             return self._last_focal
         except CameraError:
             self._focal_fails += 1
-            if self._focal_range is None and self._focal_fails >= 3:
+            if self._focal_fails >= 3:
                 self._focal_unsupported = True
             return self._last_focal
 

@@ -900,10 +900,10 @@ const I18N={en:{
   "lv.loupeTitle": "The camera's own magnified live view (USB only; Zoom frame AF/zoom AF in the manual). Click = focus, drag = move, wheel or pinch = zoom smoothly; at rest it snaps to the camera's ratios and turns sharp. Starts at the AF target. No AF with Four Thirds lenses while zoomed (manual p.56).",
   "lv.zoomUsbGroup": "Zoom (camera Zoom AF)", "lv.loupeLabel": "Zoom AF ×{n}", "lv.loupeMove": "Move the zoom frame", "lv.zoomMap": "Zoom overview: click or drag to move the zoom frame",
   "lv.pzGroup": "Electric Zoom (power zoom lens)",
-  "lv.pzTitle": "Electric Zoom for power zoom lenses (Wi-Fi only, e.g. M.Zuiko EZ). Hold W − / T + to zoom, release to stop; W| / |T drives to the wide or tele end. Shown for zoom lenses; mechanical zoom lenses ignore or refuse it.",
+  "lv.pzTitle": "Electric Zoom for power zoom lenses (Wi-Fi only, e.g. M.Zuiko EZ). Hold W − / T + to zoom, release to stop; W| / |T drives to the wide or tele end. Needs a power zoom lens; with other zoom lenses nothing may happen.",
   "lv.pzWide": "Zoom out (wide, hold)", "lv.pzTele": "Zoom in (tele, hold)",
   "lv.pzWideTerm": "Zoom to wide end", "lv.pzTeleTerm": "Zoom to tele end",
-  "msg.pzUnsupported": "Electric Zoom is not supported by this lens",
+  "msg.pzRefused": "The camera refused Electric Zoom",
   "lv.left": "Left", "lv.up": "Up", "lv.down": "Down", "lv.right": "Right",
   "msg.loupeMove": "Zoom frame moved", "msg.zoomStuck": "The camera zoom did not answer in time; showing what the camera does",
   "lv.hold": "Hold angle", "lv.clear": "Clear angle", "lv.sound": "Sound", "lv.focusTone": "Focus tone",
@@ -1242,7 +1242,7 @@ function lvSlowNow(zoomed){ // too few frames, too many lost, or stalled
 }
 async function reduceAutoLiveSize(){
   if(autoLvBusy||!wzSizingEnabled()||(!autoLvEnabled()&&!wzSharp())||Date.now()-autoLvLastChange<8000||(wzSharp()&&(!wzSharpOn||wzFocusOnly))) return; // an explicit size is never stepped down, only the sharp zoom size falls back // zoomed: no step down for slowness (REQ-F55); the sharp size falls back below
-  if(st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||(typeof pzActive!=='undefined'&&pzActive)||(typeof pzTermBusy!=='undefined'&&pzTermBusy)||!!st.power_zoom) return;
+  if(st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||pzActive||pzTermBusy||!!st.power_zoom) return;
   const current=st.lvqty||$('#lvqty').value, i=AUTO_LV_SIZES.indexOf(current);
   if(i<=0) return;
   if(!lvSlowNow(wzSharp())){autoLvSlowSince=0;return}
@@ -2523,7 +2523,7 @@ async function wzSizeCheck(){
   // never during a gesture, a shot, a job, a movie or a card read (as reduceAutoLiveSize); try again later.
   // Never while half-pressed either: the size change is a mode switch play -> rec and would release the press.
   if(!st.live) return; // live view off: starting it or the next zoom change looks again
-  if(wzPtr.size||wzMapId!==null||autoLvBusy||st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||(typeof pzActive!=='undefined'&&pzActive)||(typeof pzTermBusy!=='undefined'&&pzTermBusy)||!!st.power_zoom||now-autoLvLastChange<WZ_SIZE_GAP_MS){wzSizeSoon(1000); return}
+  if(wzPtr.size||wzMapId!==null||autoLvBusy||st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||pzActive||pzTermBusy||!!st.power_zoom||now-autoLvLastChange<WZ_SIZE_GAP_MS){wzSizeSoon(1000); return}
   if(sharp&&!wzSharpOn) wzBase=wzPick||cur; wzPick=null; // remember the size to return to (a picked one is never replaced by the adaptive one)
   wzSharpOn=!!sharp; if(!target) wzFocusOnly=false;
   autoLvBusy=true; autoLvLastChange=now; autoLvSlowSince=0;
@@ -3684,7 +3684,8 @@ $('#lvStop').onclick=()=>{pzStop();act(tr('msg.lvStopped'),'/api/liveview',{acti
    Hold W - / T + = widemove/telemove, release = off; W| / |T = wideterm/teleterm.
    A lost release must never leave the lens running: stop on pointercancel, lostpointercapture,
    blur, hidden page, pagehide, disconnect, and live view stop (server also caps hold time). */
-let pzActive=null,pzPtrId=null,pzTermBusy=false,pzUnsupported=false,pzChain=Promise.resolve();
+let pzActive=null,pzPtrId=null,pzTermBusy=false,pzUnsupported=false,pzFailMove=null,pzFailCount=0,pzFocalRange=null,pzWasLive=false,pzChain=Promise.resolve();
+function pzResetRefusal(){pzUnsupported=false;pzFailMove=null;pzFailCount=0}
 function pzClearUi(){
   pzActive=null; pzPtrId=null;
   $('#pzWide')?.classList.remove('on'); $('#pzTele')?.classList.remove('on');
@@ -3695,17 +3696,26 @@ function pzSetDisabled(dis){
 function updatePowerZoomUi(){
   const box=$('#powerZoom');
   if(!box) return;
+  const liveNow=!!(st&&st.live);
+  if(liveNow&&!pzWasLive) pzResetRefusal(); // live view restarted: try again
+  pzWasLive=liveNow;
   const f=st&&st.lvinfo&&st.lvinfo.focal;
+  const rng=f?f[0]+'-'+f[1]:null;
+  if(rng&&rng!==pzFocalRange){pzFocalRange=rng;pzResetRefusal()} // different lens / focal range
   const isZoomLens=!!(f&&f[0]<f[1]);
-  const show=features.has('power_zoom')&&canWrite&&!!(st&&st.live)&&!zBlock&&isZoomLens&&!pzUnsupported;
+  const show=features.has('power_zoom')&&canWrite&&liveNow&&!zBlock&&isZoomLens&&!pzUnsupported;
   box.hidden=!show;
   if(show) $('#pzFocal').textContent=f[2]+' mm';
   if(!show&&pzActive) pzStop();
 }
-function pzHandleErr(e){
+function pzHandleErr(e,move){
   const m=String(e&&e.message||e||'');
-  if(/\b(520|400)\b/.test(m)){pzUnsupported=true;updatePowerZoomUi();msg(tr('msg.pzUnsupported'),true)}
-  else msg(m,true);
+  if(/\b(520|400)\b/.test(m)){
+    pzFailCount=(pzFailMove===move)?pzFailCount+1:1;
+    pzFailMove=move;
+    if(pzFailCount>=2){pzUnsupported=true;updatePowerZoomUi()}
+    msg(tr('msg.pzRefused'),true);
+  }else msg(m,true);
 }
 function pzStart(move,btn,ptrId){
   if(!canWrite||pzTermBusy||pzUnsupported||pzActive===move) return;
@@ -3714,25 +3724,27 @@ function pzStart(move,btn,ptrId){
   btn.classList.add('on');
   pzChain=pzChain.then(async()=>{
     if(pzActive!==move) return; // already released before start ran
-    try{await api('/api/powerzoom',{move})}
-    catch(e){pzClearUi();pzHandleErr(e)}
+    try{await api('/api/powerzoom',{move});pzFailMove=null;pzFailCount=0}
+    catch(e){pzClearUi();pzHandleErr(e,move)}
   });
 }
 function pzStop(keepalive){
   if(!pzActive) return;
   pzClearUi();
   if(keepalive){
-    fetch('/api/powerzoom',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({move:'off'}),keepalive:true}).catch(()=>{});
+    fetch('/api/powerzoom',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({move:'off'}),keepalive:true})
+      .then(r=>{if(!r.ok)return r.json().catch(()=>({})).then(j=>{throw new Error(j.error||'HTTP '+r.status)})})
+      .catch(e=>{if(!document.hidden)msg(e.message||String(e),true)});
     return;
   }
-  pzChain=pzChain.then(()=>api('/api/powerzoom',{move:'off'}).catch(()=>{}));
+  pzChain=pzChain.then(()=>api('/api/powerzoom',{move:'off'}).catch(e=>msg(e.message||String(e),true)));
 }
 function pzTerm(move,btn){
   if(!canWrite||pzTermBusy||pzUnsupported||pzActive) return;
   pzTermBusy=true; pzSetDisabled(true); btn.classList.add('on');
   pzChain=pzChain.then(async()=>{
-    try{await api('/api/powerzoom',{move})}
-    catch(e){pzHandleErr(e)}
+    try{await api('/api/powerzoom',{move});pzFailMove=null;pzFailCount=0}
+    catch(e){pzHandleErr(e,move)}
     finally{pzTermBusy=false;pzSetDisabled(false);btn.classList.remove('on')}
   });
 }
@@ -4087,7 +4099,7 @@ async function enterApp(){
     // Phone link (--lan, REQ-F47): only offered on the computer itself, the phone already has it
     $('#phoneBtn').hidden=!(s.lan&&isLocalPage());
     $('#vWs').hidden=!(s.om_workspace&&isLocalPage()); // installed on the computer, and only from the computer itself
-    features=new Set(s.features); isUsb=s.type==='usb'; usbBackend=s.usb_backend; pzUnsupported=false;
+    features=new Set(s.features); isUsb=s.type==='usb'; usbBackend=s.usb_backend; pzResetRefusal(); pzFocalRange=null; pzWasLive=false;
     applyFeatures();
     $('#lvAutoLab').hidden=isUsb||!features.has('lvsize'); // Wi-Fi only; the phone has no choice
     statusBase={model:s.model,conn:s.type==='usb'?'USB':'Wi-Fi',rights:canWrite?tr('app.write'):tr('app.readOnly')};
