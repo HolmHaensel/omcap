@@ -112,15 +112,22 @@
 
   <h2>QCP · SCP</h2>
   <p class="note">Both panels read the same value objects: a change in one shows in the other with the same precision.
-    QCP: White Balance Precision Selector (entry placement provisional, Application Map). SCP: Adaptive Tile Content V4.2,
+    QCP: White Balance Precision Selector; while open it takes the place of the exposure row (chip or Escape goes back). Tap an SCP position to open its instrument beside it (gallery wiring, provisional). SCP: Adaptive Tile Content V4.2,
     compact (icon + value) and with labels where they add information; the WB tile has no label (its glyph reads "WB").</p>
+  <div class="g-sim">
+    <span class="g-seg" id="modeSeg" role="group" aria-label="Sample shooting mode">
+      <button data-v="P">P</button><button data-v="A">A</button><button data-v="S">S</button><button data-v="M" aria-pressed="true">M</button>
+    </span>
+    <span class="note">Sample shooting mode (the body's mode dial; the app never changes it). What can be set follows the
+      manual p.51: aperture in A and M, shutter in S and M, EV in P, A and S, ISO in all four.</span>
+  </div>
   <div class="g-row">
     <div class="g-col" id="qcp"></div>
     <div class="g-col" id="scp"></div>
   </div>
   <div class="g-row" style="margin-top:24px">
     <div class="g-col" id="scpLabels"></div>
-    <div class="g-col"></div>
+    <div class="g-col"><div class="qp-panel" id="scpDetail" aria-live="polite"></div></div>
   </div>
   <div class="g-row" style="margin-top:24px">
     <div class="g-col"><div class="qp-panel" id="scpWb"><div class="qp-kicker" style="margin-top:0">SCP · WHITE BALANCE · USB</div></div>
@@ -321,12 +328,57 @@ const scpOpts = {
     { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING", available: true },
   ],
   footer: { left: "RAW + JPEG", right: "842 frames" },
-  onOpen: (k) => log(`SCP: open precision control "${k}" (gallery: logged only)`),
+  onOpen: (k) => openScpDetail(k),
 };
 const scp = mountSCP($("#scp"), scpOpts);
 const scpL = mountSCP($("#scpLabels"), { ...scpOpts, labels: true });
 views.add(scp.render);
 views.add(scpL.render);
+
+// SCP detail (gallery wiring, provisional until the Application Map): tapping a position opens its precision
+// instrument on the same value object; turning it sends the wish through the same simulated camera as the QCP.
+// Tiles that carry a fixed reference value only (no camera list in the sample) say so instead of inventing one.
+const detailHost = $("#scpDetail");
+let detail = null;
+function openScpDetail(k) {
+  detail?.destroy?.();
+  detail = null;
+  detailHost.textContent = "";
+  const head = document.createElement("div");
+  head.className = "qp-kicker";
+  detailHost.appendChild(head);
+  const p = QCP_PARAMS.find((x) => x.key === k);
+  if (p && states[k]) {
+    head.textContent = `SCP · ${p.label}`;
+    detail = mountScale(detailHost, { state: states[k], label: p.label, kind: p.kind, variant: "center", format: p.scaleFmt,
+      feedback: fb, onRequest: () => simulateCamera(k) });
+  } else if (k === "wb") {
+    head.textContent = "SCP · WHITE BALANCE";
+    detail = mountWbSelector(detailHost, { state: states.wb, options: wbOptions, kelvin: states.kelvin, feedback: fb,
+      onRequest: (kk) => simulateCamera(kk) });
+  } else {
+    const t = scpOpts.tiles.find((x) => x.key === k);
+    head.textContent = `SCP · ${(t?.label || k).toUpperCase()}`;
+    const n = document.createElement("p");
+    n.className = "note";
+    n.textContent = "Reference value only in this sample: the camera's list for this function is not loaded here, so no choices are shown.";
+    detailHost.appendChild(n);
+  }
+  log(`SCP: opened "${k}"`);
+}
+views.add(() => detail?.render?.());
+
+// Sample shooting mode: what each mode lets the user set (manual p.51). The mode itself is never sent.
+const CAN = { P: ["iso", "ev"], A: ["aperture", "iso", "ev"], S: ["shutter", "iso", "ev"], M: ["aperture", "shutter", "iso"] };
+segButtons($("#modeSeg"), (m) => {
+  const can = CAN[m];
+  qcp.setValues(Object.fromEntries(QCP_PARAMS.map((q) => [q.key, can.includes(q.key) ? states[q.key] : null])));
+  const exposure = scpOpts.exposure.map((x) => x.key === "mode" ? { ...x, value: m } : { ...x, available: can.includes(x.key) });
+  scpOpts.exposure = exposure;
+  scp.update({ exposure });
+  scpL.update({ exposure });
+  log(`Sample mode ${m} (gallery only, no camera command)`);
+});
 
 // SCP white balance depth: presets, Custom WB (Kelvin from the body's USB list), correction axes (not mapped)
 // USB: Custom WB has the body's Kelvin list (d00e, 56 values); Wi-Fi: wbvalue 512 selects CWB, no Kelvin property

@@ -73,6 +73,8 @@
   padding-bottom: 18px; border-bottom: 1px solid var(--qp-panel-line); }
 .qp-scp-expo-item { display: flex; flex-direction: column; align-items: center; gap: 10px; min-height: var(--qp-touch); }
 .qp-scp-expo-value { font: var(--qp-value-l); letter-spacing: var(--qp-track-value); }
+/* set by the body in this mode (e.g. shutter in A): shown, not operable, so it reads quieter */
+.qp-scp-expo-item:disabled .qp-scp-expo-value { color: var(--qp-muted); }
 .qp-scp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--qp-s3) var(--qp-target-gap); padding: 18px 0;
   border-bottom: 1px solid var(--qp-panel-line); }
 /* Adaptive tile content (Figma 61:1366): two levels by default (icon + value), a label only where it adds

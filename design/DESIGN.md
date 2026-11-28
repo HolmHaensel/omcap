@@ -315,6 +315,10 @@ a hardware or release OK. Sources: Icon Audit V4.2 (Figma 66:1611, V4.1 dropped)
 - QCP WB entry (Holm 2026-11-28): WB is a mode of the panel, not a fifth exposure parameter. While it is open the
   WB selector (presets, CWB Kelvin scale) replaces the exposure row; the WB chip or Escape goes back to the exposure
   parameter that was active before.
+- Gallery sample mode P/A/S/M (gallery only, never sent; the body's mode dial decides): settable per manual p.51
+  (aperture A/M, shutter S/M, EV P/A/S, ISO all). QCP marks the others "–" (`setValues`); the SCP shows them muted
+  and not operable. Tapping an SCP position opens its precision instrument beside the panel on the same value object
+  (exposure scale, WB selector); tiles without a camera list in the sample say so. Wiring provisional (Application Map).
 - QA 2026-11-28 (gallery, browser, no camera): Dark, Daylight, Astro Red; widths 1280, 375 (mobile preset) and 200 px;
   QCP: WB → CWB → Kelvin arrow key → Sunny gave exactly the 3 simulated camera commands (wb, kelvin, wb); 3 theme
   switches 0 commands; SCP rows equal height (compact 56–76 px, labelled 72/85 px), 12 px padding, icons 24 px;

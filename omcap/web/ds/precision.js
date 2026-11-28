@@ -1025,6 +1025,8 @@ export function mountQCP(host, opts) {
     render: () => render(false),
     setActive(k) { o.active = k; render(true); },
     setVariant(v) { o.variant = v; render(true); },
+    /** New availability (shooting mode or connection changed): null hides nothing, it marks the position "–". */
+    setValues(values) { o.values = values; render(true); },
     /** Digital Crown in the instrument view: changes the active parameter only. */
     crown(delta, native = false) { return inst?.crown?.(delta, native) ?? 0; },
     get active() { return o.active; },
