@@ -3,6 +3,7 @@
 Kept separate from usb_camera.py so mcp_server.py never imports camera/USB modules (REQ-F35).
 """
 
+# Keep in step with the val.colorphase.step* entries of I18N in omcap/web/index.html (the page uses those).
 COLORPHASE_NAMES = {
     "step0": "Yellow", "step1": "Amber", "step2": "Orange", "step3": "Red",
     "step4": "Crimson", "step5": "Pink", "step6": "Magenta", "step7": "Purple",

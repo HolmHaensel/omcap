@@ -147,6 +147,10 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
         self.assertFalse(cam._has_partial_color_hue())
         self.assertIsNone(cam._cc_ok)
         self.assertIsNone(cam._pc_ok)
+        for _ in range(usb_camera.RING_CHECK_TRIES - 1):
+            cam._has_color_creator()
+            cam._has_partial_color_hue()
+        self.assertEqual((cam._cc_ok, cam._pc_ok), (False, False))
 
     def test_descriptor_check_cached_per_session_and_reset_on_rebuild(self):
         cam, fake = _make_usb_cam(_modded_rows())

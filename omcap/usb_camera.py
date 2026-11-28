@@ -13,6 +13,7 @@ import subprocess
 import threading
 import time
 
+from .color_names import CC_HUE_NAMES, CC_SAT_NAMES, COLORPHASE_NAMES
 from .camera import CameraError, WriteBlocked
 from .ptp import (LOUPE_X_GAIN, LOUPE_MOVES, LOUPE_OFF, LOUPE_ON, LOUPE_RATIOS, OP_LOUPE_MOVE, OP_LOUPE_POINT,
                   loupe_grid, loupe_point)
@@ -254,8 +255,8 @@ CC_HUE_MIN, CC_HUE_MAX = 0, 29
 CC_SAT_MIN, CC_SAT_MAX = -4, 3
 PC_HUE_MIN, PC_HUE_MAX = 0, 17
 CC_SAT_RAW = tuple(str(s & 0xFFFF) for s in range(CC_SAT_MIN, CC_SAT_MAX + 1))
+RING_CHECK_TRIES = 3
 PC_HUE_RAW = tuple(str(i) for i in range(PC_HUE_MIN, PC_HUE_MAX + 1))
-from .color_names import CC_HUE_NAMES, CC_SAT_NAMES, COLORPHASE_NAMES
 
 
 def _is_cc_hue_widget(w, gp):
@@ -506,6 +507,7 @@ class UsbCamera:
     live = None  # UsbLive (class default: objects built without __init__)
     _poll_failed = 0  # change polls failed in a row (3: back to the event check and session rebuild)
     _cc_ok = None  # per-session cache for modded Color Creator descriptors (d0b4/d0b5); None = unchecked
+    _cc_fails = _pc_fails = 0  # failed descriptor checks in this session
     _pc_ok = None  # per-session cache for modded Partial Color descriptor (d0b3); None = unchecked
 
     # setting named as over Wi-Fi -> gphoto name, display names from the choice values
@@ -581,6 +583,7 @@ class UsbCamera:
     def _reset_ring_cache(self):
         self._cc_ok = None
         self._pc_ok = None
+        self._cc_fails = self._pc_fails = 0
 
     def _open(self, tries=4):
         self._reset_ring_cache()
@@ -840,7 +843,10 @@ class UsbCamera:
         except CameraError:
             if self.gone:
                 raise
-            return False  # not cached: a passing USB error must not hide the rings for the whole session
+            self._cc_fails += 1  # a passing USB error must not hide the rings for the whole session,
+            if self._cc_fails >= RING_CHECK_TRIES:  # a property that is really missing must not be asked on every poll
+                self._cc_ok = False
+            return False
         self._cc_ok = bool(ok)
         return self._cc_ok
 
@@ -854,6 +860,9 @@ class UsbCamera:
         except CameraError:
             if self.gone:
                 raise
+            self._pc_fails += 1
+            if self._pc_fails >= RING_CHECK_TRIES:
+                self._pc_ok = False
             return False
         self._pc_ok = bool(ok)
         return self._pc_ok
