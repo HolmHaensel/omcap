@@ -346,9 +346,11 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 - SCP roles (`valueRole`): settable, read only (value reported, set by the body in this mode: muted, opens a note),
   unknown ("?"), unavailable ("–", not operable). MODE is read only: over USB it follows the dial (`d006`); Wi-Fi can
   change it (`takemode`, tested) but the panel does not offer it yet (open question). Tapping a value or tile opens the shared instrument: exposure scales, the WB
-  selector, a categorical selector (Aspect Ratio), or a note where no camera list exists (nothing invented). Compact
-  panel: the instrument replaces the overview ("‹ Overview" or Escape goes back, focus returns to the item). Wide
-  panel (≥ 760 px): overview and instrument side by side, each sized by its own width (container queries).
+  selector, a categorical selector (Aspect Ratio), or a note where no camera list exists (nothing invented). Same anatomy
+  as the QCP (Holm 2026-11-28): the open instrument sits on top, the row under it; QCP → SCP turns the four positions
+  into the five exposure values plus the tiles, the SCP overview shows at once, no "Overview" button. A second tap on
+  the open item or Escape closes the instrument (focus stays on the item). Wide panel (≥ 760 px): overview and
+  instrument side by side, each sized by its own width (container queries).
 - WB Selector V2.0: two groups, presets (8) and custom (WB 1–4, CWB; fixture `group: "custom"`); presets 8 in a row
   while they fit, else a 4 × 2 grid; custom 5 in a row, 3 + 2 below 260 px. No ticks on categorical choices: amber
   plus a 16 px underline; no frames, no pills. Adaptive value display (`wbDisplay`): AUTO large without the AUTO glyph;

@@ -89,14 +89,10 @@ export function mountControlPanel(host, opts) {
   // Body: instrument area + overview (QCP positions or SCP overview)
   const body = el("div", "qp-ucp-body");
   const inst = el("div", "qp-ucp-instrument");
-  const instBar = el("div", "qp-ucp-instbar");
-  const back = el("button", "qp-ucp-back");
-  back.type = "button";
-  back.append(el("span", "qp-ucp-back-arrow", "\u2039"), el("span", "", "Overview"));
-  back.addEventListener("click", () => api.close());
-  instBar.appendChild(back);
+  // No separate way back: the SCP is always the overview; an open instrument sits above its row (QCP anatomy) and
+  // closes by tapping its item again or with Escape.
   const instHost = el("div", "qp-ucp-insthost");
-  inst.append(instBar, instHost);
+  inst.append(instHost);
   const over = el("div", "qp-ucp-overview");
   body.append(inst, over);
 
@@ -247,7 +243,6 @@ export function mountControlPanel(host, opts) {
       b.classList.toggle("selected", p === o.panel);
       b.tabIndex = p === o.panel ? 0 : -1;
     }
-    back.hidden = o.panel === "qcp";
     showInstrument();
     // QCP positions
     for (const b of over.querySelectorAll(".qp-param[data-key]")) {
@@ -337,13 +332,15 @@ export function mountControlPanel(host, opts) {
       if (p === "qcp") active = qcpActive();
       render();
     },
-    /** Open the instrument of a position or tile (same instrument on both levels). */
+    /** Open the instrument of a position or tile (same instrument on both levels). In the SCP a second tap on the
+     *  open item closes it again (the overview stays). */
     open(k) {
       if (o.panel === "qcp") { if (!slots().includes(k)) return; lastQcp = k; }
+      else if (active === k) { api.close(); return; }
       active = k;
       render();
     },
-    /** SCP: back to the overview. QCP: nothing to close (one position is always open). */
+    /** SCP: close the instrument, the overview stays. QCP: nothing to close (one position is always open). */
     close() {
       if (o.panel === "qcp") return;
       const k = active;

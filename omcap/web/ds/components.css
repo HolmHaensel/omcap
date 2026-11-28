@@ -266,11 +266,6 @@
   min-height: var(--qp-touch-min); padding: 0 2px; border-bottom: 2px solid transparent; border-radius: 0; }
 .qp-panel .qp-tab.selected { color: var(--qp-text); border-bottom-color: var(--qp-accent); }
 .qp-ucp-body { display: grid; gap: 8px; align-items: start; }
-.qp-ucp-instbar { display: flex; min-height: 0; }
-.qp-panel .qp-ucp-back { display: inline-flex; align-items: center; gap: 6px; min-height: var(--qp-touch-min); padding: 0 8px 0 0;
-  font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-muted); }
-.qp-ucp-back[hidden] { display: none; }
-.qp-ucp-back-arrow { font: var(--qp-value-s); line-height: 1; }
 .qp-ucp-note { font: var(--qp-status); color: var(--qp-muted); text-align: center; margin: 12px 0 0; }
 .qp-param-free { visibility: hidden; }
 .qp-scp-expo-item .qp-param-bar { background: transparent; }
@@ -280,10 +275,10 @@
 .qp-scp-expo-item[data-role="unknown"] .qp-scp-expo-value,
 .qp-scp-expo-item[data-role="unavailable"] .qp-scp-expo-value { color: var(--qp-muted); }
 .qp-scp-expo-item[data-role="unavailable"] { cursor: default; }
-/* QCP: instrument on top, positions under it. SCP: overview; an open instrument replaces it (compact) or sits
-   beside it (wide panel). */
+/* One anatomy: the instrument sits on top, the row under it (QCP: four positions, SCP: five exposure values and
+   the tiles). The SCP shows its overview at once; with nothing open the instrument area is gone. A wide panel puts
+   the instrument beside the overview. */
 .qp-ucp[data-panel="scp"][data-instrument="closed"] .qp-ucp-instrument { display: none; }
-.qp-ucp[data-panel="scp"][data-instrument="open"]:not([data-wide="true"]) .qp-ucp-overview { display: none; }
 .qp-ucp[data-panel="scp"][data-instrument="open"][data-wide="true"] .qp-ucp-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
 .qp-ucp[data-panel="scp"][data-instrument="open"][data-wide="true"] .qp-ucp-instrument { order: 2; }
 .qp-ucp .qp-scp-foot[hidden] { display: none; }
