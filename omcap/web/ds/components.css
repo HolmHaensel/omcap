@@ -329,3 +329,15 @@
 .qp-fullctl-btn:focus-visible, .qp-fullctl .qp-capture:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 3px; }
 .qp-fullctl .qp-capture { border: 0; background: none; cursor: pointer; }
 .qp-fullctl-btn.qp-state-pending { opacity: .7; }
+/* The capture bar never moves (Holm 2026-11-28): pinned to the bottom edge of the panel in every layout (desktop
+   and phone landscape: bottom of the side panel; phone portrait: bottom of the screen). Only the content above it
+   scrolls, so switching QCP/SCP or opening an instrument leaves AF, capture and review where the thumb is. */
+.qp-side { display: flex; flex-direction: column; overflow: hidden; }
+.qp-side > * { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.qp-side .qp-ucp { flex: 1; min-height: 0; }
+.qp-ucp > .qp-ucp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.qp-ucp > .qp-capture-bar, .qp-ucp > .qp-scp-foot, .qp-ucp > .qp-panel-head { flex: none; }
+.qp-ucp > .qp-capture-bar { margin-top: 12px; }
+/* Side panel (desktop, phone landscape): its right edge is fixed while the panel grows to the left, so the bar keeps
+   its distance from that edge; the capture button stays put when QCP becomes SCP. */
+.qp-shell[data-layout="split-horizontal"] .qp-ucp > .qp-capture-bar { justify-content: flex-end; padding-right: 36px; }

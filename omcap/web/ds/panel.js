@@ -112,7 +112,7 @@ export function mountControlPanel(host, opts) {
   });
   const foot = el("footer", "qp-scp-foot");
   foot.append(el("span"), el("span", "qp-num"));
-  root.append(head, body, bar, foot);
+  root.append(head, body, foot, bar); // the capture bar is always last: same place on both levels
 
   let active = null;     // key of the open instrument (QCP: always one; SCP: null = overview only)
   let shown = null;      // {key, readonly, api} of the mounted instrument
