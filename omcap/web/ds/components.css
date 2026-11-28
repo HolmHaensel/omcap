@@ -136,7 +136,8 @@
 .qp-panel { container-type: inline-size; }
 @container (max-width: 460px) {
   .qp-scp-expo-value { font: var(--qp-value-s); }
-  .qp-scp-expo { gap: 2px; }
+  /* Columns sized by content, so a long label (APERTURE) never runs into its neighbour; no smaller type */
+  .qp-scp-expo { gap: 2px; grid-template-columns: repeat(5, auto); justify-content: space-between; }
   .qp-scp-grid { gap: var(--qp-s2) 2px; }
   .qp-scp-tile-label { font-size: 11px; letter-spacing: var(--qp-track-label-s); }
   .qp-big { font: var(--qp-display-l); letter-spacing: var(--qp-track-display); min-height: 78px; }
@@ -191,8 +192,7 @@
 .qp-wb-selector { display: grid; gap: 12px; }
 .qp-wb-selector .qp-option-icon, .qp-wb-selector .qp-icon-primary { width: 40px; height: 40px; }
 .qp-wb-selector .qp-selector-row { grid-auto-columns: minmax(48px, 1fr); }
-.qp-selector-big .qp-unit { color: var(--qp-muted); }
-.qp-wb-kelvin[hidden] { display: none; }
+.qp-wb-selector .qp-selector-big .qp-unit { color: var(--qp-muted); }
 
 /* Relative control (focus steps; no absolute position) */
 .qp-relative { display: grid; gap: 8px; }

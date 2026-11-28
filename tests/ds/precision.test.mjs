@@ -292,6 +292,8 @@ test("WB selector: presets show their known Kelvin, never a scale; CWB shows the
   assert.equal(d.phase, "confirmed");
   k.request("5800");
   assert.equal(wbDisplay(by("cwb"), k).phase, "requested");                    // Kelvin wish shown as requested
+  k.confirm("5800");
+  assert.equal(wbDisplay(by("cwb"), k, null, "pending").phase, "pending");      // open WB mode request wins
   const wifi = wbDisplay(by("cwb"), null, "Kelvin over USB only");             // no Kelvin property on Wi-Fi
   assert.equal(wifi.big, "CWB");
   assert.match(wifi.sub, /USB only/);

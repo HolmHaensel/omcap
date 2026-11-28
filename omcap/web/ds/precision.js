@@ -399,7 +399,6 @@ export function mountScale(host, opts) {
   o.variant = allowedVariant(o.kind, o.variant);
   const wrap = el("div", "qp-scale-wrap");
   const root = el("div", "qp-scale");
-  root.dataset.variant = o.variant;
   root.tabIndex = 0;
   root.setAttribute("role", "slider");
   root.setAttribute("aria-label", o.label);
@@ -589,7 +588,7 @@ export function mountScale(host, opts) {
       engine.setCount(split.numeric.length, Math.max(0, viewIndexOf(fullIndex())));
       build(); render();
     },
-    setVariant(v) { o.variant = allowedVariant(o.kind, v); root.dataset.variant = o.variant; build(); render(); },
+    setVariant(v) { o.variant = allowedVariant(o.kind, v); build(); render(); },
     /** The variant in use (Fixed Range may fall back to Center Lock on a narrow panel). */
     get variant() { return used; },
     destroy() { ro.disconnect(); wrap.remove(); },
@@ -758,10 +757,11 @@ export const isCustomWb = (op) => op?.kelvin === "custom";
  * Kelvin figure with a smaller "K" where it is known, else the mode word. CWB without a camera Kelvin list
  * (Wi-Fi) shows "CWB", never an invented number.
  */
-export function wbDisplay(op, kelvin, kelvinNote) {
+export function wbDisplay(op, kelvin, kelvinNote, wbPhase = "confirmed") {
   if (isCustomWb(op)) {
     const k = kelvin?.stops[kelvin.shownIndex];
-    if (k) return { big: { text: k.label, unit: "K" }, sub: op.label, phase: kelvin.phase };
+    // An open WB mode request wins over the Kelvin value's own state
+    if (k) return { big: { text: k.label, unit: "K" }, sub: op.label, phase: wbPhase !== "confirmed" ? wbPhase : kelvin.phase };
     return { big: op.short || "CWB", sub: kelvinNote ? `${op.label} · ${kelvinNote}` : op.label };
   }
   if (typeof op.kelvin === "number") return { big: { text: String(op.kelvin), unit: "K" }, sub: op.label };
@@ -785,7 +785,7 @@ export function mountWbSelector(host, opts) {
   const current = () => byValue.get(String(o.state.shown));
   const sel = mountSelector(root, {
     state: o.state, options: o.options, label: o.label, feedback: o.feedback, detent: o.detent,
-    display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote),
+    display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote, o.state.phase),
     onRequest: (v, src) => { o.onRequest?.("wb", v, src); sync(); },
   });
   const kBox = el("div", "qp-wb-kelvin");
@@ -972,7 +972,7 @@ export function mountQCP(host, opts) {
       wbBtn.className = "qp-wb-btn";
       // The WB glyph names the mode (it reads "WB AUTO", "CWB" ...); the chip adds only a known Kelvin value,
       // never the mode word a second time (Adaptive SCP: no redundant label).
-      const d = op ? wbDisplay(op, o.wb.kelvin, o.wb.kelvinNote) : null;
+      const d = op ? wbDisplay(op, o.wb.kelvin, o.wb.kelvinNote, st.phase) : null;
       wbBtn.setAttribute("aria-label", `White balance: ${op ? op.label : "unknown"}${d && typeof d.big === "object" ? `, ${d.big.text} K` : ""}`);
       if (op?.icon) wbBtn.append(icon(op.icon, "qp-icon"));
       else wbBtn.append(el("span", "qp-param-label", "WB"), el("span", "qp-wb-value", op ? (op.short || op.label) : "–"));

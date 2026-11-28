@@ -299,7 +299,13 @@ a hardware or release OK. Sources: Icon Audit V4.2 (Figma 66:1611, V4.1 dropped)
   icons stay 24 px (`flex: none`); long values wrap instead of shrinking. Frameless as before (the dashed outline
   marks only unavailable tiles).
 - Fixed in passing: the QCP's large exposure value stayed visible behind the WB selector (`.qp-big` display beat
-  `hidden`).
+  `hidden`); SCP exposure labels on narrow panels (APERTURE 68 px in a 61 px column at 343 px) ran into their
+  neighbour: columns now size to content below 460 px (min gap 16 px with 1/8000 and 25600), no smaller type.
+- Review (peer-reviewer, qa-checker 2026-11-28): open WB mode request now wins over the Kelvin state in head and
+  chip; the gallery QCP sample is Wi-Fi, so its CWB shows no Kelvin scale; dead variant writes and a dead CSS rule
+  removed. qa-checker term notes (DRIVE MODE, AF TARGET, ASPECT RATIO vs the terms table) left for the Application
+  Map; WB codes `wbvalue` 256-259/512 to be confirmed read-only on the body. impeccable-finish-reviewer asked for full
+  page captures (`.impeccable/review/`, local) and has not reviewed yet.
 - QA 2026-11-28 (gallery, browser, no camera): Dark, Daylight, Astro Red; widths 1280, 375 (mobile preset) and 200 px;
   QCP: WB → CWB → Kelvin arrow key → Sunny gave exactly the 3 simulated camera commands (wb, kelvin, wb); 3 theme
   switches 0 commands; SCP rows equal height (compact 56–76 px, labelled 72/85 px), 12 px padding, icons 24 px;

@@ -160,7 +160,7 @@
 </div>
 
 <script type="module">
-import { formatValue, setValue, ValueState, stopsFor, mountScale, mountQCP, mountSCP, mountWbSelector, mountAxis, mountRelative, mountColorRing,
+import { formatValue, setValue, ValueState, stopsFor, mountScale, mountQCP, mountSCP, mountWbSelector, wbDisplay, isCustomWb, mountAxis, mountRelative, mountColorRing,
   icon, QCP_PARAMS } from "/ds/precision.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
@@ -287,7 +287,7 @@ for (const p of QCP_PARAMS) {
 const wbOptions = WB.presets.map((p) => ({ value: p.key, label: p.label, short: p.short, icon: p.icon, kelvin: p.kelvin }));
 const qcp = mountQCP($("#qcp"), {
   // Sample shooting mode M: exposure compensation is not available in M (manual p.51), so the EV position is off
-  connection: { kind: "wifi" }, values: { ...states, ev: null }, wb: { state: states.wb, options: wbOptions, kelvin: states.kelvin }, feedback: fb,
+  connection: { kind: "wifi" }, values: { ...states, ev: null }, wb: { state: states.wb, options: wbOptions, kelvin: null, kelvinNote: "Kelvin over USB only" }, feedback: fb, // Wi-Fi: no Kelvin property
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`QCP action "${a}" (gallery: logged only, no camera call)`),
 });
@@ -308,7 +308,7 @@ const scpOpts = {
   tiles: [
     { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE", available: true },
     { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET", available: true },
-    { key: "wb", icon: "wb", state: states.wb, fmt: (s) => { const op = wbOptions.find((o) => o.value === s.value); return op.value === "cwb" ? `${states.kelvin.shown} K` : (op.short || op.label); }, label: "WHITE BALANCE", redundant: true, available: true },
+    { key: "wb", icon: "wb", state: states.wb, fmt: (s) => { const op = wbOptions.find((o) => o.value === s.value); const d = wbDisplay(op, states.kelvin).big; return isCustomWb(op) && typeof d === "object" ? `${d.text} K` : (op.short || op.label); }, label: "WHITE BALANCE", redundant: true, available: true },
     { key: "metering", icon: "metering-esp", value: "ESP", label: "METERING", available: true },
     { key: "drive", icon: "drive", value: "Single", label: "DRIVE MODE", available: true },
     { key: "flash", icon: "flash", value: "Off", label: "FLASH", available: true },
