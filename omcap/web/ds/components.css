@@ -338,6 +338,5 @@
 .qp-ucp > .qp-ucp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .qp-ucp > .qp-capture-bar, .qp-ucp > .qp-scp-foot, .qp-ucp > .qp-panel-head { flex: none; }
 .qp-ucp > .qp-capture-bar { margin-top: 12px; }
-/* Side panel (desktop, phone landscape): its right edge is fixed while the panel grows to the left, so the bar keeps
-   its distance from that edge; the capture button stays put when QCP becomes SCP. */
-.qp-shell[data-layout="split-horizontal"] .qp-ucp > .qp-capture-bar { justify-content: flex-end; padding-right: 36px; }
+/* Timer and zoom share one width, so the capture button is exactly centred */
+.qp-fullctl-btn { width: 84px; }

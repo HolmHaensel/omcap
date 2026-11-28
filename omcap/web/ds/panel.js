@@ -99,17 +99,8 @@ export function mountControlPanel(host, opts) {
   const over = el("div", "qp-ucp-overview");
   body.append(inst, over);
 
-  // Shared action bar
-  const bar = el("div", "qp-capture-bar");
-  const cap = el("button", "qp-capture");
-  cap.type = "button";
-  cap.setAttribute("aria-label", "Capture");
-  cap.dataset.action = "capture";
-  bar.append(actionButton("af", "s-af", "AF"), cap, actionButton("review", "review", "Review"));
-  bar.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-action]");
-    if (b && !b.disabled) o.onAction?.(b.dataset.action);
-  });
+  // Shared action bar, pinned to the panel's bottom edge, centred (Holm 2026-11-28)
+  const bar = mountActionBar(null, { onAction: (a) => o.onAction?.(a) }).el;
   const foot = el("footer", "qp-scp-foot");
   foot.append(el("span"), el("span", "qp-num"));
   root.append(head, body, foot, bar); // the capture bar is always last: same place on both levels
@@ -444,4 +435,23 @@ export function mountFullControls(host, { timer, zoom, feedback, onRequest, onAc
   }
   render();
   return { el: root, render, destroy() { root.remove(); } };
+}
+
+/**
+ * AF | Capture | Review, the one action bar (panel and app frame use the same builder). Camera actions only go to
+ * onAction; the bar never triggers the camera itself.
+ */
+export function mountActionBar(host, { onAction } = {}) {
+  const bar = el("div", "qp-capture-bar");
+  const cap = el("button", "qp-capture");
+  cap.type = "button";
+  cap.setAttribute("aria-label", "Capture");
+  cap.dataset.action = "capture";
+  bar.append(actionButton("af", "s-af", "AF"), cap, actionButton("review", "review", "Review"));
+  bar.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-action]");
+    if (b && !b.disabled) onAction?.(b.dataset.action);
+  });
+  host?.appendChild(bar);
+  return { el: bar, destroy() { bar.remove(); } };
 }

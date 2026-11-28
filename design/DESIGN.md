@@ -383,11 +383,10 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   camera remote (`mountFullControls`): self-timer left (tap cycles Off → 2 s → 12 s, manual p.57; Custom stays on the
   body), capture in the middle, live view zoom right (tap cycles 1× → 3× … 14×, wheel and arrows step; manual p.56).
   Timer and zoom are wishes through the same command path (one pulse per step); capture goes to `onAction`.
-- The capture button never moves (Holm 2026-11-28): the panel's action bar is pinned to the bottom edge, only the
-  content above it scrolls; in a side panel (desktop, phone landscape) the bar keeps its distance from the fixed right
-  edge, so QCP → SCP, a wider panel or an open instrument leave it in place (checked: 195 px from the right, 45 px from
-  the bottom in QCP, SCP and SCP with instrument; phone portrait centred, 37 px from the bottom). Full View: bottom
-  centre. Tabs size the panel to its level
+- The capture button never moves up or down (Holm 2026-11-28): the panel's action bar (`mountActionBar`, AF |
+  Capture | Review) is pinned to the panel's bottom edge, centred in the panel; only the content above it scrolls.
+  Checked: centred, 33 px above the panel's bottom in QCP, SCP and SCP with an open instrument, desktop and phone
+  portrait. Full View: bottom centre of the image, timer and zoom of equal width so capture is exactly centred. Tabs size the panel to its level
   (`setPanel`). Phone portrait: the panel is pulled up from below (570 / 720 px, switch 650 / 600). Phone landscape:
   side split. Watch: QCP instruments only, no tabs, no SCP. At mount a too-small start split grows to the level's
   content size. All values are PROPOSALS from the content (open question 1).
