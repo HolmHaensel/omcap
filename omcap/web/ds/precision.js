@@ -831,8 +831,11 @@ export function mountWbSelector(host, opts) {
   const current = () => byValue.get(String(o.state.shown));
   // Kelvin under every preset where it is known (manual p.58); CWB shows the body's current value (USB only);
   // the one-touch slots WB1-4 are measured by the body and report no Kelvin: nothing is invented.
+  // CWB without a Kelvin property (Wi-Fi: the mode is readable and settable, wbvalue 512, the Kelvin is not) shows
+  // "– K" faded: the slot for the value stays, the value is visibly not available
+  const kelvinMissing = (op) => isCustomWb(op) && !o.kelvin;
   const caption = (op) => (typeof op.kelvin === "number" ? `${op.kelvin} K`
-    : isCustomWb(op) && o.kelvin ? `${o.kelvin.shown} K` : "");
+    : isCustomWb(op) ? (o.kelvin ? `${o.kelvin.shown} K` : "\u2013 K") : "");
   // Two semantic groups: presets, then the custom ones (stored slots WB 1-4 and CWB), each its own row
   const custom = (op) => op.group === "custom" || isCustomWb(op);
   const groups = [o.options.filter((op) => !custom(op)), o.options.filter(custom)].filter((g) => g.length).map((g) => g.map((op) => op.value));
@@ -847,7 +850,10 @@ export function mountWbSelector(host, opts) {
   function sync() {
     for (const b of root.querySelectorAll(".qp-option")) {
       const c = b.querySelector(".qp-option-caption");
-      if (c) c.textContent = caption(byValue.get(b.dataset.value));
+      if (c) {
+        c.textContent = caption(byValue.get(b.dataset.value));
+        c.classList.toggle("qp-unavailable", kelvinMissing(byValue.get(b.dataset.value)));
+      }
     }
     const want = isCustomWb(current()) && !!o.kelvin;
     if (want && !kScale) {

@@ -353,7 +353,9 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   while they fit, else a 4 × 2 grid; custom 5 in a row, 3 + 2 below 260 px. No ticks on categorical choices: amber
   plus a 16 px underline; no frames, no pills. Adaptive value display (`wbDisplay`): AUTO large without the AUTO glyph;
   known Kelvin = glyph + large Kelvin; unknown Kelvin (Underwater) = glyph + name; WB 1–4 = "WB" + large number; CWB =
-  glyph + large Kelvin + Center Lock scale (USB), glyph + "Kelvin over USB only" on Wi-Fi. Kelvin captions under the
+  glyph + large Kelvin + Center Lock scale (USB), glyph + "Kelvin over USB only" on Wi-Fi. Over Wi-Fi the CWB mode
+  itself is readable and settable (`wbvalue` 512 in the camera's own list, getset; not yet read back on the body), the
+  Kelvin is not: the CWB option keeps its slot with a faded "– K" (Holm 2026-11-28). Kelvin captions under the
   presets where known. `wbShort` for compact places (QCP position, SCP tile).
 - Aspect Ratio: categorical selector with the five original variants (Figma 24:260–280, now in `icons.svg`, 66 symbols),
   values from manual p.71 (4:3, 16:9, 3:2, 1:1, 3:4); settable over USB (REQ-F10, tested), not over Wi-Fi. USB-only
