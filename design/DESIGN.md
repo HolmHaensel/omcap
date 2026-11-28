@@ -372,7 +372,12 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   In Panel View the toggle shows the Fullscreen glyph (13:252) and opens Full View; in Full View it shows the same
   glyph with the corners turned inward (`i-fullscreen-exit`, PROPOSAL, no Figma master yet) and brings the panel
   back. View change only, never a camera action. Inside the frame the panel header carries only the QCP/SCP tabs
-  (`chrome: false`); Clean View hides the app header and keeps its return chip. Tabs size the panel to its level
+  (`chrome: false`); Clean View hides the app header and keeps its return chip.
+- Navigation variants under review (Holm 2026-11-28, `mountViewShell` `nav`, gallery switch "Nav A / Nav B"):
+  B (default in the gallery, Holm's sketch) = one bar under live view and panel, Full | QCP | SCP, the single place for
+  all three states, visible in Full View as the way back (no SCP on the watch); the header keeps only brand and
+  connection, the panel has no tabs. A = header Full View toggle + QCP/SCP tabs in the panel. Never both: the handover
+  forbids redundant switches. Decision open. Tabs size the panel to its level
   (`setPanel`). Phone portrait: the panel is pulled up from below (570 / 720 px, switch 650 / 600). Phone landscape:
   side split. Watch: QCP instruments only, no tabs, no SCP. At mount a too-small start split grows to the level's
   content size. All values are PROPOSALS from the content (open question 1).

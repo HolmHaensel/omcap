@@ -201,7 +201,7 @@ export function createViewStore(init, key = "qp.view") {
  * (snapPanel) and closes the panel to Full View when released below PANEL_SIZES.close. setPanel(p) (the tabs)
  * gives the panel its content size. Desktop and phone landscape split sideways, phone portrait pulls up from below.
  */
-export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP", status = null }) {
+export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP", status = null, nav = "bar" }) {
   // App frame: one header over live view and panel (brand left; connection status, a hairline and the Full View
   // toggle right), the shell below. The toggle is the explicit way between Panel View and Full View.
   const app = document.createElement("div");
@@ -222,6 +222,22 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   toggle.addEventListener("click", () => store.dispatch({ type: "view", view: store.get().view === "panel" ? "full" : "panel" }));
   right.append(rule, toggle);
   head.append(brand, right);
+  // Navigation variant B (Holm's sketch 2026-11-28): one bar under live view and panel, Full | QCP | SCP, the single
+  // place for all three states; it stays in Full View as the way back. Variant A: header toggle + panel tabs.
+  const navBar = document.createElement("nav");
+  navBar.className = "qp-appnav";
+  navBar.setAttribute("aria-label", "View");
+  const navBtn = {};
+  for (const [k, label] of [["full", "Full"], ["qcp", "QCP"], ["scp", "SCP"]]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "qp-appnav-btn";
+    b.textContent = label;
+    b.dataset.v = k;
+    b.addEventListener("click", () => (k === "full" ? store.dispatch({ type: "view", view: "full" }) : api.setPanel(k)));
+    navBar.appendChild(b);
+    navBtn[k] = b;
+  }
   const root = document.createElement("div");
   root.className = "qp-shell";
   const stage = document.createElement("div");
@@ -237,15 +253,22 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   stage.appendChild(live);
   side.appendChild(panel);
   root.append(stage, divider, side);
-  app.append(head, root);
+  app.append(head, root, navBar);
   host.appendChild(app);
   let toggleIcon = "";
+  let navMode = nav;
 
   function apply() {
     const s = store.get();
     const lay = layoutFor(s);
     root.dataset.view = s.view;
     app.dataset.view = s.view;
+    app.dataset.nav = navMode;
+    const on = s.view === "panel" ? s.panel : "full";
+    for (const [k, b] of Object.entries(navBtn)) {
+      b.setAttribute("aria-pressed", String(k === on));
+      b.hidden = k === "scp" && s.device === "watch"; // no SCP miniature on the watch
+    }
     const inPanel = s.view === "panel";
     if (toggleIcon !== String(inPanel)) {
       toggleIcon = String(inPanel);
@@ -330,15 +353,18 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
       store.dispatch({ type: "panel", panel: s.panel, split: splitForPanel(want, size()) });
     }
   }
-  return {
+  const api = {
     el: app, shell: root, apply,
+    /** Navigation variant: "bar" (B, Full | QCP | SCP under the views) or "toggle" (A, header toggle + panel tabs). */
+    setNav(v) { navMode = v; apply(); },
     /** Tabs: give the panel its content size for the level (QCP compact, SCP larger); keeps Panel View. */
     setPanel(p) {
       if (store.get().view !== "panel") store.dispatch({ type: "view", view: "panel" });
       store.dispatch({ type: "panel", panel: p, split: splitForPanel(PANEL_SIZES[axis()][p], size()) });
     },
-    destroy() { unsub(); ro.disconnect(); root.remove(); },
+    destroy() { unsub(); ro.disconnect(); app.remove(); },
   };
+  return api;
 }
 
 // ---------------------------------------------------------------------------------------------

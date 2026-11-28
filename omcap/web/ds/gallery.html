@@ -130,6 +130,9 @@
     <span class="g-seg" id="devSeg" role="group" aria-label="Sample device">
       <button data-v="desktop" aria-pressed="true">Desktop</button><button data-v="portrait">Phone portrait</button><button data-v="landscape">Phone landscape</button><button data-v="watch">Watch</button>
     </span>
+    <span class="g-seg" id="navSeg" role="group" aria-label="Navigation variant">
+      <button data-v="bar" aria-pressed="true">Nav B: bar</button><button data-v="toggle">Nav A: toggle + tabs</button>
+    </span>
     <label><input type="checkbox" id="scpLabels"> SCP labels</label>
   </div>
   <div class="g-sim" id="viewCtl"></div>
@@ -329,7 +332,7 @@ const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
   connection: { kind: conn }, mode, settable: caps.modes[mode], values: valuesFor(conn),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn), panel: store.get().panel, modeNote: MODE_NOTE[conn],
-  tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: { left: "RAW + JPEG", right: "842 frames" },
+  tabs: false, chrome: false, feedback: fb, // variant B: the bar under the views switches QCP / SCP footer: { left: "RAW + JPEG", right: "842 frames" },
   onPanel: (p) => shell.setPanel(p),
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
@@ -366,11 +369,14 @@ segButtons($("#devSeg"), (d) => {
   $("#shellHost").dataset.dev = d;
   store.dispatch({ type: "device", device: DEV[d][0] });
   store.dispatch({ type: "display", display: DEV[d][1] });
-  ucp.setTabs(d !== "watch");
+  ucp.setTabs(navMode === "toggle" && d !== "watch");
   shell.apply();
   if (store.get().view === "panel" && d !== "watch") shell.setPanel(store.get().panel); // content size of the level on this device
 });
 $("#scpLabels").addEventListener("change", (e) => ucp.setLabels(e.target.checked));
+// Navigation variants for review: B = one bar Full | QCP | SCP; A = header toggle + tabs in the panel
+let navMode = "bar";
+segButtons($("#navSeg"), (v) => { navMode = v; shell.setNav(v); ucp.setTabs(v === "toggle" && store.get().device !== "watch"); });
 
 // WB correction: separate axes, operable only with a confirmed mapping (none yet)
 for (const [label, ends] of [["WB CORRECTION A–B", ["A", "B"]], ["WB CORRECTION G–M", ["G", "M"]]]) {
