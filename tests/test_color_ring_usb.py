@@ -213,6 +213,14 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
                 ro_cam.set_prop(prop, val)
         self.assertEqual(ro_fake.ops, [])
 
+        # Disconnected camera (self.gone) surfaces "USB: camera not found", not "Not available on this camera"
+        gone_cam, gone_fake = _make_usb_cam(_modded_rows())
+        gone_cam.gone = True
+        for prop, val in (("colorcreatorhue", 5), ("colorcreatorsat", 1), ("colorphase", "step3")):
+            with self.assertRaisesRegex(CameraError, "camera not found"):
+                gone_cam.set_prop(prop, val)
+        self.assertEqual(gone_fake.ops, [])
+
     def test_libgphoto2_float_range_widget_compatibility(self):
         """python-gphoto2 GP_WIDGET_RANGE returns float from get_value() and requires float in set_value()."""
         class StrictFloatRangeWidget:
@@ -327,9 +335,9 @@ class WebColorRingLogic(unittest.TestCase):
           function msg(t,e){msgs.push([t,!!e])}
           function api(path, body){
             sentCalls.push([path, body.prop, body.value]);
-            var p={res:null};
+            var p={res:null, rej:null};
             pending.push(p);
-            return new Promise(function(resolve){p.res=resolve});
+            return new Promise(function(resolve, reject){p.res=resolve; p.rej=reject});
           }
           function mkEl(tag){
             var listeners={}, attrs={}, cls=new Set();
@@ -340,11 +348,13 @@ class WebColorRingLogic(unittest.TestCase):
               append:function(){for(var i=0;i<arguments.length;i++){var x=arguments[i], j=this.children.indexOf(x); if(j>=0)this.children.splice(j,1); this.children.push(x)}},
               insertBefore:function(a){var j=this.children.indexOf(a); if(j>=0)this.children.splice(j,1); this.children.push(a)},
               addEventListener:function(ev,fn){(listeners[ev]=listeners[ev]||[]).push(fn)},
-              emit:function(ev,e){(listeners[ev]||[]).forEach(function(fn){fn(e||{})})},
+              removeEventListener:function(ev,fn){listeners[ev]=(listeners[ev]||[]).filter(function(f){return f!==fn})},
+              emit:function(ev,e){(listeners[ev]||[]).slice().forEach(function(fn){fn(e||{})})},
               getBoundingClientRect:function(){return {left:0,top:0,width:100,height:100}},
               setPointerCapture:function(){this._cap=true}, hasPointerCapture:function(){return !!this._cap}
             };
           }
+          var window=mkEl('window');
           var document={createElementNS:function(_,t){return mkEl(t)}, createElement:function(t){return mkEl(t)}};
           %s
           // 1) 30-step Color Creator hue ring: drag across 3 positions while 1st request is in flight -> only 1st + newest sent
@@ -359,25 +369,46 @@ class WebColorRingLogic(unittest.TestCase):
           pending[0].res({ok:true, value:sentCalls[0][2]}); await 0; await 0;
           pending[1].res({ok:true, value:'21'}); await 0; await 0; // simulate 0x1015 read-back reporting 21
 
-          // 2) Saturation slider (-4..+3): clamps out-of-bounds and coalesces newest value while dragging
+          // 2) Saturation slider (-4..+3): clamps out-of-bounds, ignores right-click, releases via window, coalesces newest
           var satOpts=['-4','-3','-2','-1','0','1','2','3'];
           var satSel={value:'0'};
           var satInp=colorSatRange('0', satOpts, satSel);
-          satInp.emit('pointerdown', {});
+          satInp.emit('pointerdown', {button:2});
+          var dragRightClick=ringDrag;
+          satInp.emit('pointerdown', {button:0});
           satInp.value='-9'; satInp.emit('input', {}); // clamped to -4, sent first
           satInp.value='1'; satInp.emit('input', {});  // skipped while -4 in flight
           satInp.value='9'; satInp.emit('input', {});  // clamped to 3, newest!
-          satInp.emit('pointerup', {});
+          window.emit('pointerup', {});                // released outside slider -> window listener clears ringDrag
+          var dragAfterWindowUp=ringDrag;
           pending[2].res({ok:true, value:'-4'}); await 0; await 0;
           pending[3].res({ok:true, value:'2'}); await 0; await 0; // 0x1015 read-back says 2
+
+          // 3) API errors on ring and slider are not overwritten by done() and revert UI to confirmed value
+          msgs.length=0;
+          svg.emit('pointerdown', {button:0, pointerId:2, clientX:90, clientY:50, preventDefault:function(){}});
+          svg.emit('pointerup', {});
+          pending[4].rej(new Error('offline')); await 0; await 0;
+          var ringErrMsg=msgs.at(-1), ringRevert=sel.value;
+
+          msgs.length=0;
+          satInp.emit('pointerdown', {button:0});
+          satInp.value='-2'; satInp.emit('input', {});
+          window.emit('pointerup', {});
+          pending[5].rej(new Error('busy')); await 0; await 0;
+          var satErrMsg=msgs.at(-1), satRevert=[satSel.value, satInp.value];
 
           console.log('JSON:' + JSON.stringify({
             segCount: svg.children.length - 1,
             dragDuring: dragDuring,
+            dragRightClick: dragRightClick,
+            dragAfterWindowUp: dragAfterWindowUp,
             ringDragAfter: ringDrag,
-            sentCalls: sentCalls,
-            hueFinal: [lastProps.colorcreatorhue.value, sel.value],
-            satFinal: [lastProps.colorcreatorsat.value, satSel.value, satInp.value]
+            sentCalls: sentCalls.slice(0, 4),
+            hueFinal: [lastProps.colorcreatorhue.value, ringRevert],
+            satFinal: [lastProps.colorcreatorsat.value, satRevert[0], satRevert[1]],
+            ringErrMsg: ringErrMsg,
+            satErrMsg: satErrMsg
           }));
         })()""" % controls
         r = subprocess.run(["osascript", "-l", "JavaScript", "-e", code], capture_output=True, text=True, timeout=20)
@@ -386,6 +417,8 @@ class WebColorRingLogic(unittest.TestCase):
         got = json.loads(line.split("JSON:", 1)[1].removesuffix(" */"))
         self.assertEqual(got["segCount"], 30)
         self.assertTrue(got["dragDuring"])
+        self.assertFalse(got["dragRightClick"])
+        self.assertFalse(got["dragAfterWindowUp"])
         self.assertFalse(got["ringDragAfter"])
         self.assertEqual(got["sentCalls"], [
             ["/api/set", "colorcreatorhue", "8"],
@@ -395,6 +428,8 @@ class WebColorRingLogic(unittest.TestCase):
         ])
         self.assertEqual(got["hueFinal"], ["21", "21"])
         self.assertEqual(got["satFinal"], ["2", "2", "2"])
+        self.assertEqual(got["ringErrMsg"], ["prop.colorcreatorhue: offline", True])
+        self.assertEqual(got["satErrMsg"], ["prop.colorcreatorsat: busy", True])
 
 
 class McpColorRings(unittest.TestCase):

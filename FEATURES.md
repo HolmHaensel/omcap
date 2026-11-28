@@ -99,8 +99,9 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Two connect requests at once make one connection (two tabs, a phone) | 🟡 | ✅ | |
 | Quit E-M1 Capture button | ✅ | 🟡 | USB tested from the start screen, not while connected |
 
-**Not possible with the E-M1 Mark I:** the level gauge over Wi-Fi (no tilt data); AF Area, the movie record mode, Focus Stacking and the
-focus ring over Wi-Fi; setting the shooting mode over USB – the camera offers no command for it.
+**Not possible with the E-M1 Mark I:** the level gauge over Wi-Fi (no tilt data); AF Area, the movie record mode, Focus Stacking,
+Color Creator and the focus ring over Wi-Fi; setting the shooting mode over USB – the camera offers no command for it (USB colour
+rings for Partial Color and Color Creator appear only when the firmware exposes their properties; stock bodies hide them).
 
 **Planned:** Mac app with a menu bar icon, Windows over Wi-Fi, movie settings and Focus BKT over USB,
 subject detection in the live view on the computer (face/eye, later animals and birds) with "Focus on subject",

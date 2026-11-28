@@ -269,20 +269,20 @@ def _is_cc_hue_widget(w, gp):
     return (float(lo), float(hi), float(step)) == (float(CC_HUE_MIN), float(CC_HUE_MAX), 1.0)
 
 
-def _is_cc_sat_widget(w, gp):
+def _is_enum_widget(w, gp, expected):
     if not hasattr(w, "get_type") or not hasattr(w, "get_readonly") or not hasattr(w, "get_choices"):
         return False
     if w.get_readonly() or w.get_type() not in (getattr(gp, "GP_WIDGET_MENU", None), getattr(gp, "GP_WIDGET_RADIO", None)):
         return False
-    return tuple(w.get_choices()) == CC_SAT_RAW
+    return tuple(w.get_choices()) == expected
+
+
+def _is_cc_sat_widget(w, gp):
+    return _is_enum_widget(w, gp, CC_SAT_RAW)
 
 
 def _is_pc_hue_widget(w, gp):
-    if not hasattr(w, "get_type") or not hasattr(w, "get_readonly") or not hasattr(w, "get_choices"):
-        return False
-    if w.get_readonly() or w.get_type() not in (getattr(gp, "GP_WIDGET_MENU", None), getattr(gp, "GP_WIDGET_RADIO", None)):
-        return False
-    return tuple(w.get_choices()) == PC_HUE_RAW
+    return _is_enum_widget(w, gp, PC_HUE_RAW)
 
 
 def _parse_ring_int(value, prefix=""):
@@ -817,18 +817,26 @@ class UsbCamera:
         self.last_press = max(self.last_press, time.monotonic())
 
     def _has_color_creator(self):
+        if self.gone:
+            raise CameraError("USB: camera not found")
         try:
             return self._call(lambda: (
                 _is_cc_hue_widget(self._c.get_single_config(CC_HUE_CODE), self.gp)
                 and _is_cc_sat_widget(self._c.get_single_config(CC_SAT_CODE), self.gp)
             ))
         except CameraError:
+            if self.gone:
+                raise
             return False
 
     def _has_partial_color_hue(self):
+        if self.gone:
+            raise CameraError("USB: camera not found")
         try:
             return self._call(lambda: _is_pc_hue_widget(self._c.get_single_config(PC_HUE_CODE), self.gp))
         except CameraError:
+            if self.gone:
+                raise
             return False
 
     # --- Read ---------------------------------------------------------------

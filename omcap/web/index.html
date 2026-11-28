@@ -1249,7 +1249,7 @@ function propsRevSeen(rev){ // camera busy or a setting list open: the value sta
   if(rev===undefined) return;
   if(propsRev===undefined){propsRev=rev;return} // first look after loading: the page loads the settings itself
   const busy=st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||st.play;
-  const editing=ringDrag||document.activeElement&&document.activeElement.matches('#props select'); // a rebuild would close the open list or end a ring drag
+  const editing=ringDrag||document.activeElement&&document.activeElement.matches('#props select,#props input'); // a rebuild would close the open list or end a ring/slider edit
   if(rev!==propsRev&&!busy&&!editing){propsRev=rev;setTimeout(()=>{const old=lastProps;props().then(()=>flashChanged(old));loadAf()},800)} // Wi-Fi: after a takemode change the camera needs a moment for the new values
 }
 function mcpText(e){ // one MCP action in words, with the page's own names
@@ -1558,20 +1558,30 @@ function colorSatRange(value,opts,sel){
   inp.min=String(lo); inp.max=String(hi); inp.step='1'; inp.value=clamp(value); inp.disabled=!canWrite;
   inp.setAttribute('aria-label',tr('prop.colorcreatorsat'));
   if(!canWrite) return inp;
-  let sent=clamp(value), confirmed=sent, want=null, busy=false, dragging=false;
+  let sent=clamp(value), confirmed=sent, want=null, busy=false, dragging=false, hadErr=false;
   const pump=async()=>{
-    if(busy) return; busy=true;
-    while(want!==null&&want!==sent){const o=want; try{const r=await api('/api/set',{prop:'colorcreatorsat',value:o}); sent=o; confirmed=r&&r.value!=null?clamp(r.value):o}catch(e){msg(tr('prop.colorcreatorsat')+': '+e.message,true); want=null}}
+    if(busy) return; busy=true; hadErr=false;
+    while(want!==null&&want!==sent){const o=want; try{const r=await api('/api/set',{prop:'colorcreatorsat',value:o}); sent=o; confirmed=r&&r.value!=null?clamp(r.value):o; hadErr=false}catch(e){hadErr=true; msg(tr('prop.colorcreatorsat')+': '+e.message,true); want=null}}
     busy=false; want=null;
     if(!dragging) done();
   };
   const done=()=>{
     if(lastProps&&lastProps.colorcreatorsat) lastProps.colorcreatorsat.value=confirmed;
     sel.value=confirmed; inp.value=confirmed;
-    msg(tr('prop.colorcreatorsat')+': '+valName('colorcreatorsat',confirmed));
+    if(!hadErr) msg(tr('prop.colorcreatorsat')+': '+valName('colorcreatorsat',confirmed));
+    hadErr=false;
   };
-  inp.addEventListener('pointerdown',()=>{dragging=true; ringDrag=true});
-  const end=()=>{if(!dragging) return; dragging=false; ringDrag=false; if(!busy) done()};
+  const end=()=>{
+    if(!dragging) return;
+    dragging=false; ringDrag=false;
+    window.removeEventListener('pointerup',end); window.removeEventListener('pointercancel',end);
+    if(!busy) done();
+  };
+  inp.addEventListener('pointerdown',e=>{
+    if(e.button!==0) return;
+    dragging=true; ringDrag=true;
+    window.addEventListener('pointerup',end); window.addEventListener('pointercancel',end);
+  });
   inp.addEventListener('pointerup',end); inp.addEventListener('pointercancel',end); inp.addEventListener('lostpointercapture',end); inp.addEventListener('change',end);
   inp.addEventListener('input',()=>{const o=clamp(inp.value); if(!opts.includes(o)) return; sel.value=o; want=o; pump()});
   return inp;
@@ -1606,17 +1616,17 @@ function colorRing(value,opts,sel,prop='colorphase'){
   if(!canWrite) return svg;
   // press and drag around the ring: the camera follows (Wi-Fi: about 0.1 s per colour, 12 per second, measured 2026-11-24);
   // only the newest colour is sent and one request at a time, so nothing piles up and the colour is right when you let go
-  let sent=value, confirmed=value, want=null, busy=false;
+  let sent=value, confirmed=value, want=null, busy=false, hadErr=false;
   const pump=async()=>{
-    if(busy) return; busy=true;
-    while(want!==null&&want!==sent){const o=want; try{const res=await api('/api/set',{prop,value:o}); sent=o; confirmed=res&&res.value!=null?String(res.value):o}catch(e){msg(tr('prop.'+prop)+': '+e.message,true); want=null}}
+    if(busy) return; busy=true; hadErr=false;
+    while(want!==null&&want!==sent){const o=want; try{const res=await api('/api/set',{prop,value:o}); sent=o; confirmed=res&&res.value!=null?String(res.value):o; hadErr=false}catch(e){hadErr=true; msg(tr('prop.'+prop)+': '+e.message,true); want=null}}
     busy=false; want=null;
     if(!ringDrag) done();
   };
   const done=()=>{ // after the drag: keep the page's value (confirmed via 0x1015 on USB) and say what it is now
     if(lastProps&&lastProps[prop]) lastProps[prop].value=confirmed;
-    sel.value=confirmed; const s=Object.values(segs).find(x=>x.o===confirmed); if(s) msg(tr('prop.'+prop)+': '+s.name);
-    show(confirmed);
+    sel.value=confirmed; const s=Object.values(segs).find(x=>x.o===confirmed); if(s&&!hadErr) msg(tr('prop.'+prop)+': '+s.name);
+    hadErr=false; show(confirmed);
   };
   const pick=e=>{
     const b=svg.getBoundingClientRect(), x=e.clientX-b.left-b.width/2, y=e.clientY-b.top-b.height/2;
@@ -1658,7 +1668,7 @@ function renderProps(){
       const confirmed=r&&r.value!=null?String(r.value):sel.value;
       v.value=confirmed; msg(tr('prop.'+k)+': '+name(confirmed)); renderProps();
       if(k==='takemode') setTimeout(props,800);
-      else if(isUsb&&(k==='colortone'||k==='artfilter')&&(isColorCreator(confirmed)||isPartColor(confirmed))) props();
+      else if(isUsb&&(k==='colortone'||k==='artfilter')) props();
     }).catch(e=>{msg(tr('prop.'+k)+': '+e.message,true);sel.value=v.value});
     if(['drivemode','colortone','artfilter','exposemovie'].includes(k)) l.classList.add('wide');
     l.append(sel); box.append(l);
