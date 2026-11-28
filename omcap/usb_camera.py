@@ -28,6 +28,15 @@ AF_ALL = 33024
 EXPOSURE_PROGRAM = {"1": "M", "2": "P", "3": "A", "4": "S", "8": "movie", "11": "B"}
 WB_NAMES = ["AUTO", "5300K", "7500K", "6000K", "3000K", "4000K", "Underwater", "5500K Flash",
             "One-touch 1", "One-touch 2", "One-touch 3", "One-touch 4", "CWB"]
+
+
+def _wb_names(choices):
+    """Names for the full list; in Picture Mode Color Creator only "1" (AUTO) is offered (E-M1 manual p.60)."""
+    if len(choices) == len(WB_NAMES):
+        return dict(zip(choices, WB_NAMES))
+    return {c: "AUTO" for c in choices if c == "1"}
+
+
 FEATURES = ["liveview", "af_area", "af_modes", "stages", "scp", "time_lapse", "ae_bkt",
             "playback", "transfer", "long", "mf_drive", "movie", "erase", "loupe", "star_af"]
 
@@ -423,7 +432,7 @@ class UsbCamera:
         "focalvalue": ("aperture", None),
         "expcomp": ("exposurecompensation", _ev_names),
         "isospeedvalue": ("iso", _iso_names),
-        "wbvalue": ("whitebalance", lambda ch: dict(zip(ch, WB_NAMES)) if len(ch) == len(WB_NAMES) else {}),
+        "wbvalue": ("whitebalance", _wb_names),
         "drivemode": ("d009", _drive_names),
         "colortone": ("d010", _picture_names),
         "artfilter": ("d010", _picture_names),
