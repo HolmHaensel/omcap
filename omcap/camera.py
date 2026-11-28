@@ -334,17 +334,18 @@ class Camera:
     def stop_liveview(self):
         return self.write("exec_takemisc", com="stopliveview")
 
-    def zoom(self, move):
+    def zoom(self, move, timeout=None):
         """Electronic zoom for power zoom lenses (Wi-Fi only, REQ-F22).
 
         widemove / telemove start moving (~0.03 s reply) until zoom("off") is sent;
         wideterm / teleterm drive to the wide or tele end and only reply on arrival (~3 s on 14-42 EZ).
         Note: wideterm / teleterm hold self._lock until the lens arrives, so they cannot be stopped
-        mid-move and other Wi-Fi HTTP commands wait meanwhile (UDP live view keeps running).
+        mid-move and other Wi-Fi commands wait or are refused (UDP live view keeps running).
         """
         if move not in ZOOM_MOVES:
             raise CameraError("Unknown zoom move: %r" % move)
-        timeout = max(self.timeout, ZOOM_TERM_TIMEOUT) if move in ("wideterm", "teleterm") else None
+        if move in ("wideterm", "teleterm"):
+            timeout = max(self.timeout, ZOOM_TERM_TIMEOUT)
         return self.write("exec_takemisc", timeout=timeout, com="ctrlzoom", move=move)
 
     def af_focus(self, fx, fy):

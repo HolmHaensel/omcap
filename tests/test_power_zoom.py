@@ -88,13 +88,15 @@ class _FakeWifiCam:
         self.lvqty = "0800x0600"
         self.features = list(server.WIFI_FEATURES)
         self.moves = []
+        self.timeouts = []
         self.on_zoom = None
         self._lock = threading.Lock()
 
     def supports(self, name):
         return name in ("exec_takemisc", "exec_pwoff", "switch_cammode")
 
-    def zoom(self, move):
+    def zoom(self, move, timeout=None):
+        self.timeouts.append((move, timeout))
         if not self.allow_write:
             raise camera.WriteBlocked("Writing not enabled (--allow-write)")
         if self.on_zoom:
@@ -367,9 +369,66 @@ class ServerPowerZoomTest(unittest.TestCase):
         self.assertIsNone(server.zoom_state["moving"])
 
     def test_concurrent_end_moves_only_allow_one(self):
+        """Idle check and claiming the move happen under one lock: a slow check lets no second move in."""
         c, _ = self._set_wifi()
-        entered = threading.Event()
-        release = threading.Event()
+        c.on_zoom = lambda move: time.sleep(0.2)
+        real = server.ensure_idle
+
+        def slow_check(**kw):
+            real(**kw)
+            time.sleep(0.15)  # without the lock both requests would pass the check here
+
+        results = []
+        with mock.patch.object(server, "ensure_idle", slow_check):
+            threads = [threading.Thread(target=lambda m=m: results.append(self._post("/api/powerzoom", {"move": m})))
+                       for m in ("teleterm", "wideterm")]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=3.0)
+        self.assertEqual(sorted(code for code, _ in results), [200, 502])
+        self.assertEqual(len(c.moves), 1)
+
+    def test_watchdog_giving_up_is_reported_to_the_page(self):
+        server.POWER_ZOOM_MAX_S = 0.05
+        c, _ = self._set_wifi()
+        before = server.zoom_state["gave_up"]
+
+        def hook(move):
+            if move == "off":
+                raise camera.CameraError("gone")
+
+        c.on_zoom = hook
+        self._post("/api/powerzoom", {"move": "telemove"})
+        deadline = time.monotonic() + 2.0
+        while server.zoom_state["gave_up"] == before and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(server.zoom_state["gave_up"], before + 1)
+        self.assertIsNone(server.zoom_state["moving"])
+        c.on_zoom = None
+
+    def test_cleanup_with_failing_off_keeps_busy_and_uses_short_timeout(self):
+        server.POWER_ZOOM_RETRY_S = 5.0
+        c, _ = self._set_wifi()
+        self._post("/api/powerzoom", {"move": "telemove"})
+
+        def hook(move):
+            if move == "off":
+                raise camera.CameraError("gone")
+
+        c.on_zoom = hook
+        server._stop_power_zoom()
+        self.assertEqual(server.zoom_state["moving"], "telemove")
+        self.assertEqual(c.timeouts[-2:], [("off", server.POWER_ZOOM_STOP_TIMEOUT)] * 2)
+        with self.assertRaises(camera.CameraError):
+            server.playback(True)
+        with self.assertRaises(camera.CameraError):
+            server.power_off()
+        c.on_zoom = None
+
+    def test_cleanup_leaves_end_move_busy(self):
+        c, _ = self._set_wifi()
+        entered, release = threading.Event(), threading.Event()
 
         def hook(move):
             if move == "teleterm":
@@ -377,17 +436,36 @@ class ServerPowerZoomTest(unittest.TestCase):
                 release.wait(timeout=2.0)
 
         c.on_zoom = hook
-        results = []
-        t1 = threading.Thread(target=lambda: results.append(self._post("/api/powerzoom", {"move": "teleterm"})))
-        t1.start()
+        t = threading.Thread(target=self._post, args=("/api/powerzoom", {"move": "teleterm"}))
+        t.start()
         self.assertTrue(entered.wait(timeout=1.0))
-        code2, body2 = self._post("/api/powerzoom", {"move": "wideterm"})
+        with self.assertRaises(camera.CameraError):
+            server.power_off()
         release.set()
-        t1.join(timeout=2.0)
-        self.assertEqual(results[0][0], 200)
-        self.assertEqual(code2, 502)
-        self.assertIn("busy", body2["error"].lower())
-        self.assertEqual(c.moves, ["teleterm"])
+        t.join(timeout=2.0)
+        self.assertIsNone(server.zoom_state["moving"])
+
+    def test_disconnect_while_start_in_flight_stops_and_leaves_no_state(self):
+        c, _ = self._set_wifi()
+        entered, release = threading.Event(), threading.Event()
+
+        def hook(move):
+            if move == "telemove":
+                entered.set()
+                release.wait(timeout=2.0)
+            elif move == "off" and release.is_set():
+                raise camera.CameraError("gone")  # the late stop fails: nothing may stick to the next camera
+
+        c.on_zoom = hook
+        t = threading.Thread(target=self._post, args=("/api/powerzoom", {"move": "telemove"}))
+        t.start()
+        self.assertTrue(entered.wait(timeout=1.0))
+        server.disconnect()
+        release.set()
+        t.join(timeout=2.0)
+        self.assertIn("off", c.moves)  # the disconnect stopped the lens
+        self.assertIsNone(server.zoom_state["moving"])
+        self.assertIsNone(server.zoom_state["timer"])
 
 
 class _FakeWidget:

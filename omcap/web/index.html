@@ -904,6 +904,7 @@ const I18N={en:{
   "lv.pzWide": "Zoom out (wide, hold)", "lv.pzTele": "Zoom in (tele, hold)",
   "lv.pzWideTerm": "Zoom to wide end", "lv.pzTeleTerm": "Zoom to tele end",
   "msg.pzRefused": "The camera refused Electric Zoom",
+  "msg.pzStuck": "Electric Zoom could not be stopped: the lens may still be moving",
   "lv.left": "Left", "lv.up": "Up", "lv.down": "Down", "lv.right": "Right",
   "msg.loupeMove": "Zoom frame moved", "msg.zoomStuck": "The camera zoom did not answer in time; showing what the camera does",
   "lv.hold": "Hold angle", "lv.clear": "Clear angle", "lv.sound": "Sound", "lv.focusTone": "Focus tone",
@@ -1379,6 +1380,7 @@ async function tick(){
     $('#zoomUsb').hidden=zBlock; $('#loupeTools').style.display=zBlock?'none':''; $('#zoomMap').style.visibility=zBlock?'hidden':''; // busy camera: the map would not react
     loupePoll(ans0);
   }
+  pzCheckGaveUp();
   updatePowerZoomUi();
   updateStarAfUi();
   $('#reset').hidden=!(features.has('stages')&&(st.stage>0||propsFailed));
@@ -3684,7 +3686,7 @@ $('#lvStop').onclick=()=>{pzStop();act(tr('msg.lvStopped'),'/api/liveview',{acti
    Hold W - / T + = widemove/telemove, release = off; W| / |T = wideterm/teleterm.
    A lost release must never leave the lens running: stop on pointercancel, lostpointercapture,
    blur, hidden page, pagehide, disconnect, and live view stop (server also caps hold time). */
-let pzActive=null,pzPtrId=null,pzTermBusy=false,pzUnsupported=false,pzFailMove=null,pzFailCount=0,pzFocalRange=null,pzWasLive=false,pzChain=Promise.resolve();
+let pzActive=null,pzPtrId=null,pzTermBusy=false,pzUnsupported=false,pzFailMove=null,pzFailCount=0,pzFocalRange=null,pzWasLive=false,pzGaveUp=null,pzChain=Promise.resolve();
 function pzResetRefusal(){pzUnsupported=false;pzFailMove=null;pzFailCount=0}
 function pzClearUi(){
   pzActive=null; pzPtrId=null;
@@ -3692,6 +3694,12 @@ function pzClearUi(){
 }
 function pzSetDisabled(dis){
   for(const id of ['#pzWideTerm','#pzWide','#pzTele','#pzTeleTerm']){const el=$(id); if(el) el.disabled=dis}
+}
+function pzCheckGaveUp(){ // the server's safety stop failed for good
+  const n=st&&st.power_zoom_gave_up;
+  if(n==null) return;
+  if(pzGaveUp!==null&&n>pzGaveUp) msg(tr('msg.pzStuck'),true);
+  pzGaveUp=n;
 }
 function updatePowerZoomUi(){
   const box=$('#powerZoom');

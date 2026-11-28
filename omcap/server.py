@@ -55,8 +55,9 @@ WIFI_FEATURES = ["liveview", "lvsize", "af_area", "stages", "scp", "time_lapse",
 POWER_ZOOM_MAX_S = 10.0  # safety cap: stop continuous zoom if a client release is lost (REQ-F22)
 POWER_ZOOM_RETRY_S = 0.5  # retry delay when an automatic or cleanup zoom("off") fails
 POWER_ZOOM_RETRIES = 3    # automatic retry attempts after a failed watchdog stop
+POWER_ZOOM_STOP_TIMEOUT = 2.0  # cleanup stop: do not stall disconnect when the Wi-Fi is gone
 zoom_lock = threading.Lock()
-zoom_state = {"moving": None, "token": 0, "stop_req": 0, "timer": None}
+zoom_state = {"moving": None, "token": 0, "stop_req": 0, "timer": None, "gave_up": 0}
 
 cam = None   # active connection, None before the choice on the start screen
 live = None
@@ -350,11 +351,12 @@ def _power_zoom_timeout(c, token, retries=0):
                         _arm_zoom_timer(c, token, POWER_ZOOM_RETRY_S, retries + 1)
                     else:
                         zoom_state["moving"] = None
+                        zoom_state["gave_up"] += 1  # the page warns: the lens may still be running
             return
         with zoom_lock:
             if zoom_state["token"] == token:
                 zoom_state["moving"] = None
-        print("Wi-Fi: power zoom stopped automatically after %.0f s" % POWER_ZOOM_MAX_S, flush=True)
+        print("Wi-Fi: power zoom stopped by the server (safety stop)", flush=True)
     else:
         with zoom_lock:
             if zoom_state["token"] == token:
@@ -377,7 +379,7 @@ def _stop_power_zoom():
     stopped = False
     for attempt in range(2):
         try:
-            c.zoom("off")
+            c.zoom("off", timeout=POWER_ZOOM_STOP_TIMEOUT)
             stopped = True
             break
         except (CameraError, WriteBlocked):
@@ -475,7 +477,8 @@ def power_zoom(move):
                         _cancel_zoom_timer()
             except (CameraError, WriteBlocked):
                 with zoom_lock:
-                    if zoom_state["token"] == token or zoom_state["moving"] is None:
+                    # after a disconnect nobody can stop this lens any more: no state on the next camera
+                    if cam is c and (zoom_state["token"] == token or zoom_state["moving"] is None):
                         if zoom_state["moving"] is None:
                             zoom_state["moving"] = move
                             zoom_state["token"] += 1
@@ -1553,6 +1556,7 @@ def public_state():
         "loupe_owner": getattr(cam, "loupe_owner", None),
         "loupe_owner_live": time.monotonic() - client_seen.get(getattr(cam, "loupe_owner", None), -1e9) < CLIENT_LIVE_S,  # is that page still open?
         "power_zoom": zoom_state["moving"],
+        "power_zoom_gave_up": zoom_state["gave_up"],
         "star_af": dict(star_af_state),
         "props_rev": state["props_rev"],  # a page reloads the settings when this changes (e.g. set by MCP)
         "mcp_n": state["mcp_n"], "mcp_log": state["mcp_log"],
