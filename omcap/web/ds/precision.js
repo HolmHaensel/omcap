@@ -294,6 +294,22 @@ function stateClass(phase) {
 /** Fixed Range only where the whole valid range can be shown sensibly; everything else is Center Lock. */
 export const FIXED_RANGE_KINDS = new Set(["iso", "aperture", "ev"]);
 
+/** Smallest tick distance (px) at which a Fixed Range scale still shows every camera value as its own tick. */
+export const FIXED_MIN_STEP = 6;
+
+/**
+ * Can Fixed Range show the whole valid list sensibly at this width? Every tick must keep FIXED_MIN_STEP px
+ * to the next one; otherwise the scale stays Center Lock (Precision Scale V2.2).
+ */
+export function fixedRangeFits(xs, width, pad) {
+  if (xs.length < 2) return true;
+  const span = xs[xs.length - 1] || 1;
+  const k = (width - 2 * pad) / span;
+  let min = Infinity;
+  for (let i = 1; i < xs.length; i++) min = Math.min(min, (xs[i] - xs[i - 1]) * k);
+  return min >= FIXED_MIN_STEP;
+}
+
 /** The variant a scale may use: Fixed Range only for ISO, aperture and EV (and correction axes). */
 export function allowedVariant(kind, wanted) {
   return wanted === "fixed" && (FIXED_RANGE_KINDS.has(kind) || kind === "axis") ? "fixed" : "center";
@@ -426,9 +442,14 @@ export function mountScale(host, opts) {
     o.onRequest?.(s.value, source);
   }
 
+  // Variant in use: Fixed Range falls back to Center Lock while the whole list does not fit the width.
+  let used = o.variant;
   function computeXs() {
     const base = scaleLayout(view(), step());
-    xs = o.variant === "fixed" ? fitLayout(base, root.clientWidth, o.ends ? 36 : 24) : base;
+    const pad = o.ends ? 36 : 24;
+    used = o.variant === "fixed" && (root.clientWidth === 0 || fixedRangeFits(base, root.clientWidth, pad)) ? "fixed" : "center";
+    root.dataset.variant = used;
+    xs = used === "fixed" ? fitLayout(base, root.clientWidth, pad) : base;
     widths = measureLabels(strip, view().map((s) => ({ text: s.special ? s.label : o.format(s), special: s.special })));
   }
 
@@ -474,7 +495,7 @@ export function mountScale(host, opts) {
     }
     marker.hidden = !onScale;
     const x = xs[vi] ?? 0;
-    if (o.variant === "fixed") {
+    if (used === "fixed") {
       strip.style.transform = "";
       marker.style.transform = `translateX(${x}px)`;
     } else {
@@ -515,7 +536,7 @@ export function mountScale(host, opts) {
     if (!pointer.moved && Math.abs(dx) <= 4) return;
     pointer.moved = true;
     // The finger position picks the nearest real stop; every stop in between is passed as a detent.
-    engine.dragToIndex(nearestStop(xs, dragToX(pointer.startX, dx, o.variant)), e.pointerType === "touch" ? "touch" : "drag");
+    engine.dragToIndex(nearestStop(xs, dragToX(pointer.startX, dx, used)), e.pointerType === "touch" ? "touch" : "drag");
   });
   const end = () => {
     if (!pointer) return;
@@ -569,7 +590,8 @@ export function mountScale(host, opts) {
       build(); render();
     },
     setVariant(v) { o.variant = allowedVariant(o.kind, v); root.dataset.variant = o.variant; build(); render(); },
-    get variant() { return o.variant; },
+    /** The variant in use (Fixed Range may fall back to Center Lock on a narrow panel). */
+    get variant() { return used; },
     destroy() { ro.disconnect(); wrap.remove(); },
   };
 }
@@ -603,7 +625,8 @@ export function mountAxis(host, opts) {
 /**
  * mountSelector(host, {state, options, label, display, onRequest})
  *   options: [{value, label, short?, icon?}] in camera order; state.stops must hold the same values
- *   display(option) -> {big, sub}: the large value (string, or {text, unit} for a smaller unit) and the name under it
+ *   display(option) -> {big, sub, phase?}: the large value (string, or {text, unit} for a smaller unit), the name
+ *               under it, and optionally the phase of a value shown instead of the selector's own (CWB Kelvin)
  */
 export function mountSelector(host, opts) {
   const o = { display: (op) => ({ big: op.short || op.label, sub: op.label }), ...opts };
@@ -647,7 +670,7 @@ export function mountSelector(host, opts) {
     sub.textContent = d.sub;
     ic.textContent = "";
     if (op?.icon) ic.appendChild(icon(op.icon, "qp-icon qp-icon-primary"));
-    root.className = `qp-selector ${stateClass(o.state.phase)}`;
+    root.className = `qp-selector ${stateClass(d.phase || o.state.phase)}`;
     btns.forEach((b, k) => {
       b.setAttribute("aria-checked", k === i ? "true" : "false");
       b.tabIndex = k === Math.max(0, i) ? 0 : -1;
@@ -720,6 +743,74 @@ export function mountSelector(host, opts) {
   };
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// White Balance Precision Selector (Figma 60:1324, Icon Audit V4.2): presets are chosen directly, with no
+// numeric scale; only Custom WB (CWB) has a Center Lock Kelvin scale. The presets stay one tap away while
+// CWB is active. Kelvin is shown only where it is known (manual preset value) or read from the camera.
+// ---------------------------------------------------------------------------------------------
+
+/** Is this WB option Custom WB (the only one with a Kelvin scale)? */
+export const isCustomWb = (op) => op?.kelvin === "custom";
+
+/**
+ * What the WB head shows for an option: the active icon sits above (selector head), the large value is the
+ * Kelvin figure with a smaller "K" where it is known, else the mode word. CWB without a camera Kelvin list
+ * (Wi-Fi) shows "CWB", never an invented number.
+ */
+export function wbDisplay(op, kelvin, kelvinNote) {
+  if (isCustomWb(op)) {
+    const k = kelvin?.stops[kelvin.shownIndex];
+    if (k) return { big: { text: k.label, unit: "K" }, sub: op.label, phase: kelvin.phase };
+    return { big: op.short || "CWB", sub: kelvinNote ? `${op.label} · ${kelvinNote}` : op.label };
+  }
+  if (typeof op.kelvin === "number") return { big: { text: String(op.kelvin), unit: "K" }, sub: op.label };
+  const word = (op.short || op.label).toUpperCase();
+  return { big: word, sub: word === op.label.toUpperCase() ? "" : op.label }; // "AUTO" needs no "Auto" under it
+}
+
+/**
+ * mountWbSelector(host, {state, options, kelvin, kelvinNote, label, feedback, detent, onRequest})
+ *   state:      ValueState of the WB mode (the camera's own preset list)
+ *   options:    [{value, label, short?, icon, kelvin: number | "custom" | null}] in camera order
+ *   kelvin:     ValueState of the body's Custom WB list, or null where the connection has no Kelvin property
+ *   kelvinNote: short reason shown under CWB when kelvin is null (e.g. "Kelvin over USB only")
+ *   onRequest(key, value, source): key "wb" for a preset, "kelvin" for a Custom WB value
+ */
+export function mountWbSelector(host, opts) {
+  const o = { label: "WHITE BALANCE", ...opts };
+  const root = el("div", "qp-wb-selector");
+  host.appendChild(root);
+  const byValue = new Map(o.options.map((op) => [String(op.value), op]));
+  const current = () => byValue.get(String(o.state.shown));
+  const sel = mountSelector(root, {
+    state: o.state, options: o.options, label: o.label, feedback: o.feedback, detent: o.detent,
+    display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote),
+    onRequest: (v, src) => { o.onRequest?.("wb", v, src); sync(); },
+  });
+  const kBox = el("div", "qp-wb-kelvin");
+  root.appendChild(kBox);
+  let kScale = null;
+  function sync() {
+    const want = isCustomWb(current()) && !!o.kelvin;
+    if (want && !kScale) {
+      kScale = mountScale(kBox, { state: o.kelvin, label: "Custom WB", kind: "kelvin", variant: "center",
+        format: (s) => s.label, feedback: o.feedback, detent: o.detent,
+        onRequest: (v, src) => { o.onRequest?.("kelvin", v, src); sel.render(); } });
+    } else if (!want && kScale) { kScale.destroy(); kScale = null; }
+    kBox.hidden = !want;
+  }
+  sync();
+  return {
+    el: root,
+    render() { sel.render(); sync(); kScale?.render(); },
+    get kelvinScale() { return kScale; },
+    /** Rotary input turns the Kelvin scale while CWB is active, otherwise it steps through the presets. */
+    crown(delta, native = false) { return kScale ? kScale.crown(delta, native) : sel.crown(delta, native); },
+    destroy() { kScale?.destroy(); sel.destroy(); root.remove(); },
+  };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Relative control: focus (and lens zoom, if a body/lens ever offers it) by steps in a direction.
 // No absolute position is shown or invented. Unavailable on a connection = disabled with the reason.
@@ -781,8 +872,8 @@ export const QCP_PARAMS = [
 /**
  * mountQCP(host, {title, connection, values, active, wb, feedback, detent, onRequest, onAction})
  *   values:     {aperture: ValueState|null, shutter, iso, ev}; null = not available in this mode/connection
- *   wb:         optional {state, options, display} for the WB preset selector
- *   onRequest(key, value): user wish for a camera value (key "wb" for the selector)
+ *   wb:         optional {state, options, kelvin?, kelvinNote?} for the White Balance Precision Selector
+ *   onRequest(key, value): user wish for a camera value (key "wb" for a preset, "kelvin" for a Custom WB value)
  *   onAction(name): "af" | "capture" | "review" - the panel never triggers the camera itself
  */
 export function mountQCP(host, opts) {
@@ -843,8 +934,8 @@ export function mountQCP(host, opts) {
       inst?.destroy();
       inst = null;
       if (isWb) {
-        inst = mountSelector(scaleHost, { ...o.wb, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent,
-          onRequest: (v, src) => { o.onRequest?.("wb", v, src); render(false); } });
+        inst = mountWbSelector(scaleHost, { ...o.wb, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent,
+          onRequest: (k, v, src) => { o.onRequest?.(k, v, src); render(false); } });
       } else if (o.values[o.active]) {
         const p = QCP_PARAMS.find((x) => x.key === o.active);
         inst = mountScale(scaleHost, {
@@ -878,8 +969,18 @@ export function mountQCP(host, opts) {
       const st = o.wb.state;
       const op = o.wb.options.find((x) => String(x.value) === st.shown);
       wbBtn.textContent = "";
-      wbBtn.append(el("span", "qp-param-label", "WB"), op?.icon ? icon(op.icon, "qp-icon") : el("span", "", ""),
-        el("span", `qp-wb-value ${stateClass(st.phase)}`, op ? (op.short || op.label) : "–"));
+      wbBtn.className = "qp-wb-btn";
+      // The WB glyph names the mode (it reads "WB AUTO", "CWB" ...); the chip adds only a known Kelvin value,
+      // never the mode word a second time (Adaptive SCP: no redundant label).
+      const d = op ? wbDisplay(op, o.wb.kelvin, o.wb.kelvinNote) : null;
+      wbBtn.setAttribute("aria-label", `White balance: ${op ? op.label : "unknown"}${d && typeof d.big === "object" ? `, ${d.big.text} K` : ""}`);
+      if (op?.icon) wbBtn.append(icon(op.icon, "qp-icon"));
+      else wbBtn.append(el("span", "qp-param-label", "WB"), el("span", "qp-wb-value", op ? (op.short || op.label) : "–"));
+      if (d && typeof d.big === "object") {
+        const v = el("span", `qp-wb-value qp-num ${stateClass(d.phase || st.phase)}`);
+        setValue(v, { prefix: "", ...d.big });
+        wbBtn.append(v);
+      } else if (op?.icon) wbBtn.classList.add(stateClass(st.phase));
       wbBtn.classList.toggle("selected", !!isWb);
       wbBtn.setAttribute("aria-pressed", isWb ? "true" : "false");
     }
@@ -923,10 +1024,14 @@ function connectionBadge(c) {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * mountSCP(host, {title, connection, exposure, tiles, footer, onOpen})
+ * mountSCP(host, {title, connection, exposure, tiles, labels, footer, onOpen})
  *   exposure: [{key, label, state?: ValueState, kind?, fmt?, value?, available}] - state wins over a fixed value;
  *             kind (aperture, shutter, iso, ev, kelvin) uses the shared value typography
- *   tiles:    [{key, icon, value | state+fmt, label, available, reason?}]
+ *   tiles:    [{key, icon, value | state+fmt, label, redundant?, available, reason?}]
+ *   labels:   false (default, Adaptive SCP "compact"): a tile shows two levels, icon and value. true: the
+ *             parameter name is added as a third level, except where it repeats the glyph (redundant: true,
+ *             e.g. the WB glyphs that read "WB"). The full name is always the tile's accessible name and
+ *             tooltip; the precision instrument shows it in full.
  *   footer:   {left, right}
  */
 export function mountSCP(host, opts) {
@@ -969,7 +1074,8 @@ export function mountSCP(host, opts) {
       b.type = "button";
       b.dataset.key = t.key;
       const val = el("span");
-      b.append(icon(t.icon), val, el("span", "qp-scp-tile-label", t.label));
+      b.append(icon(t.icon), val);
+      if (o.labels && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.label));
       grid.appendChild(b);
       items.set(`t:${t.key}`, { b, val, cls: "qp-scp-tile-value" });
     }
@@ -979,7 +1085,7 @@ export function mountSCP(host, opts) {
   }
 
   function render() {
-    const next = JSON.stringify([o.title, o.connection, (o.exposure || []).map((x) => [x.key, x.label]), (o.tiles || []).map((t) => [t.key, t.icon, t.label])]);
+    const next = JSON.stringify([o.title, o.connection, !!o.labels, (o.exposure || []).map((x) => [x.key, x.label]), (o.tiles || []).map((t) => [t.key, t.icon, t.label, !!t.redundant])]);
     if (next !== shape) { shape = next; build(); }
     for (const x of o.exposure || []) {
       const it = items.get(`e:${x.key}`);
@@ -989,9 +1095,11 @@ export function mountSCP(host, opts) {
     for (const t of o.tiles || []) {
       const it = items.get(`t:${t.key}`);
       it.b.classList.toggle("unavailable", !t.available);
-      if (t.available) { it.b.removeAttribute("aria-disabled"); it.b.removeAttribute("title"); }
-      else { it.b.setAttribute("aria-disabled", "true"); it.b.title = t.reason || "Not available"; }
-      fillValue(it.val, it.cls, shown(t));
+      const v = shown(t);
+      if (t.available) { it.b.removeAttribute("aria-disabled"); it.b.title = t.label; }
+      else { it.b.setAttribute("aria-disabled", "true"); it.b.title = `${t.label}: ${t.reason || "Not available"}`; }
+      it.b.setAttribute("aria-label", `${t.label}: ${valueText(v.f)}${t.available ? "" : " (not available)"}`);
+      fillValue(it.val, it.cls, v);
     }
     const foot = root.querySelector(".qp-scp-foot");
     foot.children[0].textContent = o.footer?.left ?? "";

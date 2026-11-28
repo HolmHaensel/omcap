@@ -104,12 +104,39 @@ class Tokens(unittest.TestCase):
 class Icons(unittest.TestCase):
     def test_gallery_icons_exist_in_sprite(self):
         ids = set(re.findall(r'<symbol id="i-([a-z0-9-]+)"', read("icons.svg")))
-        self.assertEqual(len(ids), 60)
+        self.assertEqual(len(ids), 61)
         gallery = re.search(r"const ICONS = \[(.*?)\];", read("gallery.html"), re.S).group(1)
         used = set(re.findall(r'"([a-z0-9-]+)"', gallery))
         self.assertEqual(used - ids, set())
         js = set(re.findall(r'icon\("([a-z0-9-]+)"', read("precision.js")))
         self.assertEqual(js - ids, set())
+
+    def symbol(self, name):
+        return re.search(r'<symbol id="i-%s"(.*?)</symbol>' % name, read("icons.svg"), re.S).group(1)
+
+    def test_aspect_ratio_v42_master(self):
+        # Icon Audit V4.2 (Figma 18:31): 3:2 landscape and 2:3 portrait outlines, radius 0.75, stroke 1.5
+        sym = self.symbol("aspect")
+        self.assertIn('viewBox="0 0 24 24"', sym)
+        self.assertIn('stroke-width="1.5"', sym)
+        rects = re.findall(r'<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)"/>', sym)
+        self.assertEqual(rects, [("3", "6", "18", "12", ".75"), ("6", "3", "12", "18", ".75")])
+
+    def test_cwb_is_one_line_and_keeps_its_id(self):
+        # CWB replaces WB/K (Figma 24:62): one outlined text line, no second "WB" line; id i-wb-kelvin kept
+        sym = self.symbol("wb-kelvin")
+        paths = re.findall(r'<path [^>]*d="([^"]+)"', sym)
+        self.assertEqual(len(paths), 1)
+        ys = [float(y) for y in re.findall(r"[ ,HVLCMZ]?-?\d+\.?\d*[ ,](-?\d+\.?\d*)", paths[0])]
+        self.assertTrue(min(ys) > 15 and max(ys) < 25, (min(ys), max(ys)))  # one line, centred in 40 x 40
+        for n in (1, 2, 3, 4):  # stored WB slots 1-4 stay their own glyphs
+            self.assertNotEqual(self.symbol("wb-custom-%d" % n), sym)
+        self.assertIn('id="i-wb-auto"', read("icons.svg"))
+
+    def test_optical_exceptions_kept(self):
+        # Group AF 1.2 px and ESP inner grid 1 px are deliberate (Icon Audit V4.2), not normalised away
+        self.assertIn('stroke-width="1.2"', self.symbol("af-group"))
+        self.assertIn('stroke-width="1"', self.symbol("metering-esp"))
 
     def test_sprite_uses_current_colour_only(self):
         svg = read("icons.svg")

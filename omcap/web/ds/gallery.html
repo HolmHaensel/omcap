@@ -60,7 +60,7 @@
 <body>
 <div class="g qp-theme-root" id="g" data-qp-theme="dark">
   <div class="g-bar">
-    <strong style="font:var(--qp-nav)">Quiet Precision V4.0</strong>
+    <strong style="font:var(--qp-nav)">Quiet Precision V4.2</strong>
     <span class="g-seg" id="themeSeg" role="group" aria-label="Theme">
       <button data-v="dark" aria-pressed="true">Dark</button><button data-v="daylight">Daylight</button><button data-v="astro">Astro Red</button>
     </span>
@@ -90,7 +90,7 @@
     implementation proposal awaiting a design decision.</p>
   <div class="g-states qp-num"><span class="qp-state-requested">ƒ4.0 requested</span><span class="qp-state-pending" aria-busy="true">ƒ4.0 pending</span><span class="qp-state-confirmed">ƒ4.0 confirmed</span><span class="qp-state-failed">ƒ4.0 failed</span></div>
 
-  <h2>Iconography V4.0</h2>
+  <h2>Iconography V4.2</h2>
   <p class="note">60 glyphs exported from Figma (43 core, 4 V3.2 extensions used by the SCP, 13 V3.4 white balance). 1.5 px stroke, currentColor.</p>
   <div class="g-icons" id="icons"></div>
 
@@ -112,13 +112,19 @@
 
   <h2>QCP · SCP</h2>
   <p class="note">Both panels read the same value objects: a change in one shows in the other with the same precision.
-    QCP: WB preset selector (entry placement provisional). SCP: presets, Custom WB in Kelvin and the correction axes.</p>
+    QCP: White Balance Precision Selector (entry placement provisional, Application Map). SCP: Adaptive Tile Content V4.2,
+    compact (icon + value) and with labels where they add information; the WB tile has no label (its glyph reads "WB").</p>
   <div class="g-row">
     <div class="g-col" id="qcp"></div>
     <div class="g-col" id="scp"></div>
   </div>
   <div class="g-row" style="margin-top:24px">
-    <div class="g-col"><div class="qp-panel" id="scpWb"><div class="qp-kicker" style="margin-top:0">SCP · WHITE BALANCE</div></div></div>
+    <div class="g-col" id="scpLabels"></div>
+    <div class="g-col"></div>
+  </div>
+  <div class="g-row" style="margin-top:24px">
+    <div class="g-col"><div class="qp-panel" id="scpWb"><div class="qp-kicker" style="margin-top:0">SCP · WHITE BALANCE · USB</div></div>
+      <div class="qp-panel" id="scpWbWifi" style="margin-top:24px"><div class="qp-kicker" style="margin-top:0">SCP · WHITE BALANCE · WI-FI</div></div></div>
     <div class="g-col"><div class="qp-panel" id="relHost"><div class="qp-kicker" style="margin-top:0">RELATIVE CONTROL · FOCUS</div></div></div>
   </div>
 
@@ -154,7 +160,7 @@
 </div>
 
 <script type="module">
-import { formatValue, setValue, ValueState, stopsFor, mountScale, mountQCP, mountSCP, mountSelector, mountAxis, mountRelative, mountColorRing,
+import { formatValue, setValue, ValueState, stopsFor, mountScale, mountQCP, mountSCP, mountWbSelector, mountAxis, mountRelative, mountColorRing,
   icon, QCP_PARAMS } from "/ds/precision.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
@@ -211,7 +217,7 @@ for (const [size, font, track] of [["Display XL 80", "display-xl", "display"], [
 
 const ICONS = ["aperture", "shutter", "ev", "tracking", "s-af", "c-af", "mf", "s-af-mf", "star-af", "af-all", "af-single",
   "af-small", "af-group", "iso", "wb", "metering", "drive", "self-timer", "flash", "picture-mode", "histogram", "level",
-  "zoom-af", "peaking", "lock-focus", "focus-stacking", "ae-bracketing", "live-composite", "live-time", "time-lapse",
+  "metering-esp", "zoom-af", "peaking", "lock-focus", "focus-stacking", "ae-bracketing", "live-composite", "live-time", "time-lapse",
   "multiple-exposure", "color-profile", "color-creator", "monochrome", "super-control", "capture", "review",
   "photo-coach", "voice", "fullscreen", "settings", "usb", "wifi", "stabilizer", "tone", "aspect", "face-af",
   "wb-auto", "wb-daylight", "wb-shade", "wb-cloudy", "wb-tungsten", "wb-fluorescent", "wb-underwater", "wb-flash",
@@ -279,13 +285,9 @@ for (const p of QCP_PARAMS) {
 }
 
 const wbOptions = WB.presets.map((p) => ({ value: p.key, label: p.label, short: p.short, icon: p.icon, kelvin: p.kelvin }));
-const wbDisplay = (op) => ({
-  big: op.kelvin === "custom" ? { text: states.kelvin.shown, unit: "K" } : op.kelvin ? { text: String(op.kelvin), unit: "K" } : (op.short || op.label).toUpperCase(),
-  sub: op.label,
-});
 const qcp = mountQCP($("#qcp"), {
   // Sample shooting mode M: exposure compensation is not available in M (manual p.51), so the EV position is off
-  connection: { kind: "wifi" }, values: { ...states, ev: null }, wb: { state: states.wb, options: wbOptions, display: wbDisplay }, feedback: fb,
+  connection: { kind: "wifi" }, values: { ...states, ev: null }, wb: { state: states.wb, options: wbOptions, kelvin: states.kelvin }, feedback: fb,
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`QCP action "${a}" (gallery: logged only, no camera call)`),
 });
@@ -294,7 +296,7 @@ segButtons($("#variantSeg"), (v) => { scaleApis.forEach((s) => s.setVariant(v));
 
 // SCP: exposure and WB read the same ValueState objects as the QCP; other tiles are the Figma reference state (31:438).
 const fmt = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p.fmt]));
-const scp = mountSCP($("#scp"), {
+const scpOpts = {
   connection: { kind: "usb" },
   exposure: [
     { key: "mode", label: "MODE", value: "M", available: false },
@@ -306,8 +308,8 @@ const scp = mountSCP($("#scp"), {
   tiles: [
     { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE", available: true },
     { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET", available: true },
-    { key: "wb", icon: "wb", state: states.wb, fmt: (s) => (wbOptions.find((o) => o.value === s.value).short || wbOptions.find((o) => o.value === s.value).label), label: "WHITE BALANCE", available: true },
-    { key: "metering", icon: "metering", value: "ESP", label: "METERING", available: true },
+    { key: "wb", icon: "wb", state: states.wb, fmt: (s) => { const op = wbOptions.find((o) => o.value === s.value); return op.value === "cwb" ? `${states.kelvin.shown} K` : (op.short || op.label); }, label: "WHITE BALANCE", redundant: true, available: true },
+    { key: "metering", icon: "metering-esp", value: "ESP", label: "METERING", available: true },
     { key: "drive", icon: "drive", value: "Single", label: "DRIVE MODE", available: true },
     { key: "flash", icon: "flash", value: "Off", label: "FLASH", available: true },
     { key: "aspect", icon: "aspect", value: "4:3", label: "ASPECT RATIO", available: true },
@@ -319,18 +321,19 @@ const scp = mountSCP($("#scp"), {
   ],
   footer: { left: "RAW + JPEG", right: "842 frames" },
   onOpen: (k) => log(`SCP: open precision control "${k}" (gallery: logged only)`),
-});
+};
+const scp = mountSCP($("#scp"), scpOpts);
+const scpL = mountSCP($("#scpLabels"), { ...scpOpts, labels: true });
 views.add(scp.render);
+views.add(scpL.render);
 
 // SCP white balance depth: presets, Custom WB (Kelvin from the body's USB list), correction axes (not mapped)
-const wbSel = mountSelector($("#scpWb"), { state: states.wb, options: wbOptions, display: wbDisplay, label: "WHITE BALANCE", feedback: fb, onRequest: () => simulateCamera("wb") });
+// USB: Custom WB has the body's Kelvin list (d00e, 56 values); Wi-Fi: wbvalue 512 selects CWB, no Kelvin property
+const wbSel = mountWbSelector($("#scpWb"), { state: states.wb, options: wbOptions, kelvin: states.kelvin, feedback: fb, onRequest: (k) => simulateCamera(k) });
 views.add(wbSel.render);
-const kBox = document.createElement("div");
-kBox.innerHTML = `<span class="qp-param-label">CUSTOM WB · ${states.kelvin.stops.length} values from the body (USB) · Wi-Fi: no Kelvin property</span>`;
-$("#scpWb").appendChild(kBox);
-const kScale = mountScale(kBox, { state: states.kelvin, label: "Custom WB", kind: "kelvin", format: (s) => s.label, feedback: fb, onRequest: () => simulateCamera("kelvin") });
-views.add(kScale.render);
-views.add(() => { kBox.querySelector(".qp-param-label").dataset.k = states.kelvin.shown; });
+const wbWifi = mountWbSelector($("#scpWbWifi"), { state: states.wb, options: wbOptions, kelvin: null, kelvinNote: "Kelvin over USB only",
+  feedback: fb, onRequest: (k) => simulateCamera(k) });
+views.add(wbWifi.render);
 for (const [label, ends] of [["WB CORRECTION A–B", ["A", "B"]], ["WB CORRECTION G–M", ["G", "M"]]]) {
   mountAxis($("#scpWb"), { state: null, label, ends, reason: "Range not mapped: no USB or Wi-Fi property known, no values invented" });
 }

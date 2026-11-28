@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, normStops, indexOfValue, clampIndex, centerLockOffset, dragToX, fitLayout, scaleLayout, nearestStop,
   stopsFor, isMainValue, shutterSeconds, stopIsMajor, ringLabels, formatValue, valueText,
-  allowedVariant, splitModes, pickLabels,
+  allowedVariant, splitModes, pickLabels, fixedRangeFits, wbDisplay, isCustomWb,
   angleToSegment, segmentAngle, radiusToValue, valueToRadius } from "../../omcap/web/ds/precision.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
@@ -263,4 +263,36 @@ test("active value and range limits take priority; no value beyond the maximum",
   const m = labelsFor(K, 41, 7.5, "5400");
   assert.equal(r.st[m.active].major, false);
   assert.ok(m.shown.has(m.active));
+});
+
+// ---- Quiet Precision V4.2 ----
+
+test("Fixed Range only while the whole valid list fits; otherwise Center Lock", () => {
+  const iso = scaleLayout(stopsFor("iso", FX.props.isospeedvalue.values), 41);
+  assert.ok(fixedRangeFits(iso, 1200, 24));                 // desktop panel: every ISO value has its own tick
+  assert.ok(!fixedRangeFits(iso, 120, 24));                 // watch-size: ticks would merge -> Center Lock
+  assert.ok(fixedRangeFits(scaleLayout(stopsFor("ev", FX.props.expcomp.values), 41), 600, 24));
+  assert.ok(fixedRangeFits([0], 10, 24));                   // a single value always fits
+  for (const k of ["shutter", "kelvin"]) assert.equal(allowedVariant(k, "fixed"), "center", k);
+});
+
+test("WB selector: presets show their known Kelvin, never a scale; CWB shows the camera's value", () => {
+  const opts = FX.wb.presets;
+  const by = (k) => opts.find((o) => o.key === k);
+  assert.deepEqual(wbDisplay(by("sunny")).big, { text: "5300", unit: "K" });   // manual p.58 value
+  assert.equal(wbDisplay(by("auto")).big, "AUTO");                              // no Kelvin known: the word
+  assert.equal(wbDisplay(by("auto")).sub, "");                                  // ... not repeated under it
+  assert.equal(wbDisplay(by("wb1")).sub, "One-touch WB 1");                     // the full name where it adds information
+  assert.equal(wbDisplay(by("underwater")).big, "UNDERWATER");
+  assert.equal(wbDisplay(by("wb1")).big, "WB1");                                // stored slot: no invented Kelvin
+  assert.ok(isCustomWb(by("cwb")) && !isCustomWb(by("sunny")));
+  const k = new ValueState(stopsFor("kelvin", FX.wb.custom_kelvin.values.map(String)), "5600");
+  const d = wbDisplay(by("cwb"), k);
+  assert.deepEqual(d.big, { text: "5600", unit: "K" });
+  assert.equal(d.phase, "confirmed");
+  k.request("5800");
+  assert.equal(wbDisplay(by("cwb"), k).phase, "requested");                    // Kelvin wish shown as requested
+  const wifi = wbDisplay(by("cwb"), null, "Kelvin over USB only");             // no Kelvin property on Wi-Fi
+  assert.equal(wifi.big, "CWB");
+  assert.match(wifi.sub, /USB only/);
 });

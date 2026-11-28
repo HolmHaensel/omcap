@@ -150,7 +150,7 @@ talks to the camera. Gallery for design QA: `http://127.0.0.1:<port>/ds/gallery.
 | File (`omcap/web/ds/`) | Content | Figma source |
 |---|---|---|
 | `tokens.css` | `--qp-*` semantic colours for Dark, Daylight, Astro Red (one component set, `data-qp-theme`), type scale, spacing, optical spacing, hit areas, scale and capture geometry, value states | Theme System V1.0 (32:482), Foundations (2:19), Typography (8:16), SCP & QCP (31:438) |
-| `icons.svg` | 60 symbols: 43 core V4.0 glyphs, 4 V3.2 extensions the SCP uses (stabilizer, tone, aspect, face AF), 13 V3.4 white balance glyphs; geometry unchanged, `currentColor` | Iconography Library (13:2, 18:x, 24:x) |
+| `icons.svg` | 61 symbols: 43 core V4.0 glyphs, 4 V3.2 extensions the SCP uses (stabilizer, tone, aspect, face AF), 13 V3.4 white balance glyphs, ESP metering (22:8); V4.2 masters for aspect and CWB; `currentColor` | Iconography Library (13:2, 18:x, 24:x) |
 | `precision.js` | value model (requested, pending, confirmed, failed), Precision Scale (Center Lock, Fixed Range), QCP, SCP, Color Profile, Color Creator, Monochrome | SCP & QCP, Control Panel Components, Precision Color Controls V9 (12:2) |
 | `views.js` | view state model (Full, Clean, Panel; Fit, Fill; split; device, display and camera orientation as independent axes) and the resizable shell | Adaptive View Architecture V1.0 (34:967) |
 | `components.css`, `gallery.html`, `fixtures/` | component styles (tokens only), gallery, the camera's own Wi-Fi value lists from `camera/desclist.xml` | – |
@@ -270,6 +270,43 @@ focus control is hidden on Wi-Fi on the real page (the gallery shows it disabled
   8.0 px over every value of all five scales (198 key steps per theme and variant), active value always labelled,
   display and detent in sync, one pulse per detent and none at the limits, no layout shift or clipping for shutter
   values incl. modes, theme switches 0 camera commands.
+
+**Quiet Precision V4.2 (design release 2026-11-28; branch `claude/ds-v4-2` on top of V2.2):** design OK only, not
+a hardware or release OK. Sources: Icon Audit V4.2 (Figma 66:1611, V4.1 dropped), Icon Library (13:2), Adaptive SCP
+(61:1366), CWB Precision Selector (60:1324), Scale Layout V2.2 (57:1312); Notion design strategy and engineering handover.
+
+- Icons (`icons.svg`, 61 symbols, ids kept): `i-aspect` = Figma 18:31, two outlines 3:2 (3,6,18×12) and 2:3
+  (6,3,12×18), rx 0.75, stroke 1.5. `i-wb-kelvin` = CWB, one outlined line (Inter Medium 12, master 24:62; the hidden
+  "WB" line is not exported). WB AUTO stays two lines; stored slots WB1–4 stay their own glyphs. New `i-metering-esp`
+  (22:8) for the ESP tile, inner grid 1 px; Group AF keeps 1.2 px (optical exceptions, no blanket normalising).
+  The 40×44 ART (14) and HDR (3) masters and the five single aspect glyphs (24:260–280) are Figma families not in code
+  yet; nothing used them, so nothing was changed. Export when a screen needs them (V3.4 family question, item 6).
+- White Balance Precision Selector (`mountWbSelector`, `wbDisplay`): presets are picked directly (tap, drag across
+  the row, arrows); no numeric scale for presets. Only CWB adds a Center Lock Kelvin scale with the body's 56 USB
+  values (d00e). Presets stay in the row while CWB is active. Active WB glyph (40 px master size) above the large
+  value; "K" at 0.6 em in the muted colour. Kelvin is shown only where known: manual p.58 preset values (Sunny 5300,
+  Shade 7500, Cloudy 6000, Tungsten 3000, Fluorescent 4000, Flash 5500) and the camera's CWB value; Auto, Underwater
+  and WB1–4 show their word. Wi-Fi has no Kelvin property: CWB shows "CWB · Kelvin over USB only", no scale. A word
+  value is not repeated as sub-label ("AUTO" without "Auto"). No −100/+100 buttons. The QCP WB chip shows the glyph
+  plus a known Kelvin value only. `onRequest(key, value)`: `wb` for a preset, `kelvin` for a CWB value; the CWB value
+  keeps its own requested / pending / confirmed state.
+- Precision Scale V2.2 completed: Fixed Range falls back to Center Lock while the whole valid list does not fit
+  (`fixedRangeFits`, every tick at least `FIXED_MIN_STEP` = 6 px apart; proposal, tunable). `variant` reports the
+  variant in use. Shutter and CWB: Center Lock only (unchanged).
+- Adaptive SCP tiles (`mountSCP` `labels`): compact by default = icon + value; `labels: true` adds the parameter
+  name except where it repeats the glyph (`redundant: true`, the WB tile). Full name always in `aria-label` and the
+  tooltip. Height follows the content with 12 px free above and below; grid rows stretch, so a row shares one height;
+  icons stay 24 px (`flex: none`); long values wrap instead of shrinking. Frameless as before (the dashed outline
+  marks only unavailable tiles).
+- Fixed in passing: the QCP's large exposure value stayed visible behind the WB selector (`.qp-big` display beat
+  `hidden`).
+- QA 2026-11-28 (gallery, browser, no camera): Dark, Daylight, Astro Red; widths 1280, 375 (mobile preset) and 200 px;
+  QCP: WB → CWB → Kelvin arrow key → Sunny gave exactly the 3 simulated camera commands (wb, kelvin, wb); 3 theme
+  switches 0 commands; SCP rows equal height (compact 56–76 px, labelled 72/85 px), 12 px padding, icons 24 px;
+  Fixed Range at 168 px: aperture (19 values) fixed with 6.7 px ticks, ISO (24) and the 138 px QCP fall back to
+  Center Lock; no horizontal scroll. 680 unit tests OK (43 node). Not done: real camera, the live page `index.html`
+  (not migrated), a count of the "33 text levels at 11 px" (the DS CSS has 2 rules at 11 px; the 33 come from the
+  Figma audit), device feel on phone and watch.
 
 **Capability notes (E-M1 Mark I, fw 4.6):** Color Creator is a picture mode of the body, but hue/saturation have
 no USB or Wi-Fi property (firmware study 2026-11-24); Color Profile and the Monochrome filter strength are PEN-F

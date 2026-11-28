@@ -75,8 +75,13 @@
 .qp-scp-expo-value { font: var(--qp-value-l); letter-spacing: var(--qp-track-value); }
 .qp-scp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--qp-s3) var(--qp-target-gap); padding: 18px 0;
   border-bottom: 1px solid var(--qp-panel-line); }
-.qp-scp-tile { display: flex; flex-direction: column; align-items: center; gap: var(--qp-optical); min-height: 74px; padding: 6px 2px; border-radius: 8px; }
-.qp-scp-tile-value { font: var(--qp-body); }
+/* Adaptive tile content (Figma 61:1366): two levels by default (icon + value), a label only where it adds
+   information. Height follows the content; grid rows stretch, so tiles in one row share one height. At least
+   12 px free above and below the content; icons keep their size, long values wrap instead of shrinking. */
+.qp-scp-tile, .qp-panel .qp-scp-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--qp-optical);
+  min-height: var(--qp-touch); padding: 12px 2px; border-radius: 8px; }
+.qp-scp-tile > .qp-icon { flex: none; }
+.qp-scp-tile-value { font: var(--qp-body); text-align: center; overflow-wrap: anywhere; }
 .qp-scp-tile.unavailable { color: var(--qp-muted); cursor: not-allowed; outline: 1px dashed var(--qp-panel-line); outline-offset: -2px; }
 .qp-scp-tile.unavailable .qp-scp-tile-value::after { content: " ·"; }
 .qp-scp-foot { display: flex; justify-content: space-between; padding-top: 18px; font: var(--qp-body); }
@@ -178,7 +183,16 @@
 .qp-wb-btn { display: inline-flex; align-items: center; gap: var(--qp-optical); min-height: var(--qp-touch-min); padding: 0 14px;
   border: 1px solid var(--qp-panel-line) !important; border-radius: 999px; }
 .qp-wb-btn.selected { border-color: var(--qp-accent) !important; color: var(--qp-accent); }
-.qp-wb-btn .qp-icon { width: 20px; height: 20px; }
+.qp-panel .qp-wb-btn { padding: 0 12px 0 4px; }
+.qp-wb-btn .qp-icon { width: 40px; height: 40px; } /* WB glyphs are 40 px masters: shown at full size (Icon Audit V4.2) */
+
+/* White Balance Precision Selector (Figma 60:1324): WB glyphs at their 40 px master size, Kelvin unit subordinate,
+   the Custom WB scale only under CWB */
+.qp-wb-selector { display: grid; gap: 12px; }
+.qp-wb-selector .qp-option-icon, .qp-wb-selector .qp-icon-primary { width: 40px; height: 40px; }
+.qp-wb-selector .qp-selector-row { grid-auto-columns: minmax(48px, 1fr); }
+.qp-selector-big .qp-unit { color: var(--qp-muted); }
+.qp-wb-kelvin[hidden] { display: none; }
 
 /* Relative control (focus steps; no absolute position) */
 .qp-relative { display: grid; gap: 8px; }
@@ -198,6 +212,7 @@
 /* Typography Refinement V1.1: values never wrap; the large value is centred as one group with its prefix */
 .qp-big, .qp-selector-big, .qp-color-value, .qp-param-value, .qp-scp-expo-value, .qp-wb-value { white-space: nowrap; }
 .qp-big { text-align: center; }
+.qp-big[hidden] { display: none; } /* WB selector replaces the large exposure value in the QCP */
 /* Long camera words in narrow value slots (SCP exposure row, QCP positions) shrink further instead of clipping */
 .qp-scp-expo-value .qp-word, .qp-param-value .qp-word { --qp-word-size: 0.5em; }
 /* Compact values follow the panel width so the longest camera value (1/8000, 25600) fits its slot; capped at the
