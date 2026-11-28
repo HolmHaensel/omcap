@@ -493,7 +493,7 @@ class UsbCamera:
     _last_level = None  # last level gauge reading, returned while a shot, movie or card read holds the camera
     _focal_range = None  # (min_mm, max_mm) from d04a descriptor, read once per session
     _last_focal = None   # last [min_mm, max_mm, now_mm] from d04a (PTP 0x1015), returned when throttled or busy
-    _focal_at = 0.0      # monotonic time of the last d04a 0x1015 read
+    _focal_at = -1e9     # monotonic time of the last d04a 0x1015 read (-1e9 so the first call never skips)
     _focal_fails = 0
     _focal_unsupported = False
     FOCAL_POLL_S = 1.5   # minimum interval between d04a 0x1015 reads (never slow the live view loop)
@@ -595,7 +595,7 @@ class UsbCamera:
     def _reset_focal_cache(self):
         self._focal_range = None
         self._last_focal = None
-        self._focal_at = 0.0
+        self._focal_at = -1e9
         self._focal_fails = 0
         self._focal_unsupported = False
 
@@ -1172,8 +1172,7 @@ class UsbCamera:
                     lo = hi = None
             lo_i = int(lo) if lo else None
             hi_i = int(hi) if hi else None
-            if lo_i or hi_i:
-                self._focal_range = (lo_i, hi_i)
+            self._focal_range = (lo_i, hi_i)
             if now > 0:
                 self._last_focal = [lo_i or now, hi_i or now, now]
             return lo_i, hi_i, now
@@ -1186,9 +1185,9 @@ class UsbCamera:
         live view loop is never slowed down. Returns None if unavailable or on gphoto2.
         """
         c = getattr(self, "_c", None)
-        if c is None or not hasattr(c, "get_prop_value") or self._focal_unsupported:
-            return self._last_focal
-        if self.hold or self.shooting or self.gone:
+        if c is None or not hasattr(c, "get_prop_value"):
+            return None
+        if self._focal_unsupported or self.hold or self.shooting or self.gone or self.stage:
             return self._last_focal
         now_t = time.monotonic()
         if now_t - self._focal_at < self.FOCAL_POLL_S:
@@ -1208,7 +1207,7 @@ class UsbCamera:
             return self._last_focal
         except CameraError:
             self._focal_fails += 1
-            if self._focal_fails >= 3:
+            if self._focal_range is None and self._focal_fails >= 3:
                 self._focal_unsupported = True
             return self._last_focal
 

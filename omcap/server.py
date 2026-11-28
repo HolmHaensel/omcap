@@ -367,7 +367,9 @@ def power_zoom(move):
         return {"moving": None}
     if not live.running:
         raise CameraError("Start the live view first")
-    ensure_idle(allow_zoom=(move in ("widemove", "telemove")))
+    if busy.locked() or state["pressing"]:
+        raise CameraError("Camera is busy")
+    ensure_idle(allow_zoom=(move in ("widemove", "telemove") and zoom_state["moving"] in ("widemove", "telemove")))
     c = cam
     with zoom_lock:
         zoom_state["token"] += 1
@@ -1879,11 +1881,11 @@ class Handler(BaseHTTPRequestHandler):
             playback(b.get("action") == "enter")
             return {"play": state["play"] is not None}
         if path == "/api/liveview":
+            _stop_power_zoom()
             if b.get("action") == "start":
                 cam.set_mode("rec", b.get("lvqty", "0800x0600") if conn_type == "wifi" else b.get("lvqty"))
                 start_live()
             else:
-                _stop_power_zoom()
                 cam.stop_liveview()
                 live.stop()
         elif path == "/api/mode":

@@ -374,6 +374,13 @@ class UsbFocalLengthTest(unittest.TestCase):
 
         legacy = _make_usb_cam(_FakeLegacyBackend(desc_val=14, rng=(14, 42, 1)))
         self.assertEqual(legacy.lens_focal(), (14, 42, 14))
+        self.assertIsNone(legacy.live_focal())  # gphoto2 has no 0x1015 live read
+
+    def test_live_focal_works_right_after_process_start(self):
+        be = _FakePtpBackend(desc_val=14, rng=(14, 42, 1), live_val=35)
+        c = _make_usb_cam(be)
+        with mock.patch("omcap.usb_camera.time.monotonic", return_value=0.05):
+            self.assertEqual(c.live_focal(), [14, 42, 35])
 
     def test_live_focal_follows_changes_and_throttles(self):
         be = _FakePtpBackend(desc_val=14, rng=(14, 42, 1), live_val=14)
@@ -391,7 +398,7 @@ class UsbFocalLengthTest(unittest.TestCase):
         self.assertEqual(c.live_focal(), [14, 42, 42])
         self.assertEqual(be.prop_calls, 2)
 
-    def test_live_focal_skips_when_busy_and_stops_after_3_errors(self):
+    def test_live_focal_skips_when_busy_and_stops_after_3_initial_errors(self):
         be = _FakePtpBackend(desc_val=14, rng=(14, 42, 1), live_val=20)
         c = _make_usb_cam(be)
         self.assertEqual(c.live_focal(), [14, 42, 20])
@@ -402,13 +409,32 @@ class UsbFocalLengthTest(unittest.TestCase):
         self.assertEqual(be.prop_calls, 1)
         c.shooting = False
 
+        c._focal_at -= c.FOCAL_POLL_S + 0.1
+        c.stage = 1
+        self.assertEqual(c.live_focal(), [14, 42, 20])
+        self.assertEqual(be.prop_calls, 1)
+        c.stage = 0
+
+        # Transient errors after d04a succeeded do not permanently disable polling
         be.fail = True
-        for _ in range(4):
+        for _ in range(3):
             c._focal_at -= c.FOCAL_POLL_S + 0.1
-            c.live_focal()
-        # 1 initial + 3 failed attempts; 4th skipped because _focal_unsupported is True
-        self.assertEqual(be.prop_calls, 4)
-        self.assertTrue(c._focal_unsupported)
+            self.assertEqual(c.live_focal(), [14, 42, 20])
+        self.assertFalse(c._focal_unsupported)
+
+        # Missing/unsupported d04a from the start stops polling after 3 failures
+        class _FailDescBackend(_FakePtpBackend):
+            def get_single_config(self, name):
+                self.prop_calls += 1
+                raise _FakeGphotoErr("unsupported")
+
+        be2 = _FailDescBackend()
+        c2 = _make_usb_cam(be2)
+        for _ in range(4):
+            c2._focal_at -= c2.FOCAL_POLL_S + 0.1
+            self.assertIsNone(c2.live_focal())
+        self.assertEqual(be2.prop_calls, 3)
+        self.assertTrue(c2._focal_unsupported)
 
     def test_usb_lens_and_public_state_use_live_focal(self):
         orig = (server.cam, server.live, server.conn_type)
