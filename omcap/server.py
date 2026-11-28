@@ -1768,10 +1768,14 @@ class Handler(BaseHTTPRequestHandler):
             if b["mode"] == "rec":
                 cam.stage = 0  # emergency exit in case the camera is stuck in "shutter"
         elif path == "/api/set":
+            if conn_type == "wifi" and b["prop"] in ("colorcreatorhue", "colorcreatorsat"):
+                raise CameraError("Color Creator is not available over Wi-Fi (no camera command)")
             if b["prop"] == "focusstacking":
                 ensure_idle()  # switching rebuilds the USB session
-            cam.set_prop(b["prop"], b["value"])
+            val = cam.set_prop(b["prop"], b["value"])
             state["props_rev"] += 1
+            if isinstance(val, str):
+                return {"value": val}
         elif path == "/api/shoot":
             ensure_idle()
             with capture():

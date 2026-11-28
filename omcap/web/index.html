@@ -167,7 +167,8 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #props label.ro strong{font-family:var(--font-value);font-size:18px;font-weight:500;color:var(--text)}
 #props label.ro{grid-column:1/-1;border-style:dashed;border-color:var(--line-strong)}
 #props label.wide{grid-column:1/-1}
-.cring{display:block;width:min(200px,100%);margin:6px auto 2px} /* Partial Color: colour ring like on the camera (REQ-F42) */
+.cring{display:block;width:min(200px,100%);margin:6px auto 2px} /* Partial Color / Color Creator: colour ring like on the camera (REQ-F42, REQ-F74) */
+.csat{width:100%;margin:4px 0 2px;accent-color:var(--accent);cursor:pointer}
 .cring .seg{stroke:var(--ground);stroke-width:1;cursor:pointer}
 .cring .seg:hover{opacity:.8}
 .cring .seg.on{stroke:#fff;stroke-width:3}
@@ -987,6 +988,8 @@ const I18N={en:{
   "msg.stackOne": "Only one picture. The camera did not stack.",
   "prop.colortone": "Picture Mode",
   "prop.artfilter": "Art filter",
+  "prop.colorcreatorhue": "Color Creator hue",
+  "prop.colorcreatorsat": "Color Creator saturation",
   "prop.colorphase": "Partial Color",
   // Partial Color steps by the colour on the camera ring (step0 yellow at the top, clockwise 20° each; checked 2026-11-15)
   "val.colorphase.step0": "Yellow",
@@ -1387,6 +1390,8 @@ const inMode=(...m)=>p=>m.includes(p.takemode.value);
 const inMovie=(...m)=>p=>p.takemode.value==='movie'&&m.includes(p.exposemovie&&p.exposemovie.value);
 const either=(a,b)=>p=>a(p)||b(p);
 const ART_NAMES={popart:'Pop Art',fantasic_focus:'Soft Focus',daydream:'Pale&Light Color',light_tone:'Light Tone',rough_monochrome:'Grainy Film',toy_photo:'Pin Hole',miniature:'Diorama',cross_process:'Cross Process',gentle_sepia:'Gentle Sepia',dramatic_tone:'Dramatic Tone',ligne_clair:'Key Line',pastel:'Watercolor',vintage:'Vintage',partcolor:'Partial Color'};
+const isPartColor=v=>v==='partcolor'||v==='34318';
+const isColorCreator=v=>v==='colorcreator'||v==='34049';
 const FEATURES={
   takemode:{names:{movie:'Movie',B:'B',iAuto:'iAUTO',P:'P Program',A:'A Aperture priority',S:'S Shutter priority',M:'M Manual',ART:'ART Art filter'}},
   // Show rules follow the manual's per-mode logic (design principle 7; p.38-41, 51, 71, 85)
@@ -1411,7 +1416,9 @@ const FEATURES={
   focusstacking:{show:p=>inMode('P','A','S','M')(p)&&!trNoCard}, // the camera merges on the card (refused without one)
   // Live View Boost (USB d0ea = Others row: P/A/S; E-M1 manual p.176/179; M/Bulb/LiveComp d0e7-d0e9 unmapped; no Wi-Fi CGI)
   lvboost:{show:inMode('P','A','S')},
-  colorphase:{show:p=>p.takemode.value==='ART'?p.artfilter.value==='partcolor':['P','A','S','M'].includes(p.takemode.value)&&p.colortone.value==='partcolor'},
+  colorcreatorhue:{show:p=>['P','A','S','M'].includes(p.takemode.value)&&isColorCreator(p.colortone&&p.colortone.value)},
+  colorcreatorsat:{show:p=>['P','A','S','M'].includes(p.takemode.value)&&isColorCreator(p.colortone&&p.colortone.value)},
+  colorphase:{show:p=>p.takemode.value==='ART'?isPartColor(p.artfilter&&p.artfilter.value):['P','A','S','M'].includes(p.takemode.value)&&isPartColor(p.colortone&&p.colortone.value)},
 };
 let lastProps=null,propsFailed=false;
 /* Lens: from the EXIF of the newest shot, a lens change is only noticed with the next photo */
@@ -1541,19 +1548,42 @@ function renderModeBox(p){
   }
   box.append(seg);
 }
-/* Partial Color: the 18 colour steps as a ring to click, laid out like the camera's colour ring (manual p.45,
-   REQ-F42): yellow at the top, red right, blue at the bottom, green left (photos of the camera ring 2026-11-15).
-   Wi-Fi only (colorphase; not over USB, probe 2026-11-15). Camera-checked over Wi-Fi 2026-11-15: step0 at the top
-   (yellow), steps clockwise by 20°, step15 green at 10 o'clock. */
-let ringDrag=false; // a finger or the mouse is on the Partial Color ring: no tile rebuild meanwhile
-function colorRing(value,opts,sel){
+/* Partial Color (18 steps, Wi-Fi colorphase + modded USB d0b3, manual p.45, REQ-F42/REQ-F74) and Color Creator hue
+   (30 steps, modded USB d0b4, manual p.60, REQ-F74): yellow at the top, red right, blue at the bottom, green left. */
+let ringDrag=false; // a finger or the mouse is on a colour ring or saturation slider: no tile rebuild meanwhile
+function colorSatRange(value,opts,sel){
+  const nums=opts.map(Number).filter(Number.isFinite), lo=Math.min(...nums), hi=Math.max(...nums);
+  const clamp=v=>String(Math.max(lo,Math.min(hi,Math.round(Number(v)||0))));
+  const inp=document.createElement('input'); inp.type='range'; inp.className='csat';
+  inp.min=String(lo); inp.max=String(hi); inp.step='1'; inp.value=clamp(value); inp.disabled=!canWrite;
+  inp.setAttribute('aria-label',tr('prop.colorcreatorsat'));
+  if(!canWrite) return inp;
+  let sent=clamp(value), confirmed=sent, want=null, busy=false, dragging=false;
+  const pump=async()=>{
+    if(busy) return; busy=true;
+    while(want!==null&&want!==sent){const o=want; try{const r=await api('/api/set',{prop:'colorcreatorsat',value:o}); sent=o; confirmed=r&&r.value!=null?clamp(r.value):o}catch(e){msg(tr('prop.colorcreatorsat')+': '+e.message,true); want=null}}
+    busy=false; want=null;
+    if(!dragging) done();
+  };
+  const done=()=>{
+    if(lastProps&&lastProps.colorcreatorsat) lastProps.colorcreatorsat.value=confirmed;
+    sel.value=confirmed; inp.value=confirmed;
+    msg(tr('prop.colorcreatorsat')+': '+valName('colorcreatorsat',confirmed));
+  };
+  inp.addEventListener('pointerdown',()=>{dragging=true; ringDrag=true});
+  const end=()=>{if(!dragging) return; dragging=false; ringDrag=false; if(!busy) done()};
+  inp.addEventListener('pointerup',end); inp.addEventListener('pointercancel',end); inp.addEventListener('lostpointercapture',end); inp.addEventListener('change',end);
+  inp.addEventListener('input',()=>{const o=clamp(inp.value); if(!opts.includes(o)) return; sel.value=o; want=o; pump()});
+  return inp;
+}
+function colorRing(value,opts,sel,prop='colorphase'){
   const NS='http://www.w3.org/2000/svg',N=opts.length,svg=document.createElementNS(NS,'svg');
   svg.setAttribute('viewBox','-50 -50 100 100'); svg.setAttribute('class','cring');
-  svg.setAttribute('role','radiogroup'); svg.setAttribute('aria-label',tr('prop.colorphase'));
+  svg.setAttribute('role','radiogroup'); svg.setAttribute('aria-label',tr('prop.'+prop));
   const pt=(r,a)=>(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2), R=47, r=31;
-  const segs={}, stepOf=(o,i)=>{const n=parseInt(String(o).replace(/\D/g,''),10); return isNaN(n)?i:n};
+  const segs={}, stepOf=(o,i)=>{const n=parseInt(String(o).replace(/\D/g,''),10); return Math.max(0,Math.min(N-1,isNaN(n)?i:n))};
   opts.forEach((o,i)=>{
-    const k=stepOf(o,i); // segment centred on its step angle: step0 yellow at 0° (top), step9 blue at 180°
+    const k=stepOf(o,i); // segment centred on its step angle: step0 yellow at 0° (top), step9/15 blue at 180°
     const a0=(k-.5)/N*2*Math.PI-Math.PI/2, a1=(k+.5)/N*2*Math.PI-Math.PI/2, seg=document.createElementNS(NS,'path');
     seg.setAttribute('d',`M${pt(R,a0)}A${R} ${R} 0 0 1 ${pt(R,a1)}L${pt(r,a1)}A${r} ${r} 0 0 0 ${pt(r,a0)}Z`);
     seg.setAttribute('fill',`hsl(${(60-k*360/N+720)%360} 85% 55%)`); // clockwise from yellow, like the camera
@@ -1571,27 +1601,27 @@ function colorRing(value,opts,sel){
   show(value);
   svg.addEventListener('click',e=>{e.preventDefault(); // a click on the ring must not activate the label (it would focus the list)
     const s=Object.values(segs).find(x=>x.seg===e.target);
-    if(canWrite&&s&&e.detail===0){show(s.o); want=s.o; pump()} // a screen reader activates a segment (no pointer): set it
+    if(canWrite&&s&&opts.includes(s.o)&&e.detail===0){show(s.o); want=s.o; pump()} // a screen reader activates a segment (no pointer): set it
   });
   if(!canWrite) return svg;
   // press and drag around the ring: the camera follows (Wi-Fi: about 0.1 s per colour, 12 per second, measured 2026-11-24);
   // only the newest colour is sent and one request at a time, so nothing piles up and the colour is right when you let go
-  let sent=value, want=null, busy=false;
+  let sent=value, confirmed=value, want=null, busy=false;
   const pump=async()=>{
     if(busy) return; busy=true;
-    while(want!==null&&want!==sent){const o=want; try{await api('/api/set',{prop:'colorphase',value:o}); sent=o}catch(e){msg(tr('prop.colorphase')+': '+e.message,true); want=null}}
+    while(want!==null&&want!==sent){const o=want; try{const res=await api('/api/set',{prop,value:o}); sent=o; confirmed=res&&res.value!=null?String(res.value):o}catch(e){msg(tr('prop.'+prop)+': '+e.message,true); want=null}}
     busy=false; want=null;
     if(!ringDrag) done();
   };
-  const done=()=>{ // after the drag: keep the page's value and say what it is now
-    if(lastProps&&lastProps.colorphase) lastProps.colorphase.value=sent;
-    sel.value=sent; const s=Object.values(segs).find(x=>x.o===sent); if(s) msg(tr('prop.colorphase')+': '+s.name);
-    show(sent);
+  const done=()=>{ // after the drag: keep the page's value (confirmed via 0x1015 on USB) and say what it is now
+    if(lastProps&&lastProps[prop]) lastProps[prop].value=confirmed;
+    sel.value=confirmed; const s=Object.values(segs).find(x=>x.o===confirmed); if(s) msg(tr('prop.'+prop)+': '+s.name);
+    show(confirmed);
   };
   const pick=e=>{
     const b=svg.getBoundingClientRect(), x=e.clientX-b.left-b.width/2, y=e.clientY-b.top-b.height/2;
-    const k=((Math.round((Math.atan2(y,x)+Math.PI/2)/(2*Math.PI)*N)%N)+N)%N, s=segs[k];
-    if(!s) return; show(s.o); want=s.o; pump();
+    const k=Math.max(0,Math.min(N-1,((Math.round((Math.atan2(y,x)+Math.PI/2)/(2*Math.PI)*N)%N)+N)%N)), s=segs[k];
+    if(!s||!opts.includes(s.o)) return; show(s.o); want=s.o; pump();
   };
   svg.style.touchAction='none'; // the finger turns the ring, it does not scroll the page
   svg.addEventListener('pointerdown',e=>{
@@ -1624,13 +1654,16 @@ function renderProps(){
     if(!opts.includes(v.value)) opts.unshift(v.value);
     for(const o of opts) sel.add(new Option(name(o),o));
     sel.value=v.value;
-    sel.onchange=()=>api('/api/set',{prop:k,value:sel.value}).then(()=>{
-      v.value=sel.value; msg(tr('prop.'+k)+': '+name(sel.value)); renderProps();
+    sel.onchange=()=>api('/api/set',{prop:k,value:sel.value}).then(r=>{
+      const confirmed=r&&r.value!=null?String(r.value):sel.value;
+      v.value=confirmed; msg(tr('prop.'+k)+': '+name(confirmed)); renderProps();
       if(k==='takemode') setTimeout(props,800);
+      else if(isUsb&&(k==='colortone'||k==='artfilter')&&(isColorCreator(confirmed)||isPartColor(confirmed))) props();
     }).catch(e=>{msg(tr('prop.'+k)+': '+e.message,true);sel.value=v.value});
     if(['drivemode','colortone','artfilter','exposemovie'].includes(k)) l.classList.add('wide');
     l.append(sel); box.append(l);
-    if(k==='colorphase'){l.classList.add('wide');l.insertBefore(colorRing(v.value,opts,sel),sel)}
+    if(k==='colorphase'||k==='colorcreatorhue'){l.classList.add('wide');l.insertBefore(colorRing(v.value,opts,sel,k),sel)}
+    if(k==='colorcreatorsat'){l.classList.add('wide');l.insertBefore(colorSatRange(v.value,opts,sel),sel)}
     if(k==='isospeedvalue'){const a=document.createElement('span');a.id='isoAuto';a.className='isoAuto';l.append(a);updateIsoAuto()}
   }
   applyLayout();
@@ -3607,7 +3640,7 @@ function renderLayout(){
     });
   }
 }
-function commit(){saveLayout(layout);applyLayout();renderLayout()}
+function commit(){const wasHidden=$('[data-id=scp]').hidden;saveLayout(layout);applyLayout();renderLayout();if(isUsb&&wasHidden&&!$('[data-id=scp]').hidden)props()}
 $('#layoutBtn').onclick=()=>{renderLayout();$('#layoutDlg').showModal()};
 $('#layoutReset').onclick=()=>{layout={};commit()};
 

@@ -235,6 +235,94 @@ LV_BOOST = "d0ea"  # Live View Boost, Others row: 1 = On1, 2 = Off, 3 = On2 (d0e
 STACK_FRAMES_WAIT = 6.0  # the 8 frames are on the card ~3.5 s after the release; then decide whether to wait on
 STACK_WAIT = 16.0  # 8 frames (16 files with JPG+ORF) in ~3.5 s, the merged JPG ~13.6 s after the release (2026-11-13)
 
+# Colour rings over USB on the modded E-M1 4.6 firmware (REQ-F74; stock firmware uses d0b3..d0b5 for PixelSet2..4
+# with enum [1]/[1,2]/[3], so the app checks the exact descriptor form and values before offering or writing them):
+#   d0b4  Color Creator hue, Range 0..29 step 1 (no firmware clamp -> clamp in the app)
+#   d0b5  Color Creator saturation, Enum 65532..65535, 0..3 (= -4..+3; write the enum value, not the index)
+#   d0b3  Partial Color hue, Enum 0..17 (= Wi-Fi colorphase step0..step17)
+PC_HUE_CODE, CC_HUE_CODE, CC_SAT_CODE = "d0b3", "d0b4", "d0b5"
+CC_HUE_MIN, CC_HUE_MAX = 0, 29
+CC_SAT_MIN, CC_SAT_MAX = -4, 3
+PC_HUE_MIN, PC_HUE_MAX = 0, 17
+CC_SAT_RAW = tuple(str(s & 0xFFFF) for s in range(CC_SAT_MIN, CC_SAT_MAX + 1))
+PC_HUE_RAW = tuple(str(i) for i in range(PC_HUE_MIN, PC_HUE_MAX + 1))
+COLORPHASE_NAMES = {
+    "step0": "Yellow", "step1": "Amber", "step2": "Orange", "step3": "Red",
+    "step4": "Crimson", "step5": "Pink", "step6": "Magenta", "step7": "Purple",
+    "step8": "Violet", "step9": "Blue", "step10": "Azure", "step11": "Sky blue",
+    "step12": "Cyan", "step13": "Turquoise", "step14": "Spring green", "step15": "Green",
+    "step16": "Lime", "step17": "Yellow-green",
+}
+CC_HUE_NAMES = {str(i): "Hue %d" % i for i in range(CC_HUE_MIN, CC_HUE_MAX + 1)}
+CC_SAT_NAMES = {str(s): ("±0" if s == 0 else "%+d" % s) for s in range(CC_SAT_MIN, CC_SAT_MAX + 1)}
+
+
+def _is_cc_hue_widget(w, gp):
+    if not hasattr(w, "get_type") or not hasattr(w, "get_readonly"):
+        return False
+    if w.get_readonly() or w.get_type() != getattr(gp, "GP_WIDGET_RANGE", None):
+        return False
+    try:
+        lo, hi, step = w.get_range()
+    except Exception:
+        return False
+    return (float(lo), float(hi), float(step)) == (float(CC_HUE_MIN), float(CC_HUE_MAX), 1.0)
+
+
+def _is_cc_sat_widget(w, gp):
+    if not hasattr(w, "get_type") or not hasattr(w, "get_readonly") or not hasattr(w, "get_choices"):
+        return False
+    if w.get_readonly() or w.get_type() not in (getattr(gp, "GP_WIDGET_MENU", None), getattr(gp, "GP_WIDGET_RADIO", None)):
+        return False
+    return tuple(w.get_choices()) == CC_SAT_RAW
+
+
+def _is_pc_hue_widget(w, gp):
+    if not hasattr(w, "get_type") or not hasattr(w, "get_readonly") or not hasattr(w, "get_choices"):
+        return False
+    if w.get_readonly() or w.get_type() not in (getattr(gp, "GP_WIDGET_MENU", None), getattr(gp, "GP_WIDGET_RADIO", None)):
+        return False
+    return tuple(w.get_choices()) == PC_HUE_RAW
+
+
+def _parse_ring_int(value, prefix=""):
+    if isinstance(value, bool):
+        raise CameraError("Invalid value: %r" % (value,))
+    if isinstance(value, int):
+        return value
+    text = str(value).strip()
+    if prefix and text.lower().startswith(prefix):
+        text = text[len(prefix):]
+    if text == "±0":
+        return 0
+    try:
+        num = float(text)
+    except ValueError:
+        raise CameraError("Invalid value: %r" % (value,))
+    if not num.is_integer():
+        raise CameraError("Invalid value: %r" % (value,))
+    return int(num)
+
+
+def clamp_cc_hue(value):
+    return min(max(_parse_ring_int(value), CC_HUE_MIN), CC_HUE_MAX)
+
+
+def clamp_cc_sat(value):
+    n = _parse_ring_int(value)
+    if 0x8000 <= n <= 0xFFFF:  # unsigned 16-bit two's complement (65532..65535 = -4..-1)
+        n -= 0x10000
+    return min(max(n, CC_SAT_MIN), CC_SAT_MAX)
+
+
+def cc_sat_raw(value):
+    """Signed saturation (-4..+3) -> u16 enum value (65532..65535, 0..3), never the enum index."""
+    return clamp_cc_sat(value) & 0xFFFF
+
+
+def clamp_pc_hue(value):
+    return min(max(_parse_ring_int(value, prefix="step"), PC_HUE_MIN), PC_HUE_MAX)
+
 
 def _table_names(code):
     return lambda choices: {c: USB_TABLES[code][c] for c in choices if c in USB_TABLES[code]}
@@ -721,11 +809,27 @@ class UsbCamera:
 
         def apply():
             w = self._c.get_single_config(name)
-            w.set_value(str(value))
+            is_range = hasattr(w, "get_type") and w.get_type() == getattr(self.gp, "GP_WIDGET_RANGE", object())
+            w.set_value(float(value) if is_range else str(value))
             self._c.set_single_config(name, w)
         self._call(apply)
         # a written setting (e.g. the tapped AF field) may also send 0xC003/3; keep a later end (exposure)
         self.last_press = max(self.last_press, time.monotonic())
+
+    def _has_color_creator(self):
+        try:
+            return self._call(lambda: (
+                _is_cc_hue_widget(self._c.get_single_config(CC_HUE_CODE), self.gp)
+                and _is_cc_sat_widget(self._c.get_single_config(CC_SAT_CODE), self.gp)
+            ))
+        except CameraError:
+            return False
+
+    def _has_partial_color_hue(self):
+        try:
+            return self._call(lambda: _is_pc_hue_widget(self._c.get_single_config(PC_HUE_CODE), self.gp))
+        except CameraError:
+            return False
 
     # --- Read ---------------------------------------------------------------
     def caminfo(self):
@@ -775,6 +879,27 @@ class UsbCamera:
                 choices = self._within_lens_limits(choices)
             out[key] = {"value": value, "writable": writable, "enum": choices,
                         "names": namer([c for c in choices if not c.startswith("live")]) if namer else {}}
+        # Modded firmware colour rings (REQ-F74): dyn flag is 0, so re-read live via GetDevicePropValue (0x1015).
+        if self._has_color_creator():
+            out["colorcreatorhue"] = {
+                "value": str(clamp_cc_hue(self._prop_now(CC_HUE_CODE))),
+                "writable": True,
+                "enum": [str(i) for i in range(CC_HUE_MIN, CC_HUE_MAX + 1)],
+                "names": dict(CC_HUE_NAMES),
+            }
+            out["colorcreatorsat"] = {
+                "value": str(clamp_cc_sat(self._prop_now(CC_SAT_CODE))),
+                "writable": True,
+                "enum": [str(s) for s in range(CC_SAT_MIN, CC_SAT_MAX + 1)],
+                "names": dict(CC_SAT_NAMES),
+            }
+        if self._has_partial_color_hue():
+            out["colorphase"] = {
+                "value": "step%d" % clamp_pc_hue(self._prop_now(PC_HUE_CODE)),
+                "writable": True,
+                "enum": ["step%d" % i for i in range(PC_HUE_MIN, PC_HUE_MAX + 1)],
+                "names": dict(COLORPHASE_NAMES),
+            }
         return out
 
     def free_bytes(self):
@@ -818,7 +943,7 @@ class UsbCamera:
         value inside a session (see level()). gphoto2 backend: the descriptor is all there is."""
         if hasattr(self._c, "get_prop_value"):
             return int(self._call(self._c.get_prop_value, int(name, 16)))
-        return int(self._value(name))
+        return int(float(self._value(name)))
 
     # The AF area of the E-M1 is fixed: AF_GRID (read on the camera 2026-11-22), centred in 1280x960.
     # d05a/d05b/d071/d072 are NOT this area: they are the Zoom AF frame-centre limits for the current
@@ -1108,6 +1233,24 @@ class UsbCamera:
             self._loupe_off_locked()
 
     def set_prop(self, prop, value):
+        if prop == "colorcreatorhue":
+            self._need_write()
+            if not self._has_color_creator():
+                raise CameraError("Not available on this camera: %s" % prop)
+            self._set(CC_HUE_CODE, clamp_cc_hue(value))
+            return str(clamp_cc_hue(self._prop_now(CC_HUE_CODE)))
+        if prop == "colorcreatorsat":
+            self._need_write()
+            if not self._has_color_creator():
+                raise CameraError("Not available on this camera: %s" % prop)
+            self._set(CC_SAT_CODE, cc_sat_raw(value))
+            return str(clamp_cc_sat(self._prop_now(CC_SAT_CODE)))
+        if prop == "colorphase":
+            self._need_write()
+            if not self._has_partial_color_hue():
+                raise CameraError("Not available on this camera: %s" % prop)
+            self._set(PC_HUE_CODE, clamp_pc_hue(value))
+            return "step%d" % clamp_pc_hue(self._prop_now(PC_HUE_CODE))
         if prop not in self.PROPS:
             raise CameraError("Not available over USB: %s" % prop)
         if prop == "focusstacking":

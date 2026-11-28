@@ -53,7 +53,8 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 |---|---|---|---|
 | LV super control panel: shutter speed, aperture, exposure compensation, ISO, WB, drive, Picture Mode | ✅ | ✅ | |
 | Art filter | ✅ | 🟡 | USB: not tested in ART mode |
-| Partial Color colour ring (ART and Picture Mode Partial Color; 18 colours, laid out like the camera's ring; press and drag, the camera follows live) | ✅ | – | USB: the camera offers no value for the colour, only selecting Partial Color |
+| Partial Color colour ring (ART and Picture Mode Partial Color; 18 colours, laid out like the camera's ring; press and drag, the camera follows live) | ✅ | 🟡 | USB: only on bodies whose firmware exposes `d0b3` (enum 0–17 = step0–17), hidden on stock firmware (where `d0b3` is PixelSet2); clamped 0–17, live read-back (`0x1015`), offline-tested (REQ-F42, REQ-F74) |
+| Color Creator colour ring and saturation (Picture Mode Color Creator in P/A/S/M; 30 hues 0–29 + saturation −4…+3, press and drag) | – | 🟡 | Wi-Fi: no camera command known (`colorphase` is Partial Color); USB: only on bodies whose firmware exposes `d0b4` (range 0–29) and `d0b5` (enum −4…+3), hidden on stock firmware; clamped, live read-back (`0x1015`), offline-tested (REQ-F74) |
 | Shooting mode | ✅ | – | USB: set by the mode dial; the app follows the dial and reloads the values (tested; iAUTO, ART, SCN, PHOTO STORY show as P; turn shown in 0.1–0.7 s without reconnect, USB-tested 2026-11-23) |
 | AF mode, Metering, Flash mode, Record mode, Aspect ratio, Image stabilizer, Face priority | – | ✅ | no Wi-Fi command |
 | Live View Boost (Off / On1 / On2, Others row: P/A/S) | – | ✅ | no Wi-Fi command; M / Bulb / Live Composite rows pending camera mapping; P/A/S and restore USB-tested 2026-11-23 (REQ-F24) |
