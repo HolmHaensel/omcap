@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- USB: white balance shows AUTO instead of "1" in Picture Mode Color Creator, where the camera offers only this value (REQ-F74). Offline-tested.
+- USB: white balance shows AUTO instead of "1" in Picture Mode Color Creator, where the camera offers only this value (REQ-F74). USB camera-tested 2026-11-28.
+- Colour rings over USB for the modded firmware: **Color Creator** hue (`d0b4`, 0–29) and saturation (`d0b5`, −4…+3) in Picture Mode Color Creator, **Partial Color** hue (`d0b3`, 18 colours) with Partial Color, live read-back (`0x1015`), clamped writes and MCP support; hidden on stock bodies (REQ-F74, REQ-F42). USB camera-tested 2026-11-28 on the modded body (`E1099999_pc.BIN`); stock body not tested.
 - Star AF by ear: **HFR tone** (smaller star = higher tone, two beeps at the best value) and the words Sharper / Softer – turn back / At best while you turn the focus ring (USB and Wi-Fi, REQ-F24). USB camera-tested 2026-11-26, Wi-Fi not tested.
 
 ## 0.8.1 – 2026-11-26

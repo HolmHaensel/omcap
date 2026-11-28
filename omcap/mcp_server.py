@@ -34,6 +34,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .color_names import CC_HUE_NAMES, CC_SAT_NAMES, COLORPHASE_NAMES
+
 from . import __version__
 
 DEFAULT_URL = "http://127.0.0.1:8765"
@@ -293,11 +295,15 @@ def _newest_jpg(images):
     return None
 
 
-# Readable names where the connection sends only codes (Wi-Fi WB); same table as FEATURES.wbvalue in index.html
+# Readable names where the connection sends only codes (Wi-Fi WB, colour rings);
+# same tables as FEATURES.wbvalue in index.html and omcap/usb_camera.py
 DEFAULT_NAMES = {
     "wbvalue": {"0": "AUTO", "18": "5300K", "16": "7500K", "17": "6000K", "20": "3000K", "35": "4000K",
                 "64": "Underwater", "23": "5500K Flash", "256": "One-touch 1", "257": "One-touch 2",
                 "258": "One-touch 3", "259": "One-touch 4", "512": "CWB"},
+    "colorphase": COLORPHASE_NAMES,
+    "colorcreatorhue": CC_HUE_NAMES,
+    "colorcreatorsat": CC_SAT_NAMES,
 }
 
 
@@ -374,9 +380,13 @@ def _resolve_setting_value(entry, wanted):
             return c
     # Strip common prefixes like "f/" or "iso "
     stripped = low[2:].strip() if low.startswith("f/") else (low[4:].strip() if low.startswith("iso ") else low)
+    if stripped == "±0":
+        stripped = "0"
     for c in choices:
         if c.lower() == stripped:
             return c
+    if stripped.isdigit() and ("step" + stripped) in choices:
+        return "step" + stripped
     # Numbers written differently ("8" for the camera's "8.0", "f/8")
     try:
         num = float(stripped)
@@ -525,11 +535,15 @@ def tool_camera_settings(client, args, ctx):
     if args.get("choices") is True:  # the map an assistant needs to turn a wish into settings
         mode = str((props.get("takemode") or {}).get("value"))
         movie_exp = str((props.get("exposemovie") or {}).get("value"))
+        colortone = str((props.get("colortone") or {}).get("value"))
+        artfilter = str((props.get("artfilter") or {}).get("value"))
         out = {}
         for k, v in props.items():
-            if v.get("writable") and _mode_allows(k, mode, movie_exp):
+            if v.get("writable") and _mode_allows(k, mode, movie_exp) and _submode_allows(k, mode, colortone, artfilter):
                 out[k] = dict(_format_prop(_with_names(k, v), include_enum=True), setting=_label(k))
-        return _text({"shooting_mode": mode, "selectable": out, "body_only": BODY_ONLY})
+        has_cc = "colorcreatorhue" in props and "colorcreatorsat" in props
+        body_only = [b for b in BODY_ONLY if not (has_cc and b == "Color Creator hue and saturation")]
+        return _text({"shooting_mode": mode, "selectable": out, "body_only": body_only})
     out = {k: _format_prop(_with_names(k, v), include_enum=False) for k, v in props.items()}
     if "shutspeedvalue" in out:
         out["shutspeedvalue"].update(live() or {})
@@ -722,6 +736,8 @@ MODE_RULES = {
     "drivemode": (("iAuto", "P", "A", "S", "M", "ART", "B"), ()),
     "colortone": (PASM, ()),
     "artfilter": (("ART",), ()),
+    "colorcreatorhue": (PASM, ()), "colorcreatorsat": (PASM, ()),
+    "colorphase": (("P", "A", "S", "M", "ART"), ()),
     "exposemovie": ((), ANY),
     "focusmode": (PASM, ()), "metering": (PASM, ()), "flashmode": (PASM, ()), "recordmode": (PASM, ()),
     "aspect": (PASM, ()), "stabilizer": (PASM, ()), "facepriority": (PASM, ()), "focusstacking": (PASM, ()),
@@ -729,13 +745,17 @@ MODE_RULES = {
 USB_ONLY = ("focusmode", "metering", "flashmode", "recordmode", "aspect", "stabilizer", "facepriority",
             "focusstacking")  # Super Control Panel items without a Wi-Fi command
 NOT_WITH_STACKING = ("drivemode", "flashmode")  # hidden while Focus Stacking is On (as on the page)
+PARTIAL_COLOR_VALUES = ("partcolor", "34318", "partial color")
+COLOR_CREATOR_VALUES = ("colorcreator", "34049", "color creator")
 MODE_SETTLE = 0.8  # s after a Wi-Fi mode change before the props are read again (the page waits as long)
 LONG_SHUTTER = ("livebulb", "livetime", "livecomp")  # BULB, LIVE TIME, LIVECOMP: M only
 # The manual's terms, for text the user reads
 LABELS = {
     "takemode": "Shooting mode", "shutspeedvalue": "Shutter speed", "focalvalue": "Aperture",
     "expcomp": "Exposure compensation", "isospeedvalue": "ISO", "wbvalue": "WB", "drivemode": "Sequential/Self-timer",
-    "colortone": "Picture Mode", "artfilter": "ART filter", "exposemovie": "Movie exposure mode", "focusmode": "AF mode",
+    "colortone": "Picture Mode", "artfilter": "ART filter", "colorphase": "Partial Color",
+    "colorcreatorhue": "Color Creator hue", "colorcreatorsat": "Color Creator saturation",
+    "exposemovie": "Movie exposure mode", "focusmode": "AF mode",
     "metering": "Metering", "flashmode": "Flash mode", "recordmode": "Record mode (image quality)",
     "aspect": "Image aspect", "stabilizer": "Image stabilizer", "facepriority": "Face priority",
     "focusstacking": "Focus stacking",
@@ -760,6 +780,16 @@ def _mode_allows(prop, mode, movie_exp):
     if mode == "movie":
         return movie == ANY or movie_exp in movie
     return mode in photo
+
+
+def _submode_allows(prop, mode, colortone, artfilter):
+    if prop in ("colorcreatorhue", "colorcreatorsat"):
+        return mode in PASM and str(colortone).strip().lower() in COLOR_CREATOR_VALUES
+    if prop == "colorphase":
+        if mode == "ART":
+            return str(artfilter).strip().lower() in PARTIAL_COLOR_VALUES
+        return mode in PASM and str(colortone).strip().lower() in PARTIAL_COLOR_VALUES
+    return True
 
 
 def _plan_settings(status, props, wanted):
@@ -801,8 +831,12 @@ def _plan_settings(status, props, wanted):
     movie_exp = str(_norm_mode(wanted["exposemovie"]) if wanted.get("exposemovie")
                     else (props.get("exposemovie") or {}).get("value"))
     stacking = str(wanted.get("focusstacking", (props.get("focusstacking") or {}).get("value"))).strip().lower() in ("1", "on")
-    # Focus stacking first: turning it Off must reach the camera before drive or flash mode
-    for prop in sorted((k for k in wanted if k != "takemode"), key=lambda k: (k != "focusstacking", k)):
+    cur_colortone = str((props.get("colortone") or {}).get("value"))
+    cur_artfilter = str((props.get("artfilter") or {}).get("value"))
+    eff_colortone, eff_artfilter = cur_colortone, cur_artfilter
+    # Focus stacking first (Off before drive/flash); Picture Mode / Art filter before colour rings
+    order = lambda k: (k != "focusstacking", k not in ("colortone", "artfilter"), k)  # noqa: E731
+    for prop in sorted((k for k in wanted if k != "takemode"), key=order):
         val = wanted[prop]
         if prop not in props:
             if conn == "wifi" and prop in USB_ONLY:
@@ -814,14 +848,25 @@ def _plan_settings(status, props, wanted):
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val,
                             "reason": "Not selectable in shooting mode %s (E-M1 manual p.18)" % mode})
             continue
+        if not _submode_allows(prop, mode, eff_colortone, eff_artfilter):
+            reason = ("Only selectable in Picture Mode Color Creator (E-M1 manual p.60)"
+                      if prop in ("colorcreatorhue", "colorcreatorsat")
+                      else "Only selectable with Art filter Partial Color (E-M1 manual p.45, 70)")
+            invalid.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": reason})
+            continue
         if stacking and prop in NOT_WITH_STACKING:
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val,
                             "reason": "Not selectable while Focus stacking is On"})
             continue
-        if mode != cur_mode and not _mode_allows(prop, cur_mode, movie_exp):
+        if mode != cur_mode and (not _mode_allows(prop, cur_mode, movie_exp)
+                                 or not _submode_allows(prop, cur_mode, cur_colortone, cur_artfilter)):
             # only selectable after the mode change: the current writable flag and choices say nothing yet
             pending.append({"prop": prop, "label": _label(prop), "wanted": val,
                             "reason": "Checked again after the shooting mode is %s" % mode})
+            if prop == "colortone":
+                eff_colortone = str(val)
+            elif prop == "artfilter":
+                eff_artfilter = str(val)
             continue
         entry = _with_names(prop, props[prop])
         cur = str(entry.get("value"))
@@ -836,6 +881,10 @@ def _plan_settings(status, props, wanted):
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": "Not in allowed values",
                             "allowed_sample": sample})
             continue
+        if prop == "colortone":
+            eff_colortone = resolved
+        elif prop == "artfilter":
+            eff_artfilter = resolved
         if resolved == cur:
             unchanged.append({"prop": prop, "value": cur, "label": names.get(cur)})
         else:

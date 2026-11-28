@@ -53,7 +53,8 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 |---|---|---|---|
 | LV super control panel: shutter speed, aperture, exposure compensation, ISO, WB, drive, Picture Mode | ✅ | ✅ | |
 | Art filter | ✅ | 🟡 | USB: not tested in ART mode |
-| Partial Color colour ring (ART and Picture Mode Partial Color; 18 colours, laid out like the camera's ring; press and drag, the camera follows live) | ✅ | – | USB: the camera offers no value for the colour, only selecting Partial Color |
+| Partial Color colour ring (ART and Picture Mode Partial Color; 18 colours, laid out like the camera's ring; press and drag, the camera follows live) | ✅ | 🟡 | USB: only on bodies whose firmware exposes `d0b3` (enum 0–17 = step0–17), hidden on stock firmware (where `d0b3` is PixelSet2); clamped 0–17, live read-back (`0x1015`), camera-tested 2026-11-28 in P (Picture Mode; ART dial not tested); with Focus Stacking On the camera offers no art filters (REQ-F42, REQ-F74) |
+| Color Creator colour ring and saturation (Picture Mode Color Creator in P/A/S/M; 30 hues 0–29 + saturation −4…+3, press and drag) | – | 🟡 | Wi-Fi: no camera command known (`colorphase` is Partial Color); USB: only on bodies whose firmware exposes `d0b4` (range 0–29) and `d0b5` (enum −4…+3), hidden on stock firmware; clamped, live read-back (`0x1015`), camera-tested 2026-11-28 on the modded body, stock body not tested (REQ-F74) |
 | Shooting mode | ✅ | – | USB: set by the mode dial; the app follows the dial and reloads the values (tested; iAUTO, ART, SCN, PHOTO STORY show as P; turn shown in 0.1–0.7 s without reconnect, USB-tested 2026-11-23) |
 | AF mode, Metering, Flash mode, Record mode, Aspect ratio, Image stabilizer, Face priority | – | ✅ | no Wi-Fi command |
 | Live View Boost (Off / On1 / On2, Others row: P/A/S) | – | ✅ | no Wi-Fi command; M / Bulb / Live Composite rows pending camera mapping; P/A/S and restore USB-tested 2026-11-23 (REQ-F24) |
@@ -99,7 +100,9 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Quit E-M1 Capture button | ✅ | 🟡 | USB tested from the start screen, not while connected |
 
 **Not possible with the E-M1 Mark I:** the level gauge over Wi-Fi (no tilt data); AF Area, the movie record mode, Focus Stacking and the
-focus ring over Wi-Fi; setting the shooting mode over USB – the camera offers no command for it.
+focus ring over Wi-Fi; setting the shooting mode over USB – the camera offers no command for it. Color Creator hue/saturation over Wi-Fi:
+no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only when the firmware exposes
+their properties; stock bodies hide them.
 
 **Planned:** Mac app with a menu bar icon, Windows over Wi-Fi, movie settings and Focus BKT over USB,
 subject detection in the live view on the computer (face/eye, later animals and birds) with "Focus on subject",
