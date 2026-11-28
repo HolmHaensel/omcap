@@ -30,10 +30,7 @@
 .qp-param:disabled { cursor: default; }
 .qp-param:disabled .qp-param-value { color: var(--qp-muted); }
 .qp-capture-bar { display: flex; align-items: center; justify-content: center; gap: 28px; margin-top: 19px;
-  border-top: 1px solid var(--qp-panel-line); padding-top: 10px; min-height: 96px; position: relative; }
-/* Full View sits at the right end, apart from the camera actions (Figma 34:1019) */
-.qp-capture-bar .qp-full-btn { position: absolute; right: 0; bottom: 24px; }
-.qp-capture-bar .qp-full-btn[hidden] { display: none; }
+  border-top: 1px solid var(--qp-panel-line); padding-top: 10px; min-height: 96px; }
 .qp-icon-btn { width: var(--qp-touch); height: var(--qp-touch); display: inline-grid; place-items: center; border-radius: 50%; }
 .qp-capture { width: var(--qp-capture-slot); height: var(--qp-capture-slot); border-radius: 50%; position: relative; flex: none; }
 .qp-capture::before { content: ""; position: absolute; inset: calc((var(--qp-capture-slot) - var(--qp-capture-ring-d)) / 2);
@@ -290,3 +287,18 @@
 .qp-ucp-overview, .qp-ucp-instrument { container-type: inline-size; min-width: 0; }
 /* Categorical glyphs (Aspect Ratio, WB) are 40 px masters: shown at that size, never scaled down */
 .qp-ucp-insthost .qp-option-icon, .qp-ucp-insthost .qp-icon-primary { width: 40px; height: 40px; }
+
+/* App frame: one header over live view and panel. Brand left; connection, a hairline and the Full View toggle right
+   (Holm 2026-11-28). Clean View hides it with the other overlays; its explicit return stays. */
+.qp-app { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--qp-ground); color: var(--qp-text); }
+.qp-app > .qp-shell { flex: 1; min-height: 0; }
+.qp-apphead { display: flex; align-items: center; justify-content: space-between; gap: var(--qp-s3); padding: 8px 12px 8px 20px;
+  min-height: var(--qp-touch); }
+.qp-apphead-right { display: flex; align-items: center; gap: 12px; }
+.qp-apphead-rule { width: 1px; height: 28px; background: var(--qp-panel-line); }
+.qp-apphead .qp-view-toggle { color: var(--qp-text); background: none; border: 0; cursor: pointer; }
+.qp-apphead .qp-view-toggle:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
+.qp-app[data-view="clean"] > .qp-apphead { display: none; }
+.qp-panel-head-tabs { justify-content: center; }
+.qp-panel-head-tabs .qp-tabs { margin: 0; }
+.qp-panel-head-tabs [hidden] { display: none; }

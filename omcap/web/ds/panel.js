@@ -56,11 +56,12 @@ const ROLE_NOTE = {
  *            instrument?: {kind:"selector", state, options, note?} | {kind:"info", note}}]
  *   panel:   "qcp" | "scp" (start), tabs: show the QCP/SCP tabs (false on the watch), labels: SCP tile labels
  *   onPanel(panel): a tab was chosen (the view shell resizes and calls setPanel); without it the panel switches itself
- *   onRequest(key, value, source), onAction("af"|"capture"|"review"), onFullView() (view only), feedback, detent,
- *   footer {left, right}
+ *   chrome:  true (default) shows brand and connection in the panel header; false inside the app frame, whose header
+ *            already carries them (the panel header is then the tabs alone)
+ *   onRequest(key, value, source), onAction("af"|"capture"|"review"), feedback, detent, footer {left, right}
  */
 export function mountControlPanel(host, opts) {
-  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, settable: [], tiles: [], ...opts };
+  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, chrome: true, settable: [], tiles: [], ...opts };
   o.wb = { options: [], ...o.wb };
   const root = el("section", "qp-panel qp-ucp");
   root.setAttribute("aria-label", "Control panel");
@@ -86,6 +87,7 @@ export function mountControlPanel(host, opts) {
   tabs.hidden = !o.tabs;
   let badge = connectionBadge(o.connection);
   head.append(brand, tabs, badge);
+  if (!o.chrome) { brand.hidden = true; badge.hidden = true; head.classList.add("qp-panel-head-tabs"); }
 
   // Body: instrument area + overview (QCP positions or SCP overview)
   const body = el("div", "qp-ucp-body");
@@ -103,16 +105,10 @@ export function mountControlPanel(host, opts) {
   cap.type = "button";
   cap.setAttribute("aria-label", "Capture");
   cap.dataset.action = "capture";
-  // Full View (Adaptive View Architecture 34:967: fullscreen glyph at the right end of the panel's action bar) is a
-  // view change, kept apart from the camera actions: it goes to onFullView, never to onAction.
-  const full = actionButton("fullscreen", "fullscreen", "Full View");
-  full.classList.add("qp-full-btn");
-  full.hidden = !o.onFullView;
-  bar.append(actionButton("af", "s-af", "AF"), cap, actionButton("review", "review", "Review"), full);
+  bar.append(actionButton("af", "s-af", "AF"), cap, actionButton("review", "review", "Review"));
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-action]");
-    if (!b || b.disabled) return;
-    if (b === full) o.onFullView?.(); else o.onAction?.(b.dataset.action);
+    if (b && !b.disabled) o.onAction?.(b.dataset.action);
   });
   const foot = el("footer", "qp-scp-foot");
   foot.append(el("span"), el("span", "qp-num"));
@@ -366,6 +362,7 @@ export function mountControlPanel(host, opts) {
       o.connection = c;
       Object.assign(o, extra);
       const nb = connectionBadge(c);
+      nb.hidden = !o.chrome;
       badge.replaceWith(nb);
       badge = nb;
       shown?.api.destroy();

@@ -3,6 +3,8 @@
 // orientation and camera orientation are independent axes. No transition here ever produces a camera
 // action: views only change layout. Camera state lives elsewhere and is passed through untouched.
 
+import { icon } from "./precision.js";
+
 export const VIEWS = ["full", "clean", "panel"];
 export const SCALING = ["fit", "fill"];
 export const THEMES = ["dark", "daylight", "astro"];
@@ -199,7 +201,27 @@ export function createViewStore(init, key = "qp.view") {
  * (snapPanel) and closes the panel to Full View when released below PANEL_SIZES.close. setPanel(p) (the tabs)
  * gives the panel its content size. Desktop and phone landscape split sideways, phone portrait pulls up from below.
  */
-export function mountViewShell(host, { store, live, panel, frame }) {
+export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP", status = null }) {
+  // App frame: one header over live view and panel (brand left; connection status, a hairline and the Full View
+  // toggle right), the shell below. The toggle is the explicit way between Panel View and Full View.
+  const app = document.createElement("div");
+  app.className = "qp-app";
+  const head = document.createElement("header");
+  head.className = "qp-apphead";
+  const brand = document.createElement("span");
+  brand.className = "qp-brand";
+  brand.textContent = title;
+  const right = document.createElement("div");
+  right.className = "qp-apphead-right";
+  if (status) right.appendChild(status);
+  const rule = document.createElement("span");
+  rule.className = "qp-apphead-rule";
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "qp-icon-btn qp-view-toggle";
+  toggle.addEventListener("click", () => store.dispatch({ type: "view", view: store.get().view === "panel" ? "full" : "panel" }));
+  right.append(rule, toggle);
+  head.append(brand, right);
   const root = document.createElement("div");
   root.className = "qp-shell";
   const stage = document.createElement("div");
@@ -215,12 +237,22 @@ export function mountViewShell(host, { store, live, panel, frame }) {
   stage.appendChild(live);
   side.appendChild(panel);
   root.append(stage, divider, side);
-  host.appendChild(root);
+  app.append(head, root);
+  host.appendChild(app);
+  let toggleIcon = "";
 
   function apply() {
     const s = store.get();
     const lay = layoutFor(s);
     root.dataset.view = s.view;
+    app.dataset.view = s.view;
+    const inPanel = s.view === "panel";
+    if (toggleIcon !== String(inPanel)) {
+      toggleIcon = String(inPanel);
+      toggle.replaceChildren(icon(inPanel ? "fullscreen" : "fullscreen-exit"));
+      toggle.setAttribute("aria-label", inPanel ? "Full View" : "Show control panel");
+      toggle.title = toggle.getAttribute("aria-label");
+    }
     root.dataset.layout = lay.kind;
     root.dataset.scaling = s.scaling;
     root.dataset.device = s.device;
@@ -299,7 +331,7 @@ export function mountViewShell(host, { store, live, panel, frame }) {
     }
   }
   return {
-    el: root, apply,
+    el: app, shell: root, apply,
     /** Tabs: give the panel its content size for the level (QCP compact, SCP larger); keeps Panel View. */
     setPanel(p) {
       if (store.get().view !== "panel") store.dispatch({ type: "view", view: "panel" });

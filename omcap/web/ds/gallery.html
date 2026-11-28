@@ -168,7 +168,7 @@
 
 <script type="module">
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
-  icon, QCP_PARAMS } from "/ds/precision.js";
+  icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
 import { mountControlPanel } from "/ds/panel.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
@@ -329,11 +329,10 @@ const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
   connection: { kind: conn }, mode, settable: caps.modes[mode], values: valuesFor(conn),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn), panel: store.get().panel, modeNote: MODE_NOTE[conn],
-  tabs: store.get().device !== "watch", feedback: fb, footer: { left: "RAW + JPEG", right: "842 frames" },
+  tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: { left: "RAW + JPEG", right: "842 frames" },
   onPanel: (p) => shell.setPanel(p),
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
-  onFullView: () => store.dispatch({ type: "view", view: "full" }),
 });
 views.add(ucp.render);
 segButtons($("#variantSeg"), (v) => { scaleApis.forEach((s) => s.setVariant(v)); ucp.setVariant(v); });
@@ -341,17 +340,11 @@ segButtons($("#variantSeg"), (v) => { scaleApis.forEach((s) => s.setVariant(v));
 // Live view stand-in and the view shell (Adaptive View Architecture + Adaptive Panel Switching)
 const live = document.createElement("div");
 live.className = "g-frame";
-const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 } });
+// App header status: the connection badge (the panel header inside the frame carries only the tabs)
+const status = document.createElement("span");
+status.appendChild(connectionBadge({ kind: conn }));
+const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 }, status });
 const back = document.createElement("button");
-// Full View: the Super Control glyph (bottom right, Figma 34:974) brings the panel back; Clean View keeps its chip
-const toPanel = document.createElement("button");
-toPanel.className = "qp-overlay qp-icon-btn g-chip";
-toPanel.setAttribute("aria-label", "Show control panel");
-toPanel.title = "Show control panel";
-toPanel.appendChild(icon("super-control"));
-toPanel.style.cssText = "right:12px;bottom:12px;cursor:pointer;color:var(--qp-text)";
-toPanel.addEventListener("click", () => store.dispatch({ type: "view", view: "panel" }));
-shell.el.querySelector(".qp-stage").appendChild(toPanel);
 back.className = "qp-overlay qp-return g-chip";
 back.textContent = "Show controls";
 back.style.cssText = "left:12px;top:10px;cursor:pointer;min-height:44px";
@@ -365,6 +358,7 @@ segButtons($("#modeSeg"), (m) => { mode = m; ucp.setMode(m, caps.modes[m]); log(
 segButtons($("#connSeg"), (c) => {
   conn = c;
   ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c), modeNote: MODE_NOTE[c] });
+  status.replaceChildren(connectionBadge({ kind: c }));
   log(`sample connection ${c} (gallery only)`);
 });
 const DEV = { desktop: ["desktop", "landscape"], portrait: ["mobile", "portrait"], landscape: ["mobile", "landscape"], watch: ["watch", "landscape"] };
