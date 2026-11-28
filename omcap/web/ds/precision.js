@@ -217,12 +217,22 @@ export function fitLayout(xs, width, pad) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Value typography (Typography Refinement V1.1): one formatter for every view of a camera value.
-// The camera value itself never changes; only its display: aperture sign as its own part, a real minus
-// sign and one sign rule for EV (+0.3, ±0.0, −0.3), the Kelvin unit as a smaller part.
+// Value typography (Typography Refinement V1.1) and Precision Value Formatting V1.0 (2026-11-28), system wide:
+// minus = reduction (real minus sign "−"), plus = increase, 0 = the neutral start value (no "±"), an em dash "—" =
+// a value that is not known. Sign and digits share one weight; tabular figures (qp-num) keep changes calm.
+// Hue indices and categorical colour filters keep their own semantics. The camera value itself never changes.
 // ---------------------------------------------------------------------------------------------
 
 const MINUS = "\u2212";
+/** The one placeholder for an unknown (or not available) value. */
+export const UNKNOWN = "\u2014";
+/** Signed number by the formatting rule: −2, 0, +2 (digits = decimals, e.g. 1 for EV: −0.3, 0.0, +0.3). */
+export function signed(n, digits = 0) {
+  if (!Number.isFinite(n)) return UNKNOWN;
+  const a = Math.abs(n).toFixed(digits);
+  if (Number(a) === 0) return a;
+  return n < 0 ? `${MINUS}${a}` : `+${a}`;
+}
 
 /** formatValue(kind, stop) -> {prefix, text, unit, word}; special values (AUTO, LOW, BULB ...) are words (word: true). */
 export function formatValue(kind, stop) {
@@ -234,8 +244,7 @@ export function formatValue(kind, stop) {
     case "ev": {
       const n = parseFloat(stop.value);
       if (!Number.isFinite(n)) return { prefix: "", text: label, unit: "" };
-      const a = Math.abs(n).toFixed(1);
-      return { prefix: "", text: n === 0 ? `±${a}` : n < 0 ? `${MINUS}${a}` : `+${a}`, unit: "" };
+      return { prefix: "", text: signed(n, 1), unit: "" };
     }
     case "kelvin": return { prefix: "", text: label, unit: "K" };
     default: return { prefix: "", text: label, unit: "" };
@@ -690,7 +699,7 @@ export function mountSelector(host, opts) {
     const i = o.state.shownIndex;
     if (engine && i >= 0 && i !== engine.index) engine.set(i); // readback: no pulse
     const op = i >= 0 ? byValue.get(o.state.stops[i].value) : null;
-    const d = op ? o.display(op) : { big: "–", sub: "" };
+    const d = op ? o.display(op) : { big: UNKNOWN, sub: "" };
     if (typeof d.big === "object") setValue(big, { prefix: "", unit: "", ...d.big }); else big.textContent = d.big;
     big.hidden = !d.big;
     sub.textContent = d.sub || "";
@@ -808,7 +817,7 @@ export function wbDisplay(op, kelvin, kelvinNote, wbPhase = "confirmed") {
 
 /** Short text of a WB option for a compact place (QCP position, SCP tile): Kelvin where known, else the short name. */
 export function wbShort(op, kelvin) {
-  if (!op) return "–";
+  if (!op) return UNKNOWN;
   const d = wbDisplay(op, kelvin);
   if (isCustomWb(op)) return typeof d.big === "object" ? `${d.big.text} K` : "CWB";
   if (typeof op.kelvin === "number") return `${op.kelvin} K`;
@@ -1021,7 +1030,7 @@ export function mountColorRing(host, opts) {
 
   const activeIndex = () => (o.kind === "creator" ? o.values.hue : o.active);
   const getVal = (i) => (o.kind === "creator" ? o.values.value : o.values[i]);
-  const fmtSigned = (v) => (v > 0 ? `+${v}` : v < 0 ? `${MINUS}${-v}` : "±0");
+  const fmtSigned = (v) => signed(v);
 
   function draw() {
     svg.textContent = "";

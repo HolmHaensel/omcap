@@ -213,7 +213,7 @@ renderSwatches();
 
 $("#type").innerHTML = [
   ["Display XL 80/300", "display-xl", "ƒ2.8"], ["Display M 48/300", "display-m", "1/250"], ["Value L 32/400", "value-l", "ISO 400"],
-  ["Value S 24/400", "value-s", "±0.0"], ["Section 18/500", "section", "Section"], ["Body 16/400", "body", "Body text"],
+  ["Value S 24/400", "value-s", "0.0"], ["Section 18/500", "section", "Section"], ["Body 16/400", "body", "Body text"],
   ["Navigation 15/500", "nav", "Navigation"], ["Label L 14/500", "label-l", "APERTURE"], ["Label S 12/500", "label-s", "AF MODE"],
   ["Status 13/400", "status", "Status line"],
 ].map(([n, t, s]) => `<div><span>${n}</span><span class="qp-num" style="font:var(--qp-${t});${t.startsWith("label") ? "letter-spacing:var(--qp-track-label)" : ""}">${s}</span></div>`).join("");
@@ -331,7 +331,7 @@ const tilesFor = (c) => [
     instrument: { kind: "selector", state: states.aspect, options: aspectOptions, display: (op) => ({ big: op.label, sub: "" }) } },
   { key: "is", icon: "stabilizer", value: "S-IS AUTO", label: "IMAGE STABILIZER" },
   { key: "picture", icon: "picture-mode", value: "Natural", label: "PICTURE MODE" },
-  { key: "tone", icon: "tone", value: "±0", label: "TONE", unavailableAlways: true, reason: "Example of a disabled function: a placeholder, not operable" },
+  { key: "tone", icon: "tone", value: "0", label: "TONE", unavailableAlways: true, reason: "Example of a disabled function: a placeholder, not operable" },
   { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY", informative: true },
   { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING", informative: true },
 ].map((t) => ({ ...t, available: !t.unavailableAlways,

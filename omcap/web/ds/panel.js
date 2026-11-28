@@ -6,7 +6,7 @@
 // layout change send nothing.
 
 import {
-  el, icon, stateClass, setValue, formatValue, mountScale, mountSelector, mountWbSelector, wbShort,
+  el, icon, stateClass, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort,
   connectionBadge, actionButton, QCP_PARAMS,
 } from "./precision.js";
 
@@ -39,7 +39,8 @@ export function valueRole(key, settable, state) {
   return known ? "readonly" : "unknown";
 }
 
-const ROLE_TEXT = { unavailable: "–", unknown: "?" };
+// Precision Value Formatting V1.0: an unknown or unavailable value is an em dash; the role says why (title, note)
+const ROLE_TEXT = { unavailable: UNKNOWN, unknown: UNKNOWN };
 const ROLE_NOTE = {
   readonly: "Set by the camera in this mode",
   unknown: "No value from the camera yet",
@@ -150,7 +151,7 @@ export function mountControlPanel(host, opts) {
       } else instHost.appendChild(el("p", "qp-ucp-note", ROLE_NOTE[valueRole(k, o.settable, st)]));
       const draw = () => {
         const s = st?.stops[st.shownIndex];
-        if (s) setValue(big, formatValue(p.kind, s)); else big.textContent = ROLE_TEXT[valueRole(k, o.settable, st)] || "–";
+        if (s) setValue(big, formatValue(p.kind, s)); else big.textContent = UNKNOWN;
         big.className = `qp-big qp-num ${st ? stateClass(st.phase) : ""}`;
       };
       draw();
@@ -166,10 +167,10 @@ export function mountControlPanel(host, opts) {
         onRequest: (key, v, src) => { o.onRequest?.(key, v, src); render(); } });
     }
     if (k === "mode") {
-      const big = el("output", "qp-big qp-num", o.mode || "–");
+      const big = el("output", "qp-big qp-num", o.mode || UNKNOWN);
       instHost.append(el("div", "qp-active-label", "MODE"), big,
         el("p", "qp-ucp-note", o.modeNote || "Set on the camera's mode dial."));
-      return { render() { big.textContent = o.mode || "–"; }, crown: () => 0, destroy() {} };
+      return { render() { big.textContent = o.mode || UNKNOWN; }, crown: () => 0, destroy() {} };
     }
     const t = tile(k);
     const ins = t?.instrument;
@@ -269,7 +270,7 @@ export function mountControlPanel(host, opts) {
         v.textContent = wbShort(op, o.values.kelvin);
       } else {
         const s = st?.stops[st.shownIndex];
-        if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = "–";
+        if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = UNKNOWN;
       }
       v.className = `qp-param-value qp-num ${st ? stateClass(st.phase) : ""}`;
       b.classList.toggle("selected", k === active);
@@ -280,12 +281,12 @@ export function mountControlPanel(host, opts) {
       const k = b.dataset.key;
       const v = b.querySelector(".qp-scp-expo-value");
       let role;
-      if (k === "mode") { role = "readonly"; v.textContent = o.mode || "–"; v.className = "qp-scp-expo-value qp-num"; }
+      if (k === "mode") { role = "readonly"; v.textContent = o.mode || UNKNOWN; v.className = "qp-scp-expo-value qp-num"; }
       else {
         const st = o.values[k];
         role = valueRole(k, o.settable, st);
         const s = st?.stops[st.shownIndex];
-        if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = ROLE_TEXT[role] || "–";
+        if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = ROLE_TEXT[role] || UNKNOWN;
         v.className = `qp-scp-expo-value qp-num ${st ? stateClass(st.phase) : ""}`;
       }
       b.dataset.role = role;
@@ -297,7 +298,7 @@ export function mountControlPanel(host, opts) {
     // SCP tiles
     for (const b of over.querySelectorAll(".qp-scp-tile")) {
       const t = tile(b.dataset.key);
-      let text = t.value ?? "\u2014";
+      let text = t.value ?? UNKNOWN;
       let phase = "confirmed";
       if (t.key === "wb" && o.values.wb) {
         const op = o.wb.options.find((x) => String(x.value) === String(o.values.wb.shown));
@@ -305,10 +306,10 @@ export function mountControlPanel(host, opts) {
         phase = o.values.wb.phase;
       } else if (t.state) {
         const s = t.state.stops[t.state.shownIndex];
-        text = s ? (t.fmt ? t.fmt(s) : s.label) : "–";
+        text = s ? (t.fmt ? t.fmt(s) : s.label) : UNKNOWN;
         phase = t.state.phase;
       }
-      if (!t.available) text = "\u2014"; // disabled: a non-informative placeholder, never a stale value
+      if (!t.available) text = UNKNOWN; // disabled: a non-informative placeholder, never a stale value
       const v = b.querySelector(".qp-scp-tile-value");
       v.textContent = text;
       v.className = `qp-scp-tile-value ${stateClass(phase)}`;

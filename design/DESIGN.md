@@ -414,6 +414,13 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   compact panels; offering the Wi-Fi mode change (`takemode`) in the panel. Merge note: `SPLIT_MIN` 0.4 → 0.3 and the
   phone-portrait rows follow `--qp-split`; shell work on other branches must take this.
 
+**Precision Value Formatting V1.0 (2026-11-28, system wide):** minus marks a reduction (real minus "−"), plus an
+increase, 0 the neutral start value (never "±"), an em dash "—" an unknown or unavailable value. Sign and digits share
+one weight; tabular figures. Examples: Color Profile −3 / 0 / +3, Saturation and Monochrome strength −2 / 0 / +2, EV
+−0.3 / 0.0 / +0.3, Contrast −1 / 0 / +1, Sharpness −2 / 0 / +2, WB correction −3 / 0 / +3. Hue indices and categorical
+colour filters keep their own semantics. Code: `signed()`, `UNKNOWN` (`precision.js`), used by `formatValue` (EV),
+the colour wheels and every placeholder in the panel (the SCP no longer shows "?" or "–").
+
 **Capability notes (E-M1 Mark I, fw 4.6):** Color Creator is a picture mode of the body; with the stock firmware
 hue/saturation have no USB or Wi-Fi property (firmware study 2026-11-24), Kamera 2 (patched `E1099999_pc.BIN`) has
 USB `d0b4`/`d0b5`; Color Profile and the Monochrome filter strength are PEN-F

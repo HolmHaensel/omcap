@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, normStops, indexOfValue, clampIndex, centerLockOffset, dragToX, fitLayout, scaleLayout, nearestStop,
   stopsFor, isMainValue, shutterSeconds, stopIsMajor, ringLabels, formatValue, valueText,
-  allowedVariant, splitModes, pickLabels, fixedRangeFits, wbDisplay, wbShort, isCustomWb,
+  allowedVariant, splitModes, pickLabels, fixedRangeFits, wbDisplay, wbShort, isCustomWb, signed, UNKNOWN,
   angleToSegment, segmentAngle, radiusToValue, valueToRadius } from "../../omcap/web/ds/precision.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
@@ -193,7 +193,7 @@ test("value typography: aperture sign as prefix, one EV sign rule with a real mi
   assert.equal(t("shutter", "8000"), "1/8000");
   assert.equal(t("shutter", '60"'), "60 s");   // long exposures as number + unit (Figma V2.2)
   assert.equal(t("ev", "-0.3"), "−0.3");   // real minus sign
-  assert.equal(t("ev", "0.0"), "±0.0");
+  assert.equal(t("ev", "0.0"), "0.0");                 // neutral: no sign (Value Formatting V1.0)
   assert.equal(t("ev", "+1.7"), "+1.7");
   assert.equal(t("kelvin", "5600"), "5600 K");
   assert.equal(formatValue("iso", { value: "Auto", label: "AUTO", special: true }).word, true);
@@ -301,4 +301,14 @@ test("WB display V2.0: nothing said twice; Kelvin only where known; CWB shows th
   assert.equal(wbShort(by("cwb"), null), "CWB");
   assert.equal(wbShort(by("shade")), "7500 K");
   assert.equal(wbShort(by("wb2")), "WB2");
+});
+
+test("Precision Value Formatting V1.0: minus reduces, plus increases, 0 is neutral, an em dash is unknown", () => {
+  for (const [n, want] of [[-3, "\u22123"], [0, "0"], [3, "+3"], [-2, "\u22122"], [2, "+2"], [1, "+1"]]) assert.equal(signed(n), want);
+  assert.equal(signed(-0.3, 1), "\u22120.3");
+  assert.equal(signed(0, 1), "0.0");
+  assert.equal(signed(-0.04, 1), "0.0");                     // rounds to neutral: no "−0.0"
+  assert.equal(signed(0.3, 1), "+0.3");
+  assert.equal(signed(NaN), UNKNOWN);
+  assert.equal(UNKNOWN, "\u2014");
 });
