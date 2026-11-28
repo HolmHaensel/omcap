@@ -357,7 +357,8 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   known Kelvin = glyph + large Kelvin; unknown Kelvin (Underwater) = glyph + name; WB 1–4 = "WB" + large number; CWB =
   glyph + large Kelvin + Center Lock scale (USB), glyph + "Kelvin over USB only" on Wi-Fi. Over Wi-Fi the CWB mode
   itself is readable and settable (`wbvalue` 512 in the camera's own list, getset; not yet read back on the body), the
-  Kelvin is not: the CWB option keeps its slot with a faded "– K" (Holm 2026-11-28). The Kelvin scale sits directly under the large Kelvin
+  Kelvin is not: CWB stays a normal, selectable option without a caption, like WB 1–4 (no placeholder;
+  Holm 2026-11-28, replaces the faded "– K" tried before). The Kelvin scale sits directly under the large Kelvin
   value, above the WB choices (same order as an exposure value and its scale; Holm 2026-11-28). Kelvin captions under the
   presets where known. `wbShort` for compact places (QCP position, SCP tile).
 - Aspect Ratio: categorical selector with the five original variants (Figma 24:260–280, now in `icons.svg`, 66 symbols),

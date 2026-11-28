@@ -205,7 +205,6 @@
 .qp-option-caption { font: var(--qp-label-s); color: var(--qp-muted); min-height: 1.2em; white-space: nowrap; }
 .qp-option.active .qp-option-caption { color: var(--qp-accent); }
 /* A value the connection cannot read (CWB Kelvin over Wi-Fi): faded, also when its option is active */
-.qp-option-caption.qp-unavailable, .qp-option.active .qp-option-caption.qp-unavailable { color: var(--qp-disabled); }
 .qp-wb-selector .qp-selector-big .qp-unit { color: var(--qp-muted); }
 
 /* Relative control (focus steps; no absolute position) */
