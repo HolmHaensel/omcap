@@ -312,6 +312,9 @@ a hardware or release OK. Sources: Icon Audit V4.2 (Figma 66:1611, V4.1 dropped)
   takes its Kelvin in the QCP (Wi-Fi case: SCP · WHITE BALANCE · WI-FI). Drive tile: manual term "Sequential
   shooting/Self-timer" (p.57), shown short as SEQ./SELF-TIMER; AF TARGET and ASPECT RATIO kept; WB tile without
   label. EV in the QCP stays off in the M sample (p.51). Fixed Range limit (6 px) to be tested on devices.
+- QCP WB entry (Holm 2026-11-28): WB is a mode of the panel, not a fifth exposure parameter. While it is open the
+  WB selector (presets, CWB Kelvin scale) replaces the exposure row; the WB chip or Escape goes back to the exposure
+  parameter that was active before.
 - QA 2026-11-28 (gallery, browser, no camera): Dark, Daylight, Astro Red; widths 1280, 375 (mobile preset) and 200 px;
   QCP: WB → CWB → Kelvin arrow key → Sunny gave exactly the 3 simulated camera commands (wb, kelvin, wb); 3 theme
   switches 0 commands; SCP rows equal height (compact 56–76 px, labelled 72/85 px), 12 px padding, icons 24 px;

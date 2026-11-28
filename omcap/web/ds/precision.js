@@ -925,6 +925,7 @@ export function mountQCP(host, opts) {
   host.appendChild(root);
 
   let inst = null;
+  let lastExpo = o.active === "wb" ? "aperture" : o.active;
   const paramBtns = {};
   for (const p of QCP_PARAMS) {
     const b = el("button", "qp-param");
@@ -941,7 +942,12 @@ export function mountQCP(host, opts) {
     wbBtn = el("button", "qp-wb-btn");
     wbBtn.type = "button";
     wbBtn.dataset.key = "wb";
-    wbBtn.addEventListener("click", () => { o.active = o.active === "wb" ? "aperture" : "wb"; render(true); });
+    // WB is a mode of the panel, not a fifth exposure parameter: while it is open the preset row takes the place of
+    // the exposure row; the chip (or Escape) goes back to the exposure parameter that was active before.
+    wbBtn.addEventListener("click", () => { o.active = o.active === "wb" ? lastExpo : "wb"; render(true); });
+    root.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && o.active === "wb") { e.preventDefault(); o.active = lastExpo; render(true); wbBtn.focus(); }
+    });
     wbRow.appendChild(wbBtn);
   } else wbRow.hidden = true;
   bar.addEventListener("click", (e) => {
@@ -952,8 +958,11 @@ export function mountQCP(host, opts) {
   function render(rebuild) {
     const isWb = o.active === "wb" && o.wb;
     if (!isWb && !o.values[o.active]) o.active = QCP_PARAMS.find((p) => o.values[p.key])?.key ?? o.active;
+    if (!isWb) lastExpo = o.active;
     activeLabel.hidden = !!isWb;
     big.hidden = !!isWb;
+    params.hidden = !!isWb;
+    root.classList.toggle("qp-qcp-wb", !!isWb);
     if (rebuild || !inst) {
       inst?.destroy();
       inst = null;
