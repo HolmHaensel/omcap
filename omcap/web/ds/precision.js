@@ -844,8 +844,10 @@ export function mountWbSelector(host, opts) {
     display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote, o.state.phase),
     onRequest: (v, src) => { o.onRequest?.("wb", v, src); sync(); },
   });
+  // The Kelvin scale belongs to the value: directly under the large Kelvin figure, above the WB choices (same order
+  // as an exposure value and its scale)
   const kBox = el("div", "qp-wb-kelvin");
-  root.appendChild(kBox);
+  sel.el.querySelector(".qp-selector-head").after(kBox);
   let kScale = null;
   function sync() {
     for (const b of root.querySelectorAll(".qp-option")) {
