@@ -333,6 +333,7 @@ const ucp = mountControlPanel(panelHost, {
   onPanel: (p) => shell.setPanel(p),
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
+  onFullView: () => store.dispatch({ type: "view", view: "full" }),
 });
 views.add(ucp.render);
 segButtons($("#variantSeg"), (v) => { scaleApis.forEach((s) => s.setVariant(v)); ucp.setVariant(v); });
@@ -342,6 +343,15 @@ const live = document.createElement("div");
 live.className = "g-frame";
 const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 } });
 const back = document.createElement("button");
+// Full View: the Super Control glyph (bottom right, Figma 34:974) brings the panel back; Clean View keeps its chip
+const toPanel = document.createElement("button");
+toPanel.className = "qp-overlay qp-icon-btn g-chip";
+toPanel.setAttribute("aria-label", "Show control panel");
+toPanel.title = "Show control panel";
+toPanel.appendChild(icon("super-control"));
+toPanel.style.cssText = "right:12px;bottom:12px;cursor:pointer;color:var(--qp-text)";
+toPanel.addEventListener("click", () => store.dispatch({ type: "view", view: "panel" }));
+shell.el.querySelector(".qp-stage").appendChild(toPanel);
 back.className = "qp-overlay qp-return g-chip";
 back.textContent = "Show controls";
 back.style.cssText = "left:12px;top:10px;cursor:pointer;min-height:44px";

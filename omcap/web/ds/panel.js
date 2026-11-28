@@ -56,7 +56,8 @@ const ROLE_NOTE = {
  *            instrument?: {kind:"selector", state, options, note?} | {kind:"info", note}}]
  *   panel:   "qcp" | "scp" (start), tabs: show the QCP/SCP tabs (false on the watch), labels: SCP tile labels
  *   onPanel(panel): a tab was chosen (the view shell resizes and calls setPanel); without it the panel switches itself
- *   onRequest(key, value, source), onAction("af"|"capture"|"review"), feedback, detent, footer {left, right}
+ *   onRequest(key, value, source), onAction("af"|"capture"|"review"), onFullView() (view only), feedback, detent,
+ *   footer {left, right}
  */
 export function mountControlPanel(host, opts) {
   const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, settable: [], tiles: [], ...opts };
@@ -102,10 +103,16 @@ export function mountControlPanel(host, opts) {
   cap.type = "button";
   cap.setAttribute("aria-label", "Capture");
   cap.dataset.action = "capture";
-  bar.append(actionButton("af", "s-af", "AF"), cap, actionButton("review", "review", "Review"));
+  // Full View (Adaptive View Architecture 34:967: fullscreen glyph at the right end of the panel's action bar) is a
+  // view change, kept apart from the camera actions: it goes to onFullView, never to onAction.
+  const full = actionButton("fullscreen", "fullscreen", "Full View");
+  full.classList.add("qp-full-btn");
+  full.hidden = !o.onFullView;
+  bar.append(actionButton("af", "s-af", "AF"), cap, actionButton("review", "review", "Review"), full);
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-action]");
-    if (b && !b.disabled) o.onAction?.(b.dataset.action);
+    if (!b || b.disabled) return;
+    if (b === full) o.onFullView?.(); else o.onAction?.(b.dataset.action);
   });
   const foot = el("footer", "qp-scp-foot");
   foot.append(el("span"), el("span", "qp-num"));

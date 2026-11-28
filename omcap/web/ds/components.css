@@ -30,7 +30,10 @@
 .qp-param:disabled { cursor: default; }
 .qp-param:disabled .qp-param-value { color: var(--qp-muted); }
 .qp-capture-bar { display: flex; align-items: center; justify-content: center; gap: 28px; margin-top: 19px;
-  border-top: 1px solid var(--qp-panel-line); padding-top: 10px; min-height: 96px; }
+  border-top: 1px solid var(--qp-panel-line); padding-top: 10px; min-height: 96px; position: relative; }
+/* Full View sits at the right end, apart from the camera actions (Figma 34:1019) */
+.qp-capture-bar .qp-full-btn { position: absolute; right: 0; bottom: 24px; }
+.qp-capture-bar .qp-full-btn[hidden] { display: none; }
 .qp-icon-btn { width: var(--qp-touch); height: var(--qp-touch); display: inline-grid; place-items: center; border-radius: 50%; }
 .qp-capture { width: var(--qp-capture-slot); height: var(--qp-capture-slot); border-radius: 50%; position: relative; flex: none; }
 .qp-capture::before { content: ""; position: absolute; inset: calc((var(--qp-capture-slot) - var(--qp-capture-ring-d)) / 2);

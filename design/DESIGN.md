@@ -366,7 +366,9 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 - Adaptive Panel Switching (`views.js`): state `panel` (persisted with the view preferences, never camera state).
   Divider drag: QCP → SCP at ≥ 480 px, back below 440 px (hysteresis); release snaps to 400 / 540 / 820 px within
   48 px (QCP 400 px keeps the four positions in one row); released below 220 px, or stepped below it with the
-  arrow keys, the panel closes to Full View (dimmed while dragging). Tabs size the panel to its level
+  arrow keys, the panel closes to Full View (dimmed while dragging). Explicit way as well (Adaptive View Architecture 34:967, Holm
+  2026-11-28): a Full View glyph at the right end of the panel's action bar (`onFullView`, a view change, never a
+  camera action); in Full View the Super Control glyph at the bottom right brings the panel back. Tabs size the panel to its level
   (`setPanel`). Phone portrait: the panel is pulled up from below (570 / 720 px, switch 650 / 600). Phone landscape:
   side split. Watch: QCP instruments only, no tabs, no SCP. At mount a too-small start split grows to the level's
   content size. All values are PROPOSALS from the content (open question 1).
