@@ -312,3 +312,20 @@
 .qp-appnav-btn[hidden] { display: none; }
 .qp-app[data-nav="toggle"] > .qp-appnav, .qp-app[data-view="clean"] > .qp-appnav { display: none; }
 .qp-app[data-nav="bar"] .qp-apphead-rule, .qp-app[data-nav="bar"] .qp-view-toggle { display: none; }
+/* Full View is the whole frame: header and navigation bar step aside; only the exit glyph stays (bottom right) */
+.qp-app[data-view="full"] > .qp-apphead, .qp-app[data-view="full"] > .qp-appnav { display: none; }
+.qp-full-exit { right: 12px; bottom: 12px; color: var(--qp-text); background: color-mix(in srgb, var(--qp-ground) 55%, transparent);
+  border: 0; cursor: pointer; }
+.qp-shell:not([data-view="full"]) .qp-full-exit { display: none; }
+.qp-full-exit:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
+.qp-app:fullscreen { width: 100vw; height: 100vh; }
+/* Full View capture controls (Apple Watch camera remote pattern): timer | capture | zoom over the image */
+.qp-fullctl { left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 28px; }
+.qp-shell:not([data-view="full"]) .qp-fullctl { display: none; }
+.qp-fullctl-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--qp-touch);
+  min-height: var(--qp-touch); padding: 0 12px; border: 0; border-radius: 999px; cursor: pointer; color: var(--qp-text);
+  font: var(--qp-label-l); background: color-mix(in srgb, var(--qp-ground) 55%, transparent); }
+.qp-fullctl-btn.on { color: var(--qp-accent); }
+.qp-fullctl-btn:focus-visible, .qp-fullctl .qp-capture:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 3px; }
+.qp-fullctl .qp-capture { border: 0; background: none; cursor: pointer; }
+.qp-fullctl-btn.qp-state-pending { opacity: .7; }

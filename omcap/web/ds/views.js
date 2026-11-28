@@ -219,7 +219,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   const toggle = document.createElement("button");
   toggle.type = "button";
   toggle.className = "qp-icon-btn qp-view-toggle";
-  toggle.addEventListener("click", () => store.dispatch({ type: "view", view: store.get().view === "panel" ? "full" : "panel" }));
+  toggle.addEventListener("click", () => (store.get().view === "panel" ? enterFull() : leaveFull()));
   right.append(rule, toggle);
   head.append(brand, right);
   // Navigation variant B (Holm's sketch 2026-11-28): one bar under live view and panel, Full | QCP | SCP, the single
@@ -234,7 +234,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     b.className = "qp-appnav-btn";
     b.textContent = label;
     b.dataset.v = k;
-    b.addEventListener("click", () => (k === "full" ? store.dispatch({ type: "view", view: "full" }) : api.setPanel(k)));
+    b.addEventListener("click", () => (k === "full" ? enterFull() : api.setPanel(k)));
     navBar.appendChild(b);
     navBtn[k] = b;
   }
@@ -254,6 +254,33 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   side.appendChild(panel);
   root.append(stage, divider, side);
   app.append(head, root, navBar);
+  // Full View is really full: no header, no bar; the app frame asks the browser for full screen (a user gesture,
+  // refused silently where not allowed). One quiet glyph at the bottom right (inward corners) goes back to the
+  // panel; leaving the browser's full screen (Esc) does the same. Layout only, never a camera action.
+  const exit = document.createElement("button");
+  exit.type = "button";
+  exit.className = "qp-overlay qp-icon-btn qp-full-exit";
+  exit.setAttribute("aria-label", "Show control panel");
+  exit.title = "Show control panel";
+  exit.appendChild(icon("fullscreen-exit"));
+  exit.addEventListener("click", () => leaveFull());
+  stage.appendChild(exit);
+  let ownFullscreen = false;
+  function enterFull() {
+    store.dispatch({ type: "view", view: "full" });
+    if (app.requestFullscreen && !document.fullscreenElement) {
+      app.requestFullscreen().then(() => { ownFullscreen = true; }).catch(() => {});
+    }
+  }
+  function leaveFull() {
+    if (ownFullscreen && document.fullscreenElement === app) document.exitFullscreen?.().catch(() => {});
+    ownFullscreen = false;
+    store.dispatch({ type: "view", view: "panel" });
+  }
+  const onFs = () => {
+    if (ownFullscreen && document.fullscreenElement !== app) { ownFullscreen = false; if (store.get().view === "full") store.dispatch({ type: "view", view: "panel" }); }
+  };
+  document.addEventListener("fullscreenchange", onFs);
   host.appendChild(app);
   let toggleIcon = "";
   let navMode = nav;
@@ -362,7 +389,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
       if (store.get().view !== "panel") store.dispatch({ type: "view", view: "panel" });
       store.dispatch({ type: "panel", panel: p, split: splitForPanel(PANEL_SIZES[axis()][p], size()) });
     },
-    destroy() { unsub(); ro.disconnect(); app.remove(); },
+    destroy() { unsub(); ro.disconnect(); document.removeEventListener("fullscreenchange", onFs); app.remove(); },
   };
   return api;
 }

@@ -390,3 +390,58 @@ export function mountControlPanel(host, opts) {
   render();
   return api;
 }
+
+/**
+ * Full View capture controls (Holm 2026-11-28, like the Apple Watch camera remote): self-timer left, capture in the
+ * middle, live view zoom right, over the image at the bottom. Same command path as the panel: the timer and the zoom
+ * are wishes through onRequest (one detent pulse per step), capture goes to onAction. Shown only in Full View (CSS).
+ *   timer: ValueState of the self-timer ("off", "2", "12": E-M1 manual p.57; Custom stays on the body)
+ *   zoom:  ValueState of the live view magnification ("1", "3", "5", "7", "10", "14": manual p.56, Zoom frame AF)
+ */
+export function mountFullControls(host, { timer, zoom, feedback, onRequest, onAction }) {
+  const root = el("div", "qp-overlay qp-fullctl");
+  const tBtn = el("button", "qp-fullctl-btn qp-fullctl-timer");
+  tBtn.type = "button";
+  tBtn.append(icon("self-timer"), el("span", "qp-num"));
+  const cap = el("button", "qp-capture");
+  cap.type = "button";
+  cap.setAttribute("aria-label", "Capture");
+  const zBtn = el("button", "qp-fullctl-btn qp-fullctl-zoom qp-num");
+  zBtn.type = "button";
+  root.append(tBtn, cap, zBtn);
+  host.appendChild(root);
+
+  const label = { timer: (v) => (v === "off" ? "Off" : `${v} s`), zoom: (v) => `${v}×` };
+  // One step through the camera's own list (wraps for the tap; the wheel stops at the ends)
+  function step(key, st, dir, wrap, source) {
+    const n = st.stops.length;
+    let i = st.shownIndex + dir;
+    if (wrap) i = (i + n) % n; else if (i < 0 || i >= n) return;
+    feedback?.pulse(source);
+    st.request(st.stops[i].value);
+    render();
+    onRequest?.(key, st.stops[i].value, source);
+  }
+  tBtn.addEventListener("click", () => step("timer", timer, 1, true, "tap"));
+  zBtn.addEventListener("click", () => step("zoom", zoom, 1, true, "tap"));
+  zBtn.addEventListener("wheel", (e) => { e.preventDefault(); step("zoom", zoom, e.deltaY < 0 ? 1 : -1, false, "wheel"); }, { passive: false });
+  for (const [b, key, st] of [[tBtn, "timer", timer], [zBtn, "zoom", zoom]]) {
+    b.addEventListener("keydown", (e) => {
+      const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+      if (d) { e.preventDefault(); step(key, st, d, false, "key"); }
+    });
+  }
+  cap.addEventListener("click", () => onAction?.("capture"));
+
+  function render() {
+    const tv = timer.shown;
+    tBtn.querySelector("span").textContent = label.timer(tv);
+    tBtn.className = `qp-fullctl-btn qp-fullctl-timer ${stateClass(timer.phase)}${tv !== "off" ? " on" : ""}`;
+    tBtn.setAttribute("aria-label", `Self-timer: ${label.timer(tv)}`);
+    zBtn.textContent = label.zoom(zoom.shown);
+    zBtn.className = `qp-fullctl-btn qp-fullctl-zoom qp-num ${stateClass(zoom.phase)}${zoom.shown !== "1" ? " on" : ""}`;
+    zBtn.setAttribute("aria-label", `Live view zoom: ${label.zoom(zoom.shown)}`);
+  }
+  render();
+  return { el: root, render, destroy() { root.remove(); } };
+}

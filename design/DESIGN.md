@@ -377,7 +377,12 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   B (default in the gallery, Holm's sketch) = one bar under live view and panel, Full | QCP | SCP, the single place for
   all three states, visible in Full View as the way back (no SCP on the watch); the header keeps only brand and
   connection, the panel has no tabs. A = header Full View toggle + QCP/SCP tabs in the panel. Never both: the handover
-  forbids redundant switches. Decision open. Tabs size the panel to its level
+  forbids redundant switches. Decision open.
+- Full View is really full (Holm 2026-11-28): header and navigation bar step aside; the app frame asks the browser for
+  full screen (Esc or the exit glyph at the bottom right returns to the panel). Over the image, like the Apple Watch
+  camera remote (`mountFullControls`): self-timer left (tap cycles Off → 2 s → 12 s, manual p.57; Custom stays on the
+  body), capture in the middle, live view zoom right (tap cycles 1× → 3× … 14×, wheel and arrows step; manual p.56).
+  Timer and zoom are wishes through the same command path (one pulse per step); capture goes to `onAction`. Tabs size the panel to its level
   (`setPanel`). Phone portrait: the panel is pulled up from below (570 / 720 px, switch 650 / 600). Phone landscape:
   side split. Watch: QCP instruments only, no tabs, no SCP. At mount a too-small start split grows to the level's
   content size. All values are PROPOSALS from the content (open question 1).

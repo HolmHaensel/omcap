@@ -172,7 +172,7 @@
 <script type="module">
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
-import { mountControlPanel } from "/ds/panel.js";
+import { mountControlPanel, mountFullControls } from "/ds/panel.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
 
@@ -256,6 +256,9 @@ const states = {
   wb: new ValueState(WB.presets.map((p) => p.key), "auto"),
   kelvin: new ValueState(stopsFor("kelvin", WB.custom_kelvin.values.map(String), (v) => v), "5400"),
   aspect: new ValueState(caps.aspect.values, caps.aspect.current),
+  // Full View controls: self-timer (manual p.57: 12 s, 2 s; Custom stays on the body), live view zoom (p.56: x3-x14)
+  timer: new ValueState(["off", "2", "12"], "off"),
+  zoom: new ValueState(["1", "3", "5", "7", "10", "14"], "1"),
 };
 const views = new Set();
 const refresh = () => views.forEach((r) => r());
@@ -353,6 +356,10 @@ back.textContent = "Show controls";
 back.style.cssText = "left:12px;top:10px;cursor:pointer;min-height:44px";
 back.addEventListener("click", () => store.dispatch({ type: "view", view: "panel" }));
 shell.el.querySelector(".qp-stage").appendChild(back);
+// Full View: self-timer | capture | zoom over the image (Apple Watch camera remote pattern)
+const fullCtl = mountFullControls(shell.el.querySelector(".qp-stage"), { timer: states.timer, zoom: states.zoom, feedback: fb,
+  onRequest: (k) => simulateCamera(k), onAction: (a) => log(`full view action "${a}" (gallery: logged only, no camera call)`) });
+views.add(fullCtl.render);
 store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
 ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
 
