@@ -731,11 +731,12 @@ export function mountSelector(host, opts) {
     if (e.button !== 0) return;
     const scroll = overflows();
     if (!scroll) row.setPointerCapture(e.pointerId);
-    drag = { x: e.clientX, moved: false, scroll, target: e.target };
+    drag = { x: e.clientX, y: e.clientY, moved: false, scroll, target: e.target };
   });
   row.addEventListener("pointermove", (e) => {
     if (!drag) return;
-    if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true;
+    // Grouped rows (WB presets / custom) are also crossed vertically
+    if (Math.hypot(e.clientX - drag.x, o.groups ? e.clientY - drag.y : 0) > 6) drag.moved = true;
     if (!drag.moved || drag.scroll) return;
     const hit = hitIndex(e.clientX, e.clientY);
     if (hit >= 0) engine.dragToIndex(hit, e.pointerType === "touch" ? "touch" : "drag"); // one detent per option passed

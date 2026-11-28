@@ -21,7 +21,6 @@
 /* QCP */
 .qp-big { display: block; text-align: center; font: var(--qp-display-xl); letter-spacing: var(--qp-track-display);
   margin-top: 18px; min-height: 96px; }
-.qp-scale-host { margin: 12px 4px 0; }
 .qp-params { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--qp-target-gap); margin-top: 19px; }
 .qp-param { display: flex; flex-direction: column; align-items: center; gap: 7px; min-height: var(--qp-touch); padding: 4px 0 8px; }
 .qp-param-value { font: var(--qp-value-s); letter-spacing: var(--qp-track-value); }
@@ -220,7 +219,7 @@
 .qp-color-grip, .qp-color-poly { transition: all var(--qp-detent-ms) cubic-bezier(.2, 0, 0, 1); }
 
 /* Typography Refinement V1.1: values never wrap; the large value is centred as one group with its prefix */
-.qp-big, .qp-selector-big, .qp-color-value, .qp-param-value, .qp-scp-expo-value, .qp-wb-value { white-space: nowrap; }
+.qp-big, .qp-selector-big, .qp-color-value, .qp-param-value, .qp-scp-expo-value { white-space: nowrap; }
 .qp-big { text-align: center; }
 .qp-big[hidden] { display: none; }
 /* Long camera words in narrow value slots (SCP exposure row, QCP positions) shrink further instead of clipping */
@@ -284,8 +283,9 @@
 .qp-ucp[data-panel="scp"][data-instrument="open"]:not([data-wide="true"]) .qp-ucp-overview { display: none; }
 .qp-ucp[data-panel="scp"][data-instrument="open"][data-wide="true"] .qp-ucp-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
 .qp-ucp[data-panel="scp"][data-instrument="open"][data-wide="true"] .qp-ucp-instrument { order: 2; }
-.qp-ucp[data-panel="scp"][data-wide="true"] .qp-ucp-back span:last-child::before { content: ""; }
 .qp-ucp .qp-scp-foot[hidden] { display: none; }
 /* Overview and instrument are their own containers: in a wide SCP each half sizes its type by its own width
    (the narrow rules above then apply per column, so APERTURE and 1/8000 never run together) */
 .qp-ucp-overview, .qp-ucp-instrument { container-type: inline-size; min-width: 0; }
+/* Categorical glyphs (Aspect Ratio, WB) are 40 px masters: shown at that size, never scaled down */
+.qp-ucp-insthost .qp-option-icon, .qp-ucp-insthost .qp-icon-primary { width: 40px; height: 40px; }

@@ -572,9 +572,9 @@
   "M": ["aperture", "shutter", "iso", "wb"]
  },
  "aspect": {
-  "_source": "E-M1 manual p.71 (Setting the image aspect): 4:3 (standard), 16:9, 3:2, 1:1, 3:4. No USB or Wi-Fi property known: set on the body.",
+  "_source": "E-M1 manual p.71 (Setting the image aspect): 4:3 (standard), 16:9, 3:2, 1:1, 3:4. USB read and write tested 2026-11-13 (REQ-F10, HANDOVER parity table); Wi-Fi has no command.",
   "values": ["4:3", "16:9", "3:2", "1:1", "3:4"],
   "current": "4:3",
-  "remote": false
+  "remote": { "usb": true, "wifi": false }
  }
 }

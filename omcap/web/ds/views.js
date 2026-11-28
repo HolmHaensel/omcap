@@ -21,7 +21,8 @@ export const PANELS = ["qcp", "scp"];
 /**
  * Adaptive Panel Switching (Unified Control Panel V1.1), in panel pixels along the split axis. PROPOSAL values,
  * taken from the content, not from window percentages:
- *   qcp   one Center Lock scale + four positions + action bar read comfortably (360 px)
+ *   qcp   one Center Lock scale + the four positions in one row + action bar (400 px; below about 380 px the
+ *         positions fold to 2 x 2)
  *   scp   five exposure values + four tile columns of >= 88 px without label collisions (540 px)
  *   wide  SCP overview and one open instrument side by side (820 px; the panel itself switches at 760 px)
  *   enter / exit  QCP -> SCP at >= enter, SCP -> QCP below exit: 50 px hysteresis, no flicker at a border
@@ -29,7 +30,7 @@ export const PANELS = ["qcp", "scp"];
  * Vertical (mobile portrait): the panel is pulled up from below; heights instead of widths.
  */
 export const PANEL_SIZES = {
-  horizontal: { qcp: 360, scp: 540, wide: 820, enter: 480, exit: 430, close: 220 },
+  horizontal: { qcp: 400, scp: 540, wide: 820, enter: 480, exit: 440, close: 220 },
   vertical: { qcp: 570, scp: 720, wide: 720, enter: 650, exit: 600, close: 220 },
 };
 
@@ -279,7 +280,11 @@ export function mountViewShell(host, { store, live, panel, frame }) {
   divider.addEventListener("pointercancel", () => { drag = null; root.dataset.closing = "false"; });
   divider.addEventListener("keydown", (e) => {
     const d = { ArrowLeft: 40, ArrowRight: -40, ArrowUp: 40, ArrowDown: -40 }[e.key];
-    if (d) { e.preventDefault(); resizeTo(snapPanel(panelPx() + d, axis(), 0)); }
+    if (!d) return;
+    e.preventDefault();
+    const px = panelPx() + d;
+    // Keyboard has the same way out as the pointer: below the close line the panel closes to Full View
+    if (px < PANEL_SIZES[axis()].close) store.dispatch({ type: "view", view: "full" }); else resizeTo(px);
   });
   const unsub = store.subscribe(apply);
   const ro = new ResizeObserver(apply);

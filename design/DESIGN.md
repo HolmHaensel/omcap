@@ -150,8 +150,9 @@ talks to the camera. Gallery for design QA: `http://127.0.0.1:<port>/ds/gallery.
 | File (`omcap/web/ds/`) | Content | Figma source |
 |---|---|---|
 | `tokens.css` | `--qp-*` semantic colours for Dark, Daylight, Astro Red (one component set, `data-qp-theme`), type scale, spacing, optical spacing, hit areas, scale and capture geometry, value states | Theme System V1.0 (32:482), Foundations (2:19), Typography (8:16), SCP & QCP (31:438) |
-| `icons.svg` | 61 symbols: 43 core V4.0 glyphs, 4 V3.2 extensions the SCP uses (stabilizer, tone, aspect, face AF), 13 V3.4 white balance glyphs, ESP metering (22:8); V4.2 masters for aspect and CWB; `currentColor` | Iconography Library (13:2, 18:x, 24:x) |
-| `precision.js` | value model (requested, pending, confirmed, failed), Precision Scale (Center Lock, Fixed Range), QCP, SCP, Color Profile, Color Creator, Monochrome | SCP & QCP, Control Panel Components, Precision Color Controls V9 (12:2) |
+| `icons.svg` | 66 symbols: 43 core V4.0 glyphs, 4 V3.2 extensions the SCP uses (stabilizer, tone, aspect, face AF), 13 V3.4 white balance glyphs, ESP metering (22:8), 5 Aspect Ratio variants (24:260–280); V4.2 masters for aspect and CWB; `currentColor` | Iconography Library (13:2, 18:x, 24:x) |
+| `precision.js` | value model (requested, pending, confirmed, failed), Precision Scale (Center Lock, Fixed Range), Precision Selector, WB selector, Color Profile, Color Creator, Monochrome | SCP & QCP, Control Panel Components, Precision Color Controls V9 (12:2) |
+| `panel.js` | Unified Control Panel V1.1: one panel for QCP and SCP (tabs, shared instruments, mode-aware positions, value roles) | Application Map V1.0 (74:1760) |
 | `views.js` | view state model (Full, Clean, Panel; Fit, Fill; split; device, display and camera orientation as independent axes) and the resizable shell | Adaptive View Architecture V1.0 (34:967) |
 | `components.css`, `gallery.html`, `fixtures/` | component styles (tokens only), gallery, the camera's own Wi-Fi value lists from `camera/desclist.xml` | – |
 
@@ -293,7 +294,7 @@ a hardware or release OK. Sources: Icon Audit V4.2 (Figma 66:1611, V4.1 dropped)
 - Precision Scale V2.2 completed: Fixed Range falls back to Center Lock while the whole valid list does not fit
   (`fixedRangeFits`, every tick at least `FIXED_MIN_STEP` = 6 px apart; proposal, tunable). `variant` reports the
   variant in use. Shutter and CWB: Center Lock only (unchanged).
-- Adaptive SCP tiles (`mountSCP` `labels`): compact by default = icon + value; `labels: true` adds the parameter
+- Adaptive SCP tiles (`labels`, since V1.1 in `mountControlPanel`): compact by default = icon + value; `labels: true` adds the parameter
   name except where it repeats the glyph (`redundant: true`, the WB tile). Full name always in `aria-label` and the
   tooltip. Height follows the content with 12 px free above and below; grid rows stretch, so a row shares one height;
   icons stay 24 px (`flex: none`); long values wrap instead of shrinking. Frameless as before (the dashed outline
@@ -327,8 +328,60 @@ a hardware or release OK. Sources: Icon Audit V4.2 (Figma 66:1611, V4.1 dropped)
   (not migrated), a count of the "33 text levels at 11 px" (the DS CSS has 2 rules at 11 px; the 33 come from the
   Figma audit), device feel on phone and watch.
 
-**Capability notes (E-M1 Mark I, fw 4.6):** Color Creator is a picture mode of the body, but hue/saturation have
-no USB or Wi-Fi property (firmware study 2026-11-24); Color Profile and the Monochrome filter strength are PEN-F
+**Unified Control Panel V1.1 (design handover 2026-11-28; branch `claude/ds-ucp-1-1` on top of V4.2):** design
+OK only, gallery only (`/ds/gallery.html`, section "Unified Control Panel V1.1"); `index.html` not migrated. Sources:
+Application Map V1.0 (Figma 74:1760), Adaptive View Architecture (34:967), Instrument Library (45:1180), Scale Layout
+V2.2 (57:1312), Adaptive SCP (61:1366), Icon Audit V4.2 (66:1611); Notion design strategy and design evolution.
+Replaces the V4.2 notes above where they differ (WB chip, WB selector look, separate QCP/SCP components).
+
+- One control panel (`panel.js`, `mountControlPanel`): QCP and SCP are two levels of detail with one header
+  (brand, typographic tabs QCP/SCP with an amber underline, connection), one instrument area, the QCP positions or the
+  SCP overview, one AF/Capture/Review bar. Same ValueStates, instruments, formatting, detents and command path on both
+  levels; `mountQCP`/`mountSCP` were removed. Switching level keeps the open instrument where it exists on the other
+  level (QCP: one position is always open; SCP: overview alone is allowed).
+- Mode-aware QCP (`qcpSlots`): positions 1–2 are the first two settable of aperture, shutter, EV; 3 ISO; 4 WB. Derived
+  from capabilities (fixture `modes`, from `FEATURES`/`inMode` and manual p.51), not hard-coded per mode. E-M1:
+  P = EV · free · ISO · WB; A = aperture · EV · ISO · WB; S = shutter · EV · ISO · WB; M = aperture · shutter · ISO · WB.
+  The free position in P stays empty. WB sits in the row; the WB chip is gone.
+- SCP roles (`valueRole`): settable, read only (value reported, set by the body in this mode: muted, opens a note),
+  unknown ("?"), unavailable ("–", not operable). MODE is read only: over USB it follows the dial (`d006`); Wi-Fi can
+  change it (`takemode`, tested) but the panel does not offer it yet (open question). Tapping a value or tile opens the shared instrument: exposure scales, the WB
+  selector, a categorical selector (Aspect Ratio), or a note where no camera list exists (nothing invented). Compact
+  panel: the instrument replaces the overview ("‹ Overview" or Escape goes back, focus returns to the item). Wide
+  panel (≥ 760 px): overview and instrument side by side, each sized by its own width (container queries).
+- WB Selector V2.0: two groups, presets (8) and custom (WB 1–4, CWB; fixture `group: "custom"`); presets 8 in a row
+  while they fit, else a 4 × 2 grid; custom 5 in a row, 3 + 2 below 260 px. No ticks on categorical choices: amber
+  plus a 16 px underline; no frames, no pills. Adaptive value display (`wbDisplay`): AUTO large without the AUTO glyph;
+  known Kelvin = glyph + large Kelvin; unknown Kelvin (Underwater) = glyph + name; WB 1–4 = "WB" + large number; CWB =
+  glyph + large Kelvin + Center Lock scale (USB), glyph + "Kelvin over USB only" on Wi-Fi. Kelvin captions under the
+  presets where known. `wbShort` for compact places (QCP position, SCP tile).
+- Aspect Ratio: categorical selector with the five original variants (Figma 24:260–280, now in `icons.svg`, 66 symbols),
+  values from manual p.71 (4:3, 16:9, 3:2, 1:1, 3:4); settable over USB (REQ-F10, tested), not over Wi-Fi. USB-only
+  tiles on Wi-Fi (AF mode, metering, flash, aspect, stabilizer, face priority, Focus Stacking) stay visible, muted,
+  "USB only".
+- Adaptive Panel Switching (`views.js`): state `panel` (persisted with the view preferences, never camera state).
+  Divider drag: QCP → SCP at ≥ 480 px, back below 440 px (hysteresis); release snaps to 400 / 540 / 820 px within
+  48 px (QCP 400 px keeps the four positions in one row); released below 220 px, or stepped below it with the
+  arrow keys, the panel closes to Full View (dimmed while dragging). Tabs size the panel to its level
+  (`setPanel`). Phone portrait: the panel is pulled up from below (570 / 720 px, switch 650 / 600). Phone landscape:
+  side split. Watch: QCP instruments only, no tabs, no SCP. At mount a too-small start split grows to the level's
+  content size. All values are PROPOSALS from the content (open question 1).
+- QA 2026-11-28 (gallery, browser, no camera): P/A/S/M positions as listed; SCP roles in S (aperture read only);
+  WB AUTO / Sunny / WB 2 / CWB displays; Wi-Fi CWB without Kelvin; USB-only tiles marked on Wi-Fi (qa-checker: list
+  completed, aspect ratio is USB, mode note per connection); tab and resize
+  switching (QCP 388 px → SCP 611 px → wide 848 px with side instrument), Full-View close, phone portrait (panel fits
+  548 px without scrolling), landscape, watch; Dark and Astro Red; 0 camera commands from tabs, resizing, themes,
+  device, mode and connection switches. Reviews: peer-reviewer ready after fixes (focus kept on redraw, keyboard close,
+  vertical drag in grouped rows, dead CSS removed); qa-checker fixes applied. Screenshots (local):
+  `out/ds-review-ucp-1-1-2026-11-28/`. Tests: 49 node, Python suite OK.
+- Open for design review: exact breakpoints and snap sizes; the free QCP position in P; device layouts (portrait
+  pull-up height, landscape split, watch instruments); placement of complex instruments (colour wheels, WB axes) in
+  compact panels; offering the Wi-Fi mode change (`takemode`) in the panel. Merge note: `SPLIT_MIN` 0.4 → 0.3 and the
+  phone-portrait rows follow `--qp-split`; shell work on other branches must take this.
+
+**Capability notes (E-M1 Mark I, fw 4.6):** Color Creator is a picture mode of the body; with the stock firmware
+hue/saturation have no USB or Wi-Fi property (firmware study 2026-11-24), Kamera 2 (patched `E1099999_pc.BIN`) has
+USB `d0b4`/`d0b5`; Color Profile and the Monochrome filter strength are PEN-F
 functions and would be computed by the app (software HSL), never written to the camera.
 
 ## Incumbent design (0.4.0 – 0.8.x, still implemented)

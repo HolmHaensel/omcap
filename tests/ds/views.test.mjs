@@ -90,6 +90,8 @@ test("released sizes snap to content sizes nearby, elsewhere they stay", () => {
   assert.equal(snapPanel(z.qcp + 30, "horizontal", 0), z.qcp + 30);          // keyboard steps: no snap
   assert.ok(Math.abs(splitForPanel(420, 1200) - 0.65) < 1e-9);
   assert.equal(splitForPanel(2000, 1200), SPLIT_MIN);                        // inside the limits
+  assert.equal(splitForPanel(10, 1200), SPLIT_MAX);
+  assert.equal(splitForPanel(300, 0), 0.65);                                  // no size yet: the 65/35 start
 });
 
 test("panel level is a view preference: tabs and resize change layout only; the watch keeps the QCP", () => {

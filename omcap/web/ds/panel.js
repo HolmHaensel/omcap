@@ -48,7 +48,8 @@ const ROLE_NOTE = {
 
 /**
  * mountControlPanel(host, opts)
- *   title, connection {kind:"usb"|"wifi", label?}, mode ("P"|"A"|"S"|"M"|...), settable: keys settable now
+ *   title, connection {kind:"usb"|"wifi", label?}, mode ("P"|"A"|"S"|"M"|...), modeNote (how the mode is changed on
+ *   this connection), settable: keys settable now
  *   values:  {aperture, shutter, iso, ev, wb, kelvin}: ValueState or null (one set for QCP and SCP)
  *   wb:      {options, kelvinNote?}: WB options (with group "custom" for WB 1-4 / CWB); Kelvin from values.kelvin
  *   tiles:   SCP tiles [{key, icon, label, short?, redundant?, value? | state+fmt?, available, reason?,
@@ -59,6 +60,7 @@ const ROLE_NOTE = {
  */
 export function mountControlPanel(host, opts) {
   const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, settable: [], tiles: [], ...opts };
+  o.wb = { options: [], ...o.wb };
   const root = el("section", "qp-panel qp-ucp");
   root.setAttribute("aria-label", "Control panel");
   host.appendChild(root);
@@ -157,7 +159,7 @@ export function mountControlPanel(host, opts) {
     if (k === "mode") {
       const big = el("output", "qp-big qp-num", o.mode || "–");
       instHost.append(el("div", "qp-active-label", "MODE"), big,
-        el("p", "qp-ucp-note", o.modeNote || "Set on the camera's mode dial; the app does not change it."));
+        el("p", "qp-ucp-note", o.modeNote || "Set on the camera's mode dial."));
       return { render() { big.textContent = o.mode || "–"; }, crown: () => 0, destroy() {} };
     }
     const t = tile(k);
@@ -231,7 +233,13 @@ export function mountControlPanel(host, opts) {
   let drawn = "";
   function render() {
     const key = JSON.stringify([o.panel, o.labels, slots(), o.tiles.map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant])]);
-    if (key !== drawn) { drawn = key; (o.panel === "qcp" ? drawQcp : drawScp)(); }
+    if (key !== drawn) {
+      // Redrawing the overview keeps keyboard focus on the same position or tile
+      const had = over.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+      drawn = key;
+      (o.panel === "qcp" ? drawQcp : drawScp)();
+      if (had) over.querySelector(`[data-key="${had}"]`)?.focus();
+    }
     root.dataset.panel = o.panel;
     root.dataset.instrument = active ? "open" : "closed";
     for (const [p, b] of Object.entries(tabBtn)) {
@@ -272,7 +280,7 @@ export function mountControlPanel(host, opts) {
       }
       b.dataset.role = role;
       b.disabled = role === "unavailable";
-      b.title = role === "settable" ? "" : (k === "mode" ? "Set on the camera's mode dial" : ROLE_NOTE[role]);
+      b.title = role === "settable" ? "" : (k === "mode" ? (o.modeNote || "Set on the camera's mode dial") : ROLE_NOTE[role]);
       b.setAttribute("aria-label", `${k === "mode" ? "Mode" : EXPO[k].label}: ${v.textContent}${role === "settable" ? "" : ` (${b.title.toLowerCase()})`}`);
       b.classList.toggle("selected", k === active);
     }
