@@ -16,6 +16,7 @@ PARITY = {
     "share_order": (False, True),  # Wi-Fi share order CGI
     "poweroff": (False, True),     # Wi-Fi turn-off CGI
     "focus_tone": (False, True),   # tone after Wi-Fi tap AF
+    "power_zoom": (False, True),   # Wi-Fi exec_takemisc ctrlzoom; E-M1 I has no USB 0x948D OpticalZoomDrive (REQ-F22)
 }
 
 

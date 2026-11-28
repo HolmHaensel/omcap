@@ -33,6 +33,8 @@ READ_CGIS = {
 }
 RESIZE_SIZES = ("1024", "1600", "1920", "2048")  # as in the command list
 SHUTTER_STEPS = {"1stpush", "2ndpush", "1st2ndpush", "2nd1strelease", "2ndrelease", "1strelease"}
+ZOOM_MOVES = {"widemove", "telemove", "off", "wideterm", "teleterm"}  # exec_takemisc ctrlzoom (REQ-F22)
+ZOOM_TERM_TIMEOUT = 15  # wideterm/teleterm only reply on arrival (~3 s on 14-42 EZ; longer lenses may need more)
 
 
 class WriteBlocked(Exception):
@@ -151,13 +153,13 @@ class Camera:
         with self._lock, self._open(name + ".cgi", query, timeout=timeout) as r:
             return r.read()
 
-    def write(self, cgi, data=None, **query):
+    def write(self, cgi, data=None, timeout=None, **query):
         name = cgi[:-4] if cgi.endswith(".cgi") else cgi
         if not self.allow_write:
             raise WriteBlocked("Writing not enabled (--allow-write)")
         if not self.supports(name):
             raise CameraError("%s is not in the camera's command list" % name)
-        with self._lock, self._open(name + ".cgi", query, data) as r:
+        with self._lock, self._open(name + ".cgi", query, data, timeout=timeout) as r:
             return r.read()
 
     def fetch_file(self, path, dest, chunk=1 << 16):
@@ -331,6 +333,17 @@ class Camera:
 
     def stop_liveview(self):
         return self.write("exec_takemisc", com="stopliveview")
+
+    def zoom(self, move):
+        """Electronic zoom for power zoom lenses (Wi-Fi only, REQ-F22).
+
+        widemove / telemove start moving (~0.03 s reply) until zoom("off") is sent;
+        wideterm / teleterm drive to the wide or tele end and only reply on arrival (~3 s on 14-42 EZ).
+        """
+        if move not in ZOOM_MOVES:
+            raise CameraError("Unknown zoom move: %r" % move)
+        timeout = max(self.timeout, ZOOM_TERM_TIMEOUT) if move in ("wideterm", "teleterm") else None
+        return self.write("exec_takemisc", timeout=timeout, com="ctrlzoom", move=move)
 
     def af_focus(self, fx, fy):
         """Touch AF. fx, fy: position in the live image as a fraction 0..1.

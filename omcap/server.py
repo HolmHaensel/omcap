@@ -50,7 +50,11 @@ LV_PORT = 5555
 MIN_INTERVAL = 5  # one shot takes about 4 s (focus, release, save)
 
 WIFI_FEATURES = ["liveview", "lvsize", "af_area", "stages", "scp", "time_lapse", "ae_bkt", "movie",
-                 "long", "playback", "transfer", "share_order", "poweroff", "focus_tone", "star_af"]
+                 "long", "playback", "transfer", "share_order", "poweroff", "focus_tone", "star_af",
+                 "power_zoom"]
+POWER_ZOOM_MAX_S = 10.0  # safety cap: stop continuous zoom if a client release is lost (REQ-F22)
+zoom_lock = threading.Lock()
+zoom_state = {"moving": None, "token": 0, "timer": None}
 
 cam = None   # active connection, None before the choice on the start screen
 live = None
@@ -232,6 +236,7 @@ def disconnect():
         except (CameraError, WriteBlocked):
             pass
         state["movie"] = None
+    _stop_power_zoom()
     try:
         if live.running:
             cam.stop_liveview()
@@ -299,12 +304,109 @@ def set_af_area(mode, field):
 
 
 # --- Shooting sequences ------------------------------------------------------
-def ensure_idle():
+def ensure_idle(allow_zoom=False):
     if state["indexing"]:
         raise CameraError("Reading the card index, please wait")
     if (cam.stage or state["take"] or state["movie"] or job["running"]
-            or star_af_state["running"] or state["play"] is not None):
+            or star_af_state["running"] or state["play"] is not None
+            or (not allow_zoom and zoom_state["moving"] is not None)):
         raise CameraError("Camera is busy")
+
+
+def _cancel_zoom_timer():
+    t = zoom_state["timer"]
+    if t is not None:
+        t.cancel()
+        zoom_state["timer"] = None
+
+
+def _power_zoom_timeout(c, token):
+    with zoom_lock:
+        if zoom_state["token"] != token or zoom_state["moving"] not in ("widemove", "telemove"):
+            return
+        zoom_state["moving"] = None
+        zoom_state["timer"] = None
+    if cam is c and conn_type == "wifi" and getattr(c, "allow_write", False):
+        try:
+            c.zoom("off")
+            print("Wi-Fi: power zoom stopped automatically after %.0f s" % POWER_ZOOM_MAX_S, flush=True)
+        except (CameraError, WriteBlocked) as e:
+            print("Wi-Fi: power zoom auto-stop failed (%s)" % e, flush=True)
+
+
+def _stop_power_zoom():
+    """Stop any running continuous power zoom (cleanup on disconnect, live view stop, playback, power off)."""
+    with zoom_lock:
+        was_cont = zoom_state["moving"] in ("widemove", "telemove")
+        zoom_state["token"] += 1
+        zoom_state["moving"] = None
+        _cancel_zoom_timer()
+    if was_cont and cam is not None and conn_type == "wifi" and getattr(cam, "allow_write", False):
+        try:
+            cam.zoom("off")
+        except (CameraError, WriteBlocked):
+            pass
+
+
+def power_zoom(move):
+    """Electronic zoom for power zoom lenses over Wi-Fi (REQ-F22).
+
+    Continuous moves (widemove/telemove) arm a server-side watchdog (POWER_ZOOM_MAX_S)
+    so a lost release from the browser never leaves the lens running.
+    """
+    if conn_type != "wifi":
+        raise CameraError("Power zoom only over Wi-Fi (no USB command)")
+    if move not in ("widemove", "telemove", "off", "wideterm", "teleterm"):
+        raise CameraError("Unknown zoom move: %r" % move)
+    if move == "off":
+        with zoom_lock:
+            zoom_state["token"] += 1
+            zoom_state["moving"] = None
+            _cancel_zoom_timer()
+        cam.zoom("off")
+        return {"moving": None}
+    if not live.running:
+        raise CameraError("Start the live view first")
+    ensure_idle(allow_zoom=(move in ("widemove", "telemove")))
+    c = cam
+    with zoom_lock:
+        zoom_state["token"] += 1
+        token = zoom_state["token"]
+        zoom_state["moving"] = move
+        _cancel_zoom_timer()
+    if move in ("widemove", "telemove"):
+        try:
+            c.zoom(move)
+        except Exception:
+            with zoom_lock:
+                if zoom_state["token"] == token:
+                    zoom_state["moving"] = None
+            raise
+        need_off = False
+        with zoom_lock:
+            if zoom_state["token"] == token:
+                t = threading.Timer(POWER_ZOOM_MAX_S, _power_zoom_timeout, args=(c, token))
+                t.daemon = True
+                zoom_state["timer"] = t
+                t.start()
+            else:
+                # An off arrived while start was in flight: ensure the lens stops even if off ran first
+                need_off = True
+        if need_off:
+            try:
+                c.zoom("off")
+            except (CameraError, WriteBlocked):
+                pass
+            return {"moving": None}
+        return {"moving": move}
+    # wideterm / teleterm: blocks until the lens arrives at the end (~3 s on 14-42 EZ)
+    try:
+        c.zoom(move)
+    finally:
+        with zoom_lock:
+            if zoom_state["token"] == token:
+                zoom_state["moving"] = None
+    return {"moving": None}
 
 
 def start_index(c):
@@ -328,6 +430,7 @@ def power_off():
     """Switch the camera off via Wi-Fi and return to the start screen."""
     if conn_type != "wifi":
         raise CameraError("Only available over Wi-Fi")
+    _stop_power_zoom()
     ensure_idle()
     # check first so that a real error is not swallowed as "Wi-Fi gone"
     if not cam.allow_write:
@@ -360,7 +463,7 @@ def _wifi_paused(c, gen, held=False):
     """True when the watchdog must not act: another connection, live view off or flowing, or paused on purpose."""
     return (cam is not c or wifi_watch["gen"] != gen or conn_type != "wifi" or not live.running
             or live.age is None or live.age < WIFI_STALL or (busy.locked() and not held) or state["pressing"] or state["take"]
-            or state["movie"] or job["running"] or state["play"] is not None or c.stage)
+            or state["movie"] or job["running"] or state["play"] is not None or c.stage or zoom_state["moving"] is not None)
 
 
 def wifi_check(c, gen):
@@ -1190,6 +1293,7 @@ def playback(enter):
     if enter:
         if state["play"] is not None:
             return
+        _stop_power_zoom()
         ensure_idle()
         resume = live.running
         if resume:
@@ -1244,11 +1348,19 @@ def usb_lens():
             info = lens(path)
         except (CameraError, OSError):
             info = None
-    if info is None or not info.get("focal_min"):
-        try:
-            lo, hi, now = cam.lens_focal()
-            info = dict(info or {}, focal_min=lo or now, focal_max=hi or now, focal=now)
-        except CameraError as e:
+    try:
+        lo, hi, now = cam.lens_focal()
+        if info is None:
+            info = {"focal_min": lo or now, "focal_max": hi or now, "focal": now}
+        else:
+            info = dict(info)
+            if not info.get("focal_min"):
+                info["focal_min"] = lo or now
+                info["focal_max"] = hi or now
+            if now:
+                info["focal"] = now
+    except CameraError as e:
+        if info is None:
             print("USB lens: d04a not readable:", e)
     return info
 
@@ -1324,6 +1436,17 @@ def note_client(v):
     return v
 
 
+def _live_info():
+    if hasattr(live, "live_values"):
+        return live.live_values()
+    fn = getattr(cam, "live_focal", None)
+    if conn_type == "usb" and callable(fn):
+        focal = fn()
+        if focal:
+            return {"focal": focal}
+    return None
+
+
 def public_state():
     now = time.time()
     return {
@@ -1336,8 +1459,8 @@ def public_state():
         "transfer_error": state["transfer_error"], "hsl_error": hsl_auto["error"],
         "take": now - state["take"] if state["take"] else None,
         "movie": now - state["movie"]["since"] if state["movie"] else None,
-        # Wi-Fi only: values the camera sends with every live view frame (REQ-F29)
-        "lvinfo": live.live_values() if hasattr(live, "live_values") else None,
+        # Wi-Fi: values with every live view frame (REQ-F29); USB: current focal length via PTP 0x1015 on d04a (REQ-F08)
+        "lvinfo": _live_info(),
         # USB: time the mode dial was last turned (the session was rebuilt, values are new)
         "mode_at": getattr(cam, "mode_changed_at", None),
         "fast_n": state["fast_n"] if conn_type == "usb" and state["last_shot_jpeg"] else 0,
@@ -1346,6 +1469,7 @@ def public_state():
         "loupe_x": getattr(cam, "loupe_x", None), "loupe_y": getattr(cam, "loupe_y", None),  # wanted centre, for pages that follow
         "loupe_owner": getattr(cam, "loupe_owner", None),
         "loupe_owner_live": time.monotonic() - client_seen.get(getattr(cam, "loupe_owner", None), -1e9) < CLIENT_LIVE_S,  # is that page still open?
+        "power_zoom": zoom_state["moving"],
         "star_af": dict(star_af_state),
         "props_rev": state["props_rev"],  # a page reloads the settings when this changes (e.g. set by MCP)
         "mcp_n": state["mcp_n"], "mcp_log": state["mcp_log"],
@@ -1759,6 +1883,7 @@ class Handler(BaseHTTPRequestHandler):
                 cam.set_mode("rec", b.get("lvqty", "0800x0600") if conn_type == "wifi" else b.get("lvqty"))
                 start_live()
             else:
+                _stop_power_zoom()
                 cam.stop_liveview()
                 live.stop()
         elif path == "/api/mode":
@@ -1813,6 +1938,8 @@ class Handler(BaseHTTPRequestHandler):
                     priority=b.get("priority", "speed"),
                 )
             return {"star_af": dict(star_af_state)}
+        elif path == "/api/powerzoom":
+            return power_zoom(b.get("move"))
         elif path == "/api/loupe":
             if conn_type != "usb":
                 raise CameraError("Zoom AF only over USB (no Wi-Fi command)")
