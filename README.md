@@ -87,9 +87,10 @@ More in [Start and stop](#start-and-stop).
 
 Every feature with details and test notes: **[FEATURES.md](FEATURES.md)**.
 
-**Not possible with the E-M1 Mark I:** level gauge, AF Area, Focus Stacking, Color Creator and the focus ring over Wi-Fi;
-setting the shooting mode over USB – the camera has no command for it (USB colour rings for Partial Color and Color Creator
-appear only when the firmware exposes their properties; stock bodies hide them).
+**Not possible with the E-M1 Mark I:** level gauge, AF Area, Focus Stacking and the focus ring over Wi-Fi;
+setting the shooting mode over USB – the camera has no command for it. Color Creator hue/saturation over Wi-Fi:
+no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only
+when the firmware exposes their properties; stock bodies hide them.
 
 **Planned:** Mac app with a menu bar icon, Windows over Wi-Fi, movie settings over USB, subject detection
 (face/eye) and film looks. Wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discussions).

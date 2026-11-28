@@ -3650,7 +3650,7 @@ function renderLayout(){
     });
   }
 }
-function commit(){const wasHidden=$('[data-id=scp]').hidden;saveLayout(layout);applyLayout();renderLayout();if(isUsb&&wasHidden&&!$('[data-id=scp]').hidden)props()}
+function commit(){saveLayout(layout);applyLayout();renderLayout()}
 $('#layoutBtn').onclick=()=>{renderLayout();$('#layoutDlg').showModal()};
 $('#layoutReset').onclick=()=>{layout={};commit()};
 

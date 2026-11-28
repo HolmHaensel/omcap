@@ -246,15 +246,7 @@ CC_SAT_MIN, CC_SAT_MAX = -4, 3
 PC_HUE_MIN, PC_HUE_MAX = 0, 17
 CC_SAT_RAW = tuple(str(s & 0xFFFF) for s in range(CC_SAT_MIN, CC_SAT_MAX + 1))
 PC_HUE_RAW = tuple(str(i) for i in range(PC_HUE_MIN, PC_HUE_MAX + 1))
-COLORPHASE_NAMES = {
-    "step0": "Yellow", "step1": "Amber", "step2": "Orange", "step3": "Red",
-    "step4": "Crimson", "step5": "Pink", "step6": "Magenta", "step7": "Purple",
-    "step8": "Violet", "step9": "Blue", "step10": "Azure", "step11": "Sky blue",
-    "step12": "Cyan", "step13": "Turquoise", "step14": "Spring green", "step15": "Green",
-    "step16": "Lime", "step17": "Yellow-green",
-}
-CC_HUE_NAMES = {str(i): "Hue %d" % i for i in range(CC_HUE_MIN, CC_HUE_MAX + 1)}
-CC_SAT_NAMES = {str(s): ("±0" if s == 0 else "%+d" % s) for s in range(CC_SAT_MIN, CC_SAT_MAX + 1)}
+from .color_names import CC_HUE_NAMES, CC_SAT_NAMES, COLORPHASE_NAMES
 
 
 def _is_cc_hue_widget(w, gp):
@@ -504,6 +496,8 @@ class UsbCamera:
     _mode = None  # (d006, writable flags) seen by the last change poll
     live = None  # UsbLive (class default: objects built without __init__)
     _poll_failed = 0  # change polls failed in a row (3: back to the event check and session rebuild)
+    _cc_ok = None  # per-session cache for modded Color Creator descriptors (d0b4/d0b5); None = unchecked
+    _pc_ok = None  # per-session cache for modded Partial Color descriptor (d0b3); None = unchecked
 
     # setting named as over Wi-Fi -> gphoto name, display names from the choice values
     PROPS = {
@@ -547,6 +541,7 @@ class UsbCamera:
         self._lock = threading.Lock()
         self._hold, self._hold_lock = 0, threading.Lock()
         self.shooting = False  # short image dropouts are normal while shooting
+        self._reset_ring_cache()
         self._connect(backend)
         # libgphoto2 2.5.34 forces 1024x768 on every live image; newer versions (master 2.5.34.1,
         # 2026-11-12) keep a chosen size and offer the widget "liveviewsize" (REQ-F36)
@@ -574,7 +569,12 @@ class UsbCamera:
         self._c = self.gp.Camera()
         self._open()
 
+    def _reset_ring_cache(self):
+        self._cc_ok = None
+        self._pc_ok = None
+
     def _open(self, tries=4):
+        self._reset_ring_cache()
         error = None
         for _ in range(tries):
             # The macOS service ptpcamerad claims the camera as soon as it is plugged in.
@@ -596,6 +596,7 @@ class UsbCamera:
     def release(self):
         """Close the session of a camera that is gone from USB; reopen() starts a fresh one later."""
         with self._lock:
+            self._reset_ring_cache()
             try:
                 self._c.exit()
             except Exception:  # noqa: BLE001 - the device is gone, every call may fail
@@ -621,6 +622,7 @@ class UsbCamera:
     def _reopen_locked(self, reason):
         # logged: a rebuilt session drops live view for ~9 s and loses libgphoto2's file index
         print("USB session reopened (%s)" % reason, flush=True)
+        self._reset_ring_cache()
         try:
             self._c.exit()
         except self.gp.GPhoto2Error:
@@ -819,25 +821,33 @@ class UsbCamera:
     def _has_color_creator(self):
         if self.gone:
             raise CameraError("USB: camera not found")
+        if self._cc_ok is not None:
+            return self._cc_ok
         try:
-            return self._call(lambda: (
+            ok = self._call(lambda: (
                 _is_cc_hue_widget(self._c.get_single_config(CC_HUE_CODE), self.gp)
                 and _is_cc_sat_widget(self._c.get_single_config(CC_SAT_CODE), self.gp)
             ))
         except CameraError:
             if self.gone:
                 raise
-            return False
+            ok = False
+        self._cc_ok = bool(ok)
+        return self._cc_ok
 
     def _has_partial_color_hue(self):
         if self.gone:
             raise CameraError("USB: camera not found")
+        if self._pc_ok is not None:
+            return self._pc_ok
         try:
-            return self._call(lambda: _is_pc_hue_widget(self._c.get_single_config(PC_HUE_CODE), self.gp))
+            ok = self._call(lambda: _is_pc_hue_widget(self._c.get_single_config(PC_HUE_CODE), self.gp))
         except CameraError:
             if self.gone:
                 raise
-            return False
+            ok = False
+        self._pc_ok = bool(ok)
+        return self._pc_ok
 
     # --- Read ---------------------------------------------------------------
     def caminfo(self):

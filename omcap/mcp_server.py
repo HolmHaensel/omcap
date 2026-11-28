@@ -34,6 +34,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .color_names import CC_HUE_NAMES, CC_SAT_NAMES, COLORPHASE_NAMES
+
 from . import __version__
 
 DEFAULT_URL = "http://127.0.0.1:8765"
@@ -293,32 +295,15 @@ def _newest_jpg(images):
     return None
 
 
-# Readable names where the connection sends only codes (Wi-Fi WB, Picture Mode, Art filter, Partial Color);
-# same tables as FEATURES and I18N in index.html
-ART_FILTER_NAMES = {
-    "popart": "Pop Art", "fantasic_focus": "Soft Focus", "daydream": "Pale&Light Color",
-    "light_tone": "Light Tone", "rough_monochrome": "Grainy Film", "toy_photo": "Pin Hole",
-    "miniature": "Diorama", "cross_process": "Cross Process", "gentle_sepia": "Gentle Sepia",
-    "dramatic_tone": "Dramatic Tone", "ligne_clair": "Key Line", "pastel": "Watercolor",
-    "vintage": "Vintage", "partcolor": "Partial Color",
-}
+# Readable names where the connection sends only codes (Wi-Fi WB, colour rings);
+# same tables as FEATURES.wbvalue in index.html and omcap/usb_camera.py
 DEFAULT_NAMES = {
     "wbvalue": {"0": "AUTO", "18": "5300K", "16": "7500K", "17": "6000K", "20": "3000K", "35": "4000K",
                 "64": "Underwater", "23": "5500K Flash", "256": "One-touch 1", "257": "One-touch 2",
                 "258": "One-touch 3", "259": "One-touch 4", "512": "CWB"},
-    "colortone": {"ifinish": "i-Enhance", "vivid": "Vivid", "natural": "Natural", "flat": "Muted",
-                  "portrait": "Portrait", "monotone": "Monotone", "custom": "Custom", "eportrait": "e-Portrait",
-                  "underwater": "Underwater", "colorcreator": "Color Creator", **ART_FILTER_NAMES},
-    "artfilter": {**ART_FILTER_NAMES, "program": "ART BKT"},
-    "colorphase": {
-        "step0": "Yellow", "step1": "Amber", "step2": "Orange", "step3": "Red",
-        "step4": "Crimson", "step5": "Pink", "step6": "Magenta", "step7": "Purple",
-        "step8": "Violet", "step9": "Blue", "step10": "Azure", "step11": "Sky blue",
-        "step12": "Cyan", "step13": "Turquoise", "step14": "Spring green", "step15": "Green",
-        "step16": "Lime", "step17": "Yellow-green",
-    },
-    "colorcreatorhue": {str(i): "Hue %d" % i for i in range(30)},
-    "colorcreatorsat": {str(s): ("±0" if s == 0 else "%+d" % s) for s in range(-4, 4)},
+    "colorphase": COLORPHASE_NAMES,
+    "colorcreatorhue": CC_HUE_NAMES,
+    "colorcreatorsat": CC_SAT_NAMES,
 }
 
 
@@ -393,11 +378,8 @@ def _resolve_setting_value(entry, wanted):
     for c in choices:
         if c.lower() == low:
             return c
-    # Strip common prefixes like "f/", "iso ", or "vivid " (camera display "Vivid +2", E-M1 manual p.60)
-    stripped = (low[2:].strip() if low.startswith("f/")
-                else low[4:].strip() if low.startswith("iso ")
-                else low[6:].strip() if low.startswith("vivid ")
-                else low)
+    # Strip common prefixes like "f/" or "iso "
+    stripped = low[2:].strip() if low.startswith("f/") else (low[4:].strip() if low.startswith("iso ") else low)
     if stripped == "±0":
         stripped = "0"
     for c in choices:

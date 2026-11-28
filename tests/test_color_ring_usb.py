@@ -107,38 +107,81 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
         # Never write to PixelSet2/3/4 on a stock body
         self.assertEqual([op for op in fake.ops if op[0] == "set"], [])
 
-    def test_missing_or_partial_or_readonly_descriptors_stay_hidden(self):
-        # Missing d0b3..d0b5 altogether
-        cam_none, _ = _make_usb_cam({})
-        p_none = cam_none.props()
-        self.assertNotIn("colorcreatorhue", p_none)
-        self.assertNotIn("colorphase", p_none)
-
-        # Read-only range {0, 29, 1} (like d0e2) must not trigger Color Creator
+    def test_descriptor_gating_cases(self):
         ro = _modded_rows()
         ro[0xD0B4]["writable"] = False
-        cam_ro, _ = _make_usb_cam(ro)
-        self.assertNotIn("colorcreatorhue", cam_ro.props())
-        self.assertNotIn("colorcreatorsat", cam_ro.props())
-
-        # Mismatched d0b5 enum (e.g. stock [1, 2]) hides both Color Creator controls
         half = _modded_rows()
         half[0xD0B5] = {"type": 4, "writable": True, "value": 1, "enum": [1, 2]}
-        cam_half, fake_half = _make_usb_cam(half)
-        self.assertNotIn("colorcreatorhue", cam_half.props())
-        self.assertNotIn("colorcreatorsat", cam_half.props())
-        with self.assertRaises(CameraError):
-            cam_half.set_prop("colorcreatorhue", 5)
-        self.assertEqual([op for op in fake_half.ops if op[0] == "set"], [])
-
-        # Earlier cc-only build (d0b4/d0b5 modded, d0b3 stock [1]): Color Creator shown, Partial Color hidden
         cc_only = _modded_rows()
         cc_only[0xD0B3] = {"type": 4, "writable": True, "value": 1, "enum": [1]}
-        cam_cc, _ = _make_usb_cam(cc_only)
-        p_cc = cam_cc.props()
-        self.assertIn("colorcreatorhue", p_cc)
-        self.assertIn("colorcreatorsat", p_cc)
-        self.assertNotIn("colorphase", p_cc)
+
+        cases = [
+            ("missing", {}, False, False),
+            ("stock", _stock_rows(), False, False),
+            ("readonly_d0b4", ro, False, True),
+            ("mismatched_d0b5", half, False, True),
+            ("cc_only", cc_only, True, False),
+            ("full_mod", _modded_rows(), True, True),
+        ]
+        for label, rows, want_cc, want_pc in cases:
+            with self.subTest(case=label):
+                cam, fake = _make_usb_cam(rows)
+                props = cam.props()
+                self.assertEqual("colorcreatorhue" in props, want_cc)
+                self.assertEqual("colorcreatorsat" in props, want_cc)
+                self.assertEqual("colorphase" in props, want_pc)
+                if not want_cc:
+                    fake.ops.clear()
+                    with self.assertRaises(CameraError):
+                        cam.set_prop("colorcreatorhue", 5)
+                    self.assertEqual([op for op in fake.ops if op[0] == "set"], [])
+
+    def test_descriptor_check_cached_per_session_and_reset_on_rebuild(self):
+        cam, fake = _make_usb_cam(_modded_rows())
+        ring_codes = {0xD0B3, 0xD0B4, 0xD0B5}
+        p1 = cam.props()
+        self.assertIn("colorcreatorhue", p1)
+        self.assertIn("colorphase", p1)
+        self.assertTrue(cam._cc_ok)
+        self.assertTrue(cam._pc_ok)
+
+        # Subsequent props() polls in the same session perform 0 descriptor reads for d0b3..d0b5,
+        # while still re-reading live 0x1015 values on every poll.
+        fake.ops.clear()
+        for _ in range(2):
+            p = cam.props()
+            self.assertIn("colorcreatorhue", p)
+            self.assertIn("colorphase", p)
+        descs = [code for op, code in (x[:2] for x in fake.ops) if op == "desc" and code in ring_codes]
+        gets = [code for op, code in (x[:2] for x in fake.ops) if op == "get" and code in ring_codes]
+        self.assertEqual(descs, [])
+        self.assertEqual(len(gets), 6)
+
+        # set_prop reuses cache (d0b5 is not queried when writing d0b4)
+        fake.ops.clear()
+        self.assertEqual(cam.set_prop("colorcreatorhue", 7), "7")
+        self.assertNotIn(("desc", 0xD0B5), fake.ops)
+
+        # Resetting cache (as on _open / release / _reopen_locked) re-runs the descriptor check once
+        cam._reset_ring_cache()
+        fake.ops.clear()
+        cam.props()
+        cam.props()
+        descs_after = [code for op, code in (x[:2] for x in fake.ops) if op == "desc" and code in ring_codes]
+        self.assertEqual(sorted(descs_after), [0xD0B3, 0xD0B4, 0xD0B5])
+
+        # release() clears the cache too
+        cam.release()
+        self.assertIsNone(cam._cc_ok)
+        self.assertIsNone(cam._pc_ok)
+
+        # Stock body cached False refuses set_prop without touching USB
+        stock_cam, stock_fake = _make_usb_cam(_stock_rows())
+        stock_cam.props()
+        stock_fake.ops.clear()
+        with self.assertRaises(CameraError):
+            stock_cam.set_prop("colorcreatorhue", 5)
+        self.assertEqual(stock_fake.ops, [])
 
     def test_modded_body_reads_live_0x1015_when_panel_opens(self):
         # Descriptor (0x1014) still holds session-start 0s, while body changed to hue 10, sat -2, step 12
@@ -452,6 +495,11 @@ class McpColorRings(unittest.TestCase):
         return client, res, _json_payload(res) if not res.get("isError") else res["content"][0]["text"]
 
     def test_choices_offers_rings_only_when_detected_and_mode_matches(self):
+        # Single source of truth for colour ring name tables
+        self.assertIs(mcp_server.DEFAULT_NAMES["colorphase"], usb_camera.COLORPHASE_NAMES)
+        self.assertIs(mcp_server.DEFAULT_NAMES["colorcreatorhue"], usb_camera.CC_HUE_NAMES)
+        self.assertIs(mcp_server.DEFAULT_NAMES["colorcreatorsat"], usb_camera.CC_SAT_NAMES)
+
         # Modded USB in Color Creator (34049): Color Creator offered, removed from body_only; Partial Color hidden
         _, _, cc = self._call({"/api/props": self.MODDED_PROPS}, "camera_settings", {"choices": True}, allow_write=False)
         self.assertIn("colorcreatorhue", cc["selectable"])
@@ -477,11 +525,11 @@ class McpColorRings(unittest.TestCase):
 
     def test_configure_dry_run_and_apply_for_modded_and_stock(self):
         usb_status = {"type": "usb", "allow_write": True}
-        # Dry-run in Color Creator resolves human labels ("Hue 10", "Vivid +2") without posting
+        # Dry-run in Color Creator resolves human labels ("Hue 10", "+2") without posting
         client, res, plan = self._call(
             {"/api/status": usb_status, "/api/props": self.MODDED_PROPS},
             "camera_configure",
-            {"settings": {"colorcreatorhue": "Hue 10", "colorcreatorsat": "Vivid +2"}},
+            {"settings": {"colorcreatorhue": "Hue 10", "colorcreatorsat": "+2"}},
         )
         self.assertFalse(res["isError"])
         self.assertTrue(plan["dry_run"])
