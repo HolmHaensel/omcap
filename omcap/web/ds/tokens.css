@@ -9,6 +9,8 @@
    a second source: they describe the current page and go away with the migration).
    One component set for all themes: set data-qp-theme="dark|daylight|astro" on any container. */
 
+/* Inter 4.1 variable (rsms/inter, SIL Open Font License 1.1, see fonts/Inter-OFL.txt), bundled so every device shows
+   the same type (weights 300/400/500, tabular figures). The bundled file comes first, so the version is fixed. */
 @font-face {
   font-family: "Inter";
   font-style: normal;

@@ -139,7 +139,6 @@ export function createFeedback(opts = {}) {
   let silent = false;
   const now = opts.now || (() => (typeof performance !== "undefined" ? performance.now() : Date.now()));
   const log = [];          // the last 200 pulses (for inspection)
-  let total = 0;            // all pulses since start
   let lastSound = -1e9;
 
   const playClick = opts.audio || makeClick();
@@ -153,7 +152,6 @@ export function createFeedback(opts = {}) {
   return {
     get settings() { return { ...settings }; },
     get silent() { return silent; },
-    get total() { return total; },
     log,
     set(next) {
       settings = { ...settings, ...next };
@@ -169,7 +167,6 @@ export function createFeedback(opts = {}) {
         ev.sound = true;
       }
       if (settings.haptic && source !== "crown-native") { buzz(8); ev.haptic = true; }
-      total += 1;
       log.push(ev);
       if (log.length > 200) log.shift();
       return ev;

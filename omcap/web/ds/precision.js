@@ -443,6 +443,15 @@ export function mountScale(host, opts) {
 
   // Variant in use: Fixed Range falls back to Center Lock while the whole list does not fit the width.
   let used = o.variant;
+
+  // While a shutter mode is active, the first turn of the scale (key, wheel, drag, tap on the marked time) only
+  // goes back to the last numeric time; the next turn steps on from there.
+  function backToTime(source) {
+    if (viewIndexOf(fullIndex()) >= 0) return false;
+    choose(split.numeric[engine.index], source);
+    return true;
+  }
+
   function computeXs() {
     const base = scaleLayout(view(), step());
     const pad = o.ends ? 36 : 24;
@@ -534,8 +543,10 @@ export function mountScale(host, opts) {
     const dx = e.clientX - pointer.x;
     if (!pointer.moved && Math.abs(dx) <= 4) return;
     pointer.moved = true;
+    const src = e.pointerType === "touch" ? "touch" : "drag";
+    if (backToTime(src)) pointer = { ...pointer, x: e.clientX, startX: xs[engine.index] };
     // The finger position picks the nearest real stop; every stop in between is passed as a detent.
-    engine.dragToIndex(nearestStop(xs, dragToX(pointer.startX, dx, used)), e.pointerType === "touch" ? "touch" : "drag");
+    engine.dragToIndex(nearestStop(xs, dragToX(pointer.startX, e.clientX - pointer.x, used)), src);
   });
   const end = () => {
     if (!pointer) return;
@@ -546,8 +557,7 @@ export function mountScale(host, opts) {
       if (t) {
         const vi = +t.dataset.i;
         // From a mode back to the same numeric value: no detent travelled, but a new choice
-        if (vi === engine.index && viewIndexOf(fullIndex()) < 0) choose(split.numeric[vi], "tap");
-        else engine.jump(vi, "tap");
+        if (!(vi === engine.index && backToTime("tap"))) engine.jump(vi, "tap");
       }
     }
     render();
@@ -556,14 +566,18 @@ export function mountScale(host, opts) {
   root.addEventListener("pointercancel", end);
   root.addEventListener("wheel", (e) => {
     e.preventDefault();
+    if (backToTime("wheel")) return;
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     engine.wheel(e.deltaMode === 1 ? d * 16 : d, "wheel");
   }, { passive: false });
   root.addEventListener("keydown", (e) => {
     const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-    if (k) { e.preventDefault(); engine.step(k, "key"); }
-    else if (e.key === "Home") { e.preventDefault(); engine.jump(0, "key"); }
-    else if (e.key === "End") { e.preventDefault(); engine.jump(split.numeric.length - 1, "key"); }
+    const to = k ? null : { Home: 0, End: split.numeric.length - 1 }[e.key];
+    if (!k && to === undefined) return;
+    e.preventDefault();
+    if (backToTime("key")) return;
+    if (k) engine.step(k, "key");
+    else engine.jump(to, "key");
   });
   // Mode access: a categorical choice inside the same instrument. It only sets the shutter mode; no exposure.
   modeRow.addEventListener("click", (e) => {
@@ -864,7 +878,7 @@ export function mountRelative(host, opts) {
 
 export const QCP_PARAMS = [
   { key: "aperture", label: "APERTURE", kind: "aperture", scaleFmt: (s) => s.label },
-  { key: "shutter", label: "SHUTTER", kind: "shutter", scaleFmt: (s) => (/"$/.test(s.label) ? `${s.label.slice(0, -1)} s` : s.label) },
+  { key: "shutter", label: "SHUTTER", kind: "shutter", scaleFmt: (s) => { const f = formatValue("shutter", s); return f.unit ? `${f.text} ${f.unit}` : s.label; } },
   { key: "iso", label: "ISO", kind: "iso", scaleFmt: (s) => s.label },
   { key: "ev", label: "EV", kind: "ev", scaleFmt: (s) => formatValue("ev", s).text },
 ].map((p) => ({ ...p, fmt: (s) => valueText(formatValue(p.kind, s)) }));
