@@ -306,6 +306,12 @@ a hardware or release OK. Sources: Icon Audit V4.2 (Figma 66:1611, V4.1 dropped)
   removed. qa-checker term notes (DRIVE MODE, AF TARGET, ASPECT RATIO vs the terms table) left for the Application
   Map; WB codes `wbvalue` 256-259/512 to be confirmed read-only on the body. impeccable-finish-reviewer asked for full
   page captures (`.impeccable/review/`, local) and has not reviewed yet.
+- Holm's review 2026-11-28: the WB preset row wraps instead of scrolling (CWB was hidden past the right edge);
+  every preset shows its Kelvin under the glyph where known (manual p.58), CWB its current value over USB, the
+  one-touch slots WB1-4 none (measured by the body, no Kelvin reported); the gallery QCP sample is now USB, so CWB
+  takes its Kelvin in the QCP (Wi-Fi case: SCP · WHITE BALANCE · WI-FI). Drive tile: manual term "Sequential
+  shooting/Self-timer" (p.57), shown short as SEQ./SELF-TIMER; AF TARGET and ASPECT RATIO kept; WB tile without
+  label. EV in the QCP stays off in the M sample (p.51). Fixed Range limit (6 px) to be tested on devices.
 - QA 2026-11-28 (gallery, browser, no camera): Dark, Daylight, Astro Red; widths 1280, 375 (mobile preset) and 200 px;
   QCP: WB → CWB → Kelvin arrow key → Sunny gave exactly the 3 simulated camera commands (wb, kelvin, wb); 3 theme
   switches 0 commands; SCP rows equal height (compact 56–76 px, labelled 72/85 px), 12 px padding, icons 24 px;

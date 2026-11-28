@@ -669,6 +669,7 @@ export function mountSelector(host, opts) {
     b.title = op.label;
     if (op.icon) b.appendChild(icon(op.icon, "qp-icon qp-option-icon"));
     else b.appendChild(el("span", "qp-option-text", op.short || op.label));
+    if ("caption" in op) b.appendChild(el("span", "qp-option-caption qp-num", op.caption || ""));
     b.appendChild(el("span", "qp-option-tick"));
     row.appendChild(b);
     return b;
@@ -709,7 +710,8 @@ export function mountSelector(host, opts) {
   const fitMode = () => { row.style.touchAction = overflows() ? "pan-x pan-y" : "pan-y"; row.classList.toggle("scrolls", overflows()); };
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fitMode) : null;
   ro?.observe(row);
-  const hitIndex = (x) => btns.findIndex((b) => { const r = b.getBoundingClientRect(); return x >= r.left && x < r.right; });
+  // Rows may wrap (White Balance): a hit needs both coordinates
+  const hitIndex = (x, y) => btns.findIndex((b) => { const r = b.getBoundingClientRect(); return x >= r.left && x < r.right && y >= r.top && y < r.bottom; });
 
   let drag = null;
   row.addEventListener("pointerdown", (e) => {
@@ -722,7 +724,7 @@ export function mountSelector(host, opts) {
     if (!drag) return;
     if (Math.abs(e.clientX - drag.x) > 6) drag.moved = true;
     if (!drag.moved || drag.scroll) return;
-    const hit = hitIndex(e.clientX);
+    const hit = hitIndex(e.clientX, e.clientY);
     if (hit >= 0) engine.dragToIndex(hit, e.pointerType === "touch" ? "touch" : "drag"); // one detent per option passed
   });
   row.addEventListener("pointerup", () => {
@@ -797,8 +799,12 @@ export function mountWbSelector(host, opts) {
   host.appendChild(root);
   const byValue = new Map(o.options.map((op) => [String(op.value), op]));
   const current = () => byValue.get(String(o.state.shown));
+  // Kelvin under every preset where it is known (manual p.58); CWB shows the body's current value (USB only);
+  // the one-touch slots WB1-4 are measured by the body and report no Kelvin: nothing is invented.
+  const caption = (op) => (typeof op.kelvin === "number" ? `${op.kelvin} K`
+    : isCustomWb(op) && o.kelvin ? `${o.kelvin.shown} K` : "");
   const sel = mountSelector(root, {
-    state: o.state, options: o.options, label: o.label, feedback: o.feedback, detent: o.detent,
+    state: o.state, options: o.options.map((op) => ({ ...op, caption: caption(op) })), label: o.label, feedback: o.feedback, detent: o.detent,
     display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote, o.state.phase),
     onRequest: (v, src) => { o.onRequest?.("wb", v, src); sync(); },
   });
@@ -806,11 +812,15 @@ export function mountWbSelector(host, opts) {
   root.appendChild(kBox);
   let kScale = null;
   function sync() {
+    for (const b of root.querySelectorAll(".qp-option")) {
+      const c = b.querySelector(".qp-option-caption");
+      if (c) c.textContent = caption(byValue.get(b.dataset.value));
+    }
     const want = isCustomWb(current()) && !!o.kelvin;
     if (want && !kScale) {
       kScale = mountScale(kBox, { state: o.kelvin, label: "Custom WB", kind: "kelvin", variant: "center",
         format: (s) => s.label, feedback: o.feedback, detent: o.detent,
-        onRequest: (v, src) => { o.onRequest?.("kelvin", v, src); sel.render(); } });
+        onRequest: (v, src) => { o.onRequest?.("kelvin", v, src); sel.render(); sync(); } });
     } else if (!want && kScale) { kScale.destroy(); kScale = null; }
     kBox.hidden = !want;
   }
@@ -1089,7 +1099,7 @@ export function mountSCP(host, opts) {
       b.dataset.key = t.key;
       const val = el("span");
       b.append(icon(t.icon), val);
-      if (o.labels && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.label));
+      if (o.labels && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.short || t.label)); // short form of the manual term
       grid.appendChild(b);
       items.set(`t:${t.key}`, { b, val, cls: "qp-scp-tile-value" });
     }
@@ -1099,7 +1109,7 @@ export function mountSCP(host, opts) {
   }
 
   function render() {
-    const next = JSON.stringify([o.title, o.connection, !!o.labels, (o.exposure || []).map((x) => [x.key, x.label]), (o.tiles || []).map((t) => [t.key, t.icon, t.label, !!t.redundant])]);
+    const next = JSON.stringify([o.title, o.connection, !!o.labels, (o.exposure || []).map((x) => [x.key, x.label]), (o.tiles || []).map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant])]);
     if (next !== shape) { shape = next; build(); }
     for (const x of o.exposure || []) {
       const it = items.get(`e:${x.key}`);

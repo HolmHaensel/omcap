@@ -191,7 +191,11 @@
    the Custom WB scale only under CWB */
 .qp-wb-selector { display: grid; gap: 12px; }
 .qp-wb-selector .qp-option-icon, .qp-wb-selector .qp-icon-primary { width: 40px; height: 40px; }
-.qp-wb-selector .qp-selector-row { grid-auto-columns: minmax(48px, 1fr); }
+/* every preset in view: the row wraps instead of scrolling, so CWB is never hidden past the edge */
+.qp-wb-selector .qp-selector-row { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); row-gap: 12px;
+  overflow: visible; }
+.qp-option-caption { font: var(--qp-label-s); color: var(--qp-muted); min-height: 1.2em; white-space: nowrap; }
+.qp-option.active .qp-option-caption { color: var(--qp-accent); }
 .qp-wb-selector .qp-selector-big .qp-unit { color: var(--qp-muted); }
 
 /* Relative control (focus steps; no absolute position) */

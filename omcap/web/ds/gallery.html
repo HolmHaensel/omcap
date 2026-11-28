@@ -287,7 +287,8 @@ for (const p of QCP_PARAMS) {
 const wbOptions = WB.presets.map((p) => ({ value: p.key, label: p.label, short: p.short, icon: p.icon, kelvin: p.kelvin }));
 const qcp = mountQCP($("#qcp"), {
   // Sample shooting mode M: exposure compensation is not available in M (manual p.51), so the EV position is off
-  connection: { kind: "wifi" }, values: { ...states, ev: null }, wb: { state: states.wb, options: wbOptions, kelvin: null, kelvinNote: "Kelvin over USB only" }, feedback: fb, // Wi-Fi: no Kelvin property
+  // USB sample: Custom WB takes its Kelvin value in the QCP (the Wi-Fi case without Kelvin is the SCP · WHITE BALANCE · WI-FI panel)
+  connection: { kind: "usb" }, values: { ...states, ev: null }, wb: { state: states.wb, options: wbOptions, kelvin: states.kelvin }, feedback: fb,
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`QCP action "${a}" (gallery: logged only, no camera call)`),
 });
@@ -310,7 +311,7 @@ const scpOpts = {
     { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET", available: true },
     { key: "wb", icon: "wb", state: states.wb, fmt: (s) => { const op = wbOptions.find((o) => o.value === s.value); const d = wbDisplay(op, states.kelvin).big; return isCustomWb(op) && typeof d === "object" ? `${d.text} K` : (op.short || op.label); }, label: "WHITE BALANCE", redundant: true, available: true },
     { key: "metering", icon: "metering-esp", value: "ESP", label: "METERING", available: true },
-    { key: "drive", icon: "drive", value: "Single", label: "DRIVE MODE", available: true },
+    { key: "drive", icon: "drive", value: "Single", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", available: true }, // manual p.57
     { key: "flash", icon: "flash", value: "Off", label: "FLASH", available: true },
     { key: "aspect", icon: "aspect", value: "4:3", label: "ASPECT RATIO", available: true },
     { key: "is", icon: "stabilizer", value: "S-IS AUTO", label: "IMAGE STABILIZER", available: true },
