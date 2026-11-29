@@ -54,6 +54,19 @@ export function formatText(types = []) {
   return types.join(" + ");
 }
 
+/**
+ * Sweep / range selection (P0, Soll-Ist §6): the shots from `from` to `to` in Index order (either direction) all get the same
+ * state, `add` = selected. `base` is the selection before the gesture, so sweeping back shrinks the range again. Returns a new Set.
+ */
+export function sweepRange(ids, base, from, to, add) {
+  const out = new Set(base);
+  let i = ids.indexOf(from), j = ids.indexOf(to);
+  if (i < 0 || j < 0) return out;
+  if (i > j) [i, j] = [j, i];
+  for (let k = i; k <= j; k++) if (add) out.add(ids[k]); else out.delete(ids[k]);
+  return out;
+}
+
 const STATES = [
   ["status-pending", "Pending", "sent, waiting for the readback (never shown as confirmed)"],
   ["status-failed", "Failed", "not taken; the last confirmed value stays"],
@@ -76,7 +89,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   // Spoken marks follow the visible ones (Protect only with a proven readback on this connection)
   const marksLabel = (shot) => shotMarks(shot, { protectReadback: !!protectReadback[st.connection] }).map((m) => m.label.toLowerCase());
   const months = () => [...new Set(shots.map((s) => (s.date || "").slice(0, 7)).filter(Boolean))];
-  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null, compact: false };
+  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null, compact: false, lastSel: null };
   const root = el("div", "qp-rv");
   const bar = el("div", "qp-rv-bar");
   const gridBtn = el("button", "qp-icon-btn qp-rv-grid");
@@ -185,7 +198,63 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     if (!calm.matches && body.animate) body.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
   }
   info.addEventListener("click", () => { st.details = !st.details; render(); });
-  select.addEventListener("click", () => { st.selecting = !st.selecting; if (!st.selecting) st.selected.clear(); render(); });
+  select.addEventListener("click", () => { st.selecting = !st.selecting; if (!st.selecting) { st.selected.clear(); st.lastSel = null; } render(); });
+
+  // Sweep selection (Select mode only, starting on a tile): drag across tiles selects the range from the first tile to the one under
+  // the pointer, with the opposite of the first tile's state. Mouse / pen: starts after 6 px. Touch: only when the first move is
+  // sideways (a vertical move scrolls; the body is `pan-y` while selecting). Near the top / bottom edge the surface scrolls along.
+  // Pointer capture sits on the root, which survives the re-render of the tiles; hit-testing goes by data-id.
+  const ids = shots.map((s) => s.id);
+  let sweep = null, suppressClick = false;
+  const tileAt = (x, y) => document.elementFromPoint?.(x, y)?.closest?.(".qp-rv-tile")?.dataset.id ?? null;
+  const scrollerOf = (n) => { for (; n && n !== document.body; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n; return null; };
+  body.addEventListener("pointerdown", (e) => {
+    if (!st.selecting || st.single || g || !e.isPrimary || e.button > 0) return;
+    const id = e.target.closest?.(".qp-rv-tile")?.dataset.id;
+    if (id) sweep = { id: e.pointerId, x: e.clientX, y: e.clientY, from: id, base: new Set(st.selected), add: !st.selected.has(id), on: false, touch: e.pointerType === "touch" };
+  });
+  root.addEventListener("pointermove", (e) => {
+    if (!sweep || e.pointerId !== sweep.id) return;
+    if (g) { endSweep(); return; }                                  // a second finger: the pinch wins
+    const dx = e.clientX - sweep.x, dy = e.clientY - sweep.y;
+    if (!sweep.on) {
+      if (Math.hypot(dx, dy) < (sweep.touch ? 8 : 6)) return;
+      if (sweep.touch && Math.abs(dy) > Math.abs(dx)) { sweep = null; return; }   // vertical: the finger scrolls
+      sweep.on = true;
+      sweep.scroller = scrollerOf(body);
+      try { root.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    }
+    e.preventDefault();
+    sweep.px = e.clientX; sweep.py = e.clientY;
+    apply();
+    if (!sweep.raf) sweep.raf = requestAnimationFrame(edgeScroll);
+  });
+  function apply() {
+    const to = tileAt(sweep.px, sweep.py);
+    if (!to || to === sweep.to) return;
+    sweep.to = to;
+    st.selected = sweepRange(ids, sweep.base, sweep.from, to, sweep.add);
+    st.lastSel = to;
+    render();
+  }
+  function edgeScroll() {
+    if (!sweep?.on) return;
+    sweep.raf = 0;
+    const sc = sweep.scroller;
+    if (sc) {
+      const r = sc.getBoundingClientRect(), edge = 48;
+      const v = sweep.py < r.top + edge ? -(r.top + edge - sweep.py) : sweep.py > r.bottom - edge ? sweep.py - (r.bottom - edge) : 0;
+      if (v) { sc.scrollTop += Math.max(-24, Math.min(24, v / 2)); apply(); sweep.raf = requestAnimationFrame(edgeScroll); }
+    }
+  }
+  function endSweep() {
+    if (!sweep) return;
+    if (sweep.raf) cancelAnimationFrame(sweep.raf);
+    if (sweep.on) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); }   // the tile's click must not toggle again
+    sweep = null;
+  }
+  root.addEventListener("pointerup", endSweep);
+  root.addEventListener("pointercancel", endSweep);
 
   function tile(shot) {
     const t = el("button", "qp-rv-tile");
@@ -217,10 +286,18 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     t.setAttribute("aria-label", parts.join(", "));
     if (st.selecting) t.setAttribute("aria-pressed", String(sel));
     // Not selecting: a tap opens the Single Frame; selecting: a tap toggles the selection
-    t.addEventListener("click", () => {
-      if (!st.selecting) { openSingle(shot.id); return; }
-      if (sel) st.selected.delete(shot.id); else st.selected.add(shot.id);
+    // Desktop modifiers: Shift selects the range from the last touched tile, Cmd / Ctrl toggles one; either starts Select mode
+    t.addEventListener("click", (e) => {
+      if (suppressClick) return;
+      const range = e.shiftKey, toggle = e.metaKey || e.ctrlKey;
+      if (!st.selecting && !range && !toggle) { openSingle(shot.id); return; }
+      st.selecting = true;
+      if (range && st.lastSel) st.selected = sweepRange(ids, st.selected, st.lastSel, shot.id, true);
+      else if (st.selected.has(shot.id)) st.selected.delete(shot.id);
+      else st.selected.add(shot.id);
+      st.lastSel = shot.id;
       render();
+      body.querySelector(`.qp-rv-tile[data-id="${CSS.escape(shot.id)}"]`)?.focus({ preventScroll: true });
     });
     return t;
   }
@@ -282,7 +359,8 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     backBtn.hidden = !back;
     gridBtn.replaceChildren(icon(GRID_ICON[st.grid]));
     gridBtn.setAttribute("aria-label", `${GRID_LABEL[st.grid]}: next level`);
-    level.textContent = back ? `${shots.findIndex((s) => s.id === st.single) + 1} / ${shots.length}` : GRID_LABEL[st.grid];
+    level.textContent = back ? `${shots.findIndex((s) => s.id === st.single) + 1} / ${shots.length}` : st.selecting ? `${st.selected.size} selected` : GRID_LABEL[st.grid];
+    root.toggleAttribute("data-selecting", st.selecting);
     select.hidden = back;
     filter.hidden = back;
     info.setAttribute("aria-pressed", String(st.details));
@@ -360,6 +438,6 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     /** Watch: Single Frame only with minimal details; leaving it restores the Index. */
     setCompact(on) { st.compact = !!on; if (!on) st.single = null; render(); },
     get state() { return { ...st, selected: new Set(st.selected) }; },
-    destroy() { clearTimeout(wheelEnd); root.remove(); },
+    destroy() { clearTimeout(wheelEnd); endSweep(); root.remove(); },
   };
 }

@@ -734,7 +734,13 @@ where the connection reports it). Delete in Single Frame, when built, goes throu
 on Esc / pinch (it has no Index); the pager dots stay as invisible keyboard-only tabs. The grid order Calendar -> 5×5 -> 3×3 -> 2×2
 is the app's one-tap cycle; the camera offers 4, 9-100 frames and Calendar through Index display Settings (E-M1 manual p.110), so no
 level is invented (100 is left out).
-Not yet: sweep selection, filter panel, Single Frame pinch zoom and pan, Calendar details, light box.
+Selection sweep and desktop modifiers (P0, Soll-Ist §6; `sweepRange`): in Select a drag that starts on a tile selects the
+range in Index order from that tile to the one under the pointer, all with the opposite of the first tile's state (sweeping back
+shrinks it); mouse / pen after 6 px, touch only when the first move is sideways (vertical scrolls, the body is `pan-y` while
+selecting; a second finger hands over to the pinch); near the top / bottom edge the surface scrolls along; the release does not
+toggle again. Shift + click selects the range from the last touched tile, Cmd / Ctrl + click toggles one; either starts Select.
+While selecting the bar shows "n selected".
+Not yet: filter panel, Single Frame pinch zoom and pan, Calendar details, light box.
 
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.
 

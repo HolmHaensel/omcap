@@ -1,7 +1,7 @@
 // Review state study (Review & Playback V0.3): marks, grid cycle and format text (REQ-D06)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel } from "../../omcap/web/ds/review.js";
+import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel, sweepRange } from "../../omcap/web/ds/review.js";
 
 test("grid cycle: Calendar -> 5x5 -> 3x3 -> 2x2 -> Calendar", () => {
   assert.deepEqual(GRID_CYCLE, ["calendar", 25, 9, 4]);
@@ -60,4 +60,15 @@ test("month label: readable, empty for missing or bad input (no empty heading)",
   assert.equal(monthLabel(""), "");
   assert.equal(monthLabel("2026"), "");
   assert.equal(monthLabel("2026-13"), "");
+});
+
+test("sweep / range selection: the range in Index order gets one state, sweeping back shrinks it again", () => {
+  const ids = ["a", "b", "c", "d", "e"];
+  const base = new Set(["e"]);
+  assert.deepEqual([...sweepRange(ids, base, "b", "d", true)].sort(), ["b", "c", "d", "e"]);
+  assert.deepEqual([...sweepRange(ids, base, "d", "b", true)].sort(), ["b", "c", "d", "e"]);   // either direction
+  assert.deepEqual([...sweepRange(ids, base, "b", "b", true)].sort(), ["b", "e"]);             // back to the start: one tile
+  assert.deepEqual([...sweepRange(ids, new Set(ids), "b", "c", false)].sort(), ["a", "d", "e"]); // started on a selected tile: deselect
+  assert.equal(base.size, 1);                                                                    // base untouched
+  assert.deepEqual([...sweepRange(ids, base, "x", "c", true)], ["e"]);                          // unknown id: no change
 });

@@ -504,6 +504,7 @@
 .qp-rv .qp-icon-btn { cursor: pointer; }
 .qp-rv-act { color: var(--qp-text); }
 .qp-rv-body { touch-action: pan-x pan-y; overflow: auto; }   /* one finger scrolls; two fingers pinch the grid (no page zoom) */
+.qp-rv[data-selecting] .qp-rv-body { touch-action: pan-y; user-select: none; -webkit-user-select: none; }   /* Select: a sideways drag sweeps, vertical scrolls */
 .qp-rv-cap-s { padding-top: 2px; }
 @container (max-width: 300px) { .qp-rv-cap-s { display: none; } }   /* 5×5 cells under 60 px: the image alone */
 /* Single Frame: the image as large as the surface allows, aspect kept; details below in portrait, beside it when wide */
