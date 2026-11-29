@@ -121,6 +121,11 @@ METERING_CODES = {2, 3, 4, 5}  # EXIF MeteringMode: center weighted, spot, multi
 # Olympus CameraSettings (0x2020) tag 0x0520 (exiftool table)
 PICTURE_MODE_CODES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 256, 512}
 _MN_CAMERA_SETTINGS, _CS_PICTURE_MODE = 0x2020, 0x0520
+# Olympus FocusInfo (0x2050) tag 0x0305: focus distance as RATIONAL in centimetres (num/den = cm, e.g. 335/10);
+# numerator 0xFFFFFFFF = infinity, 0 = not recorded (manual or adapted lens without a distance encoder)
+_MN_FOCUS_INFO, _FI_DISTANCE = 0x2050, 0x0305
+_INFINITY_NUM = 0xFFFFFFFF
+COC_MM = 0.015  # circle of confusion for Micro Four Thirds (as ExifTool)
 
 
 def _shutter(v):
@@ -131,13 +136,38 @@ def _shutter(v):
     return "1/%d" % round(1 / v)
 
 
+def depth_of_field(distance_m, focal_mm, fnumber, coc_mm=COC_MM):
+    """(near, far) limits of sharpness in metres; far is None when it reaches infinity. None without usable input."""
+    if not (distance_m and focal_mm and fnumber) or distance_m <= 0 or focal_mm <= 0 or fnumber <= 0:
+        return None
+    s, f = distance_m * 1000.0, float(focal_mm)
+    h = f * f / (fnumber * coc_mm) + f  # hyperfocal distance
+    near = s * (h - f) / (h + s - 2 * f)
+    far = s * (h - f) / (h - s) if s < h else None
+    return round(near / 1000, 3), (round(far / 1000, 3) if far is not None else None)
+
+
+def _focus_distance(mn, top):
+    """Focus distance of the shot in metres, "inf" for infinity, None when not recorded."""
+    fi = mn.ifd(mn.value(top[_MN_FOCUS_INFO]))
+    typ, cnt, raw = fi[_FI_DISTANCE]
+    if typ != 5 or cnt < 1:
+        return None
+    num, den = struct.unpack(mn.e + "II", raw[:8])
+    if num == _INFINITY_NUM:
+        return "inf"
+    return round(num / den / 100, 3) if num and den else None
+
+
 def picture_info(head):
     """Shooting data of a JPG as dict; fields that are not in the file are left out.
 
     Keys: mode (ExposureProgram code: 1 M, 2 P, 3 A, 4 S), shutter ("1/250"), aperture (F number),
     compensation (EV), iso, white_balance (0 auto, 1 manual), metering (EXIF code), flash, focal (mm),
     lens, picture_mode (Olympus code), color_space, pixels ("4608x3456"), datetime
-    ("2026-11-09 09:14:12"). None if there is no EXIF at all. Never raises on odd files.
+    ("2026-11-09 09:14:12"), focus_distance (m) or focus_infinity (True), dof_near / dof_far (m;
+    dof_far missing = to infinity) from the distance, focal length and aperture of the shot.
+    None if there is no EXIF at all. Never raises on odd files.
     """
     loc = _locate(head)
     if not loc:
@@ -191,4 +221,17 @@ def picture_info(head):
                 put("lens", mn.value(eq[_EQ_MODEL]) if _EQ_MODEL in eq else None)
             except (ValueError, KeyError, struct.error, TypeError):
                 pass
+        try:
+            dist = _focus_distance(mn, top)
+        except (ValueError, KeyError, struct.error, TypeError):
+            dist = None
+        if dist == "inf":
+            out["focus_infinity"] = True
+        elif dist:
+            out["focus_distance"] = dist
+            dof = depth_of_field(dist, out.get("focal"), out.get("aperture"))
+            if dof:
+                out["dof_near"] = dof[0]
+                if dof[1] is not None:
+                    out["dof_far"] = dof[1]
     return out or None
