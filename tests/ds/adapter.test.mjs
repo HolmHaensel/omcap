@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SHOW, visible, settable, shutterStops, classifyDrive, driveModel, pictureModel, artModel, labelOf, DESIGN_KEY } from "../../omcap/web/ds/adapter.js";
+import { SHOW, WIFI_NAMES, visible, settable, shutterStops, classifyDrive, driveModel, pictureModel, artModel, labelOf, DESIGN_KEY } from "../../omcap/web/ds/adapter.js";
 import { driveGridFor } from "../../omcap/web/ds/panel.js";
 
 const rd = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
@@ -30,6 +30,10 @@ test("visibility rules equal the page's FEATURES.show for every mode, movie sub-
   const keys = Object.keys(SHOW).filter((k) => !NEWER.includes(k));
   for (const k of keys) assert.ok(probe[k] && typeof probe[k].show === "function", `page has a show rule for ${k}`);
   assert.ok(keys.length >= 15);
+  // A key that gets a show rule on the page but is missing here must fail this test (no silent drift)
+  const ONLY_ON_PAGE = [];
+  const missing = Object.keys(probe).filter((k) => typeof probe[k]?.show === "function" && !(k in SHOW) && !ONLY_ON_PAGE.includes(k));
+  assert.deepEqual(missing, [], `page FEATURES with a show rule the adapter does not have: ${missing.join(", ")}`);
   let n = 0;
   for (const mode of ["iAuto", "P", "A", "S", "M", "ART", "movie", "B"]) {
     for (const em of ["P", "A", "S", "M"]) for (const fs of ["1", "2"]) for (const ct of ["natural", "colorcreator", "partcolor", "34318", "34049"]) for (const af of ["popart", "partcolor", "34318"]) for (const noCard of [false, true]) {
@@ -66,16 +70,19 @@ test("shutter: BULB, LIVE TIME and LIVECOMP only in M", () => {
   assert.equal(shutterStops(withMode(WIFI, "S")).length, 58);
 });
 
-test("settable keys follow the mode rules and the camera's writable flag (fixture modes P/A/S/M/iAuto/ART agree)", () => {
-  for (const m of ["iAuto", "P", "A", "S", "M", "ART"]) {
-    const got = new Set(settable(withMode(WIFI, m)));
-    const want = new Set(FX.modes[m].filter((k) => k !== "ev" || m !== "M"));
-    // the fixture lists EV read only in M and lists art in ART; the adapter takes both from the rules
-    assert.deepEqual([...got].sort(), [...want].filter((k) => got.has(k) || !["ev"].includes(k)).sort(), m);
-  }
+test("settable keys per mode (explicit): the mode rules and the camera's writable flag", () => {
+  const want = { iAuto: [], P: ["ev", "iso", "wb"], A: ["aperture", "ev", "iso", "wb"], S: ["shutter", "ev", "iso", "wb"], M: ["aperture", "shutter", "iso", "wb"], ART: ["ev", "iso", "wb", "art"] };
+  for (const [m, keys] of Object.entries(want)) assert.deepEqual(settable(withMode(WIFI, m)).sort(), [...keys].sort(), m);
   const ro = { ...WIFI, isospeedvalue: { ...WIFI.isospeedvalue, writable: false } };
   assert.ok(!settable(withMode(ro, "P")).includes("iso"));
   assert.ok(Object.values(DESIGN_KEY).includes("shutter"));
+});
+
+test("name tables equal the page's FEATURES.names for drive, picture mode and art filter (ART BKT only on the art filter)", () => {
+  const page = pageFeatures()(false, null, 22);
+  assert.deepEqual(WIFI_NAMES.drivemode, page.drivemode.names);
+  assert.deepEqual(WIFI_NAMES.colortone, page.colortone.names);
+  assert.deepEqual(WIFI_NAMES.artfilter, page.artfilter.names);
 });
 
 // ---- drive -------------------------------------------------------------------------------------------------------------
@@ -126,4 +133,19 @@ test("art model: the camera's own list, ART 1-14 and ART BKT", () => {
   assert.equal(a[0].short, "ART 1");
   assert.equal(a.at(-1).label, "ART BKT");
   assert.equal(labelOf("artfilter", "popart", WIFI.artfilter), "Pop Art");
+});
+
+test("a USB drive list that holds only some of the 17 values (the camera once listed 9, no sequential) leaves no invented cells", () => {
+  const nine = { ...USB.drivemode, enum: ["1", "17", "33", "4", "20", "36", "5", "21", "37"] };
+  const m = driveModel(nine);
+  assert.equal(m.options.length, 9);
+  assert.deepEqual(m.groups.map((g) => g.key), ["single", "timer"]);          // no sequential group at all
+  assert.deepEqual(m.groups.flatMap((g) => g.values).filter(Boolean).sort(), [...nine.enum].sort());
+});
+
+test("picture and art lists follow the camera's enum (Focus Stacking On offers only 9 picture modes, no art filters)", () => {
+  const stackOn = { ...USB.colortone, enum: USB.colortone.enum.slice(0, 9) };
+  const m = pictureModel(stackOn);
+  assert.equal(m.groups[0].values.length, 9);
+  assert.equal(m.groups[1].values.length, 0);
 });

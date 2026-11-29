@@ -289,10 +289,11 @@ export function mountControlPanel(host, opts) {
         instHost.append(el("div", "qp-active-label", "ART FILTER"), el("p", "qp-ucp-note", ROLE_NOTE[valueRole("art", o.settable, o.art.state)]));
         return { render() {}, crown: () => 0, destroy() {} };
       }
+      const isPartialColor = () => o.art.options.find((x) => x.value === o.art.state.shown)?.label === "Partial Color";
       const sel = mountSelector(instHost, { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)],
         columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent,
         // Partial Color keeps the instrument open: its ring sits below the list and would be hidden by closing
-        onActiveTap: () => { if (!(o.art.partColor && o.art.state.shown === "partcolor")) api.close(); },
+        onActiveTap: () => { if (!(o.art.partColor && isPartialColor())) api.close(); },
         display: (op) => ({ big: op.label, sub: op.short }), onRequest: req("art") });
       // Partial Color (Codex 2026-11-29): one angular ring under the filter list while Partial Color is the filter. The camera's
       // own list (18 steps, `colorphase` step0-17) decides the segments; the colour names come from the wheel's data.
@@ -303,7 +304,7 @@ export function mountControlPanel(host, opts) {
       let ring = null;
       const phaseOf = () => pc.state.phase;
       const sync = () => {
-        const want = o.art.state.shown === "partcolor";
+        const want = isPartialColor();
         box.hidden = !want;
         if (want && !ring) {
           ring = mountColorRing(box, { kind: "mono", label: "Partial Color", noValue: true, axis: "angle", active: Math.max(0, pc.state.shownIndex),

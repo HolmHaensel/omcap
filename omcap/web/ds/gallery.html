@@ -185,7 +185,7 @@
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
 import { mountControlPanel, mountFullControls, createAppTimer } from "/ds/panel.js";
-import { settable as propsSettable, shutterStops, driveModel } from "/ds/adapter.js";
+import { settable as propsSettable, shutterStops, driveModel, pictureModel, artModel } from "/ds/adapter.js";
 import { auditLayout, summarize } from "/ds/audit.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
@@ -276,7 +276,7 @@ const states = {
   kelvin: new ValueState(stopsFor("kelvin", WB.custom_kelvin.values.map(String), (v) => v), "5400"),
   aspect: new ValueState(caps.aspect.values, caps.aspect.current),
   // Drive (Sequential shooting/Self-timer); the camera self-timers here lock the app timer of the rail / Full View
-  drive: new ValueState(caps.drive.groups.flatMap((g) => g.values.map((v) => v.value)), caps.drive.default),
+  drive: new ValueState(["_"], null), // placeholder: the connection's own list is set by setDriveModel() before anything draws
   metering: new ValueState(caps.selectors.metering.values.map((v) => v.value), caps.selectors.metering.default),
   is: new ValueState(caps.selectors.stabilizer.values.map((v) => v.value), caps.selectors.stabilizer.default),
   art: new ValueState(caps.art.values.map((v) => v.value), caps.art.default), // Wi-Fi artfilter; USB untested in ART
@@ -348,15 +348,30 @@ function selectorTile(key, list, state, extra = {}) {
 // The drive model comes from the connection's own list (Wi-Fi strings, USB codes), never from a hand-written grid
 let driveM, driveOptions, driveShort, driveGrid;
 function setDriveModel(c) {
+  const prevDrive = driveM?.options.find((o) => o.value === states.drive.shown);
   driveM = driveModel(PROPS[c].drivemode);
   driveOptions = driveM.options.map((o) => ({ value: o.value, label: o.label, short: o.short, icon: o.icon, caption: o.short }));
   driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]));
   driveGrid = driveM.groups.map((g) => g.values);
+  // Keep the drive the user chose when the new list has the same kind and style; a write in flight is not touched
+  const cur = prevDrive ? driveM.options.find((o) => o.kind === prevDrive.kind && o.style === prevDrive.style) : null;
   states.drive.setStops(driveM.options.map((o) => o.value));
-  states.drive.confirm(driveM.options.find((o) => o.kind === "single" && o.style === "normal")?.value ?? null);
+  if (states.drive.pending === null) states.drive.confirm(cur?.value ?? driveM.options.find((o) => o.kind === "single" && o.style === "normal")?.value ?? null);
   driveTimer.setTimerValues(driveM.timerValues);
 }
-const pictureVals = caps.picture.groups.flatMap((g) => g.values);
+// Picture Mode and ART lists from the connection's own enum, labels and icons through the adapter (USB codes or Wi-Fi strings)
+let pictureVals = [], pictureGroups = [], artOptions = [];
+function setPictureModel(c) {
+  const pm = pictureModel(PROPS[c].colortone);
+  pictureVals = pm.options.map((o) => ({ value: o.value, label: o.label, short: o.short, ...(o.icon ? { icon: o.icon } : {}) }));
+  pictureGroups = pm.groups.map((g) => g.values);
+  artOptions = artModel(PROPS[c].artfilter);
+  states.picture.setStops(pm.options.map((o) => o.value));
+  if (states.picture.pending === null) states.picture.confirm(pm.options.find((o) => o.label === "Natural")?.value ?? pm.options[0]?.value ?? null);
+  states.art.setStops(artOptions.map((o) => o.value));
+  if (states.art.pending === null) states.art.confirm(artOptions[0]?.value ?? null);
+}
+setPictureModel(conn);
 // App self-timer (as on main): a countdown in the app, then the normal capture; locked while the drive is a camera timer
 const driveTimer = createAppTimer(states.drive, []);
 setDriveModel(conn);
@@ -364,8 +379,10 @@ setDriveModel(conn);
 // Shutter list by mode: BULB / LIVE TIME / LIVECOMP only in M (principle 7, page `skip`); the scales are rebuilt when it changes
 function syncShutter() {
   const stops = stopsFor("shutter", shutterStops(propsFor(conn, mode)));
-  if (stops.length === states.shutter.stops.length) return;
+  if (stops.map((s) => s.value).join() === states.shutter.stops.map((s) => s.value).join()) return;
   states.shutter.setStops(stops);
+  // A confirmed BULB / LIVE TIME / LIVECOMP does not survive leaving M: the simulated camera reads back a real time
+  if (states.shutter.shownIndex < 0 && states.shutter.pending === null) states.shutter.confirm(stops.find((s) => s.value === P.shutspeedvalue.current)?.value ?? stops[stops.length >> 1]?.value ?? null);
   shutterScale?.setStops(stops);
   ucp.refreshInstrument?.();
 }
@@ -386,11 +403,11 @@ const tilesFor = (c, m = "M") => [
     instrument: { kind: "selector", state: states.aspect, options: aspectOptions, display: (op) => ({ big: op.label, sub: "" }) } },
   selectorTile("is", caps.selectors.stabilizer, states.is),
   // ART: the Picture Mode tile becomes the ART filter (its icon follows the chosen filter)
-  m === "ART" ? { key: "art", icon: caps.art.values.find((v) => v.value === states.art.shown)?.icon || "art-popart", label: "ART FILTER", state: states.art }
+  m === "ART" ? { key: "art", icon: artOptions.find((v) => v.value === states.art.shown)?.icon || "art-popart", label: "ART FILTER", state: states.art }
     : { key: "picture", icon: "picture-mode", label: "PICTURE MODE", state: states.picture,
         fmt: (s) => pictureVals.find((v) => v.value === s.value)?.short ?? "\u2014",
         instrument: { kind: "selector", state: states.picture, options: pictureVals.map((v) => (v.icon ? { ...v, caption: v.short } : v)),
-          groups: caps.picture.groups.map((g) => g.values.map((v) => v.value)), columns: 5, display: (op) => ({ big: op.short, sub: "" }) } },
+          groups: pictureGroups, columns: 5, display: (op) => ({ big: op.short, sub: "" }) } },
   { key: "tone", icon: "tone", value: "0", label: "TONE", unavailableAlways: true, reason: "Example of a disabled function: a placeholder, not operable" },
   { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY" },
   { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING" },
@@ -418,7 +435,7 @@ const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : nul
 const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
   connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: settableFor(conn, mode), values: valuesFor(conn),
-  timer: driveTimer, modes: MODES, art: { state: states.art, options: caps.art.values, partColor: { state: states.colorphase, segments: caps.art.partcolor.steps.map((s) => ({ name: s.name, hue: s.hue })) } }, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
+  timer: driveTimer, modes: MODES, art: { state: states.art, options: artOptions, partColor: { state: states.colorphase, segments: caps.art.partcolor.steps.map((s) => ({ name: s.name, hue: s.hue })) } }, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
   onModeApply: (v) => applyMode(v),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel,
   tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: footerFor(conn, mode),
@@ -474,7 +491,9 @@ segButtons($("#connSeg"), (c) => {
   conn = c;
   driveTimer.cancel();
   setDriveModel(c);
-  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), footer: footerFor(c, mode), settable: settableFor(c, mode) });
+  setPictureModel(c);
+  syncShutter();
+  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), footer: footerFor(c, mode), settable: settableFor(c, mode), art: { state: states.art, options: artOptions, partColor: { state: states.colorphase, segments: caps.art.partcolor.steps.map((s) => ({ name: s.name, hue: s.hue })) } } });
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);
   fullCtl.setMode(modeInfo());

@@ -74,7 +74,7 @@ export function settable(props, opts = {}) {
 // ---- names ---------------------------------------------------------------------------------------------------------
 const ART_NAMES = { popart: "Pop Art", fantasic_focus: "Soft Focus", daydream: "Pale&Light Color", light_tone: "Light Tone", rough_monochrome: "Grainy Film",
   toy_photo: "Pin Hole", miniature: "Diorama", cross_process: "Cross Process", gentle_sepia: "Gentle Sepia", dramatic_tone: "Dramatic Tone",
-  ligne_clair: "Key Line", pastel: "Watercolor", vintage: "Vintage", partcolor: "Partial Color", program: "ART BKT" };
+  ligne_clair: "Key Line", pastel: "Watercolor", vintage: "Vintage", partcolor: "Partial Color" };
 /** Wi-Fi value names (as FEATURES.names on the page); USB brings its own `names`. */
 export const WIFI_NAMES = {
   drivemode: { normal: "Single", "lowvib-normal": "Anti-Shock Single", "silent-normal": "Silent Single", "continuous-H": "Sequential H",
@@ -83,7 +83,7 @@ export const WIFI_NAMES = {
     customselftimer: "Custom Self-timer", "lowvib-customselftimer": "Anti-Shock Custom Self-timer", "silent-customselftimer": "Silent Custom Self-timer" },
   colortone: { ifinish: "i-Enhance", vivid: "Vivid", natural: "Natural", flat: "Muted", portrait: "Portrait", monotone: "Monotone", custom: "Custom",
     eportrait: "e-Portrait", underwater: "Underwater", colorcreator: "Color Creator", ...ART_NAMES },
-  artfilter: ART_NAMES,
+  artfilter: { ...ART_NAMES, program: "ART BKT" },
 };
 export const labelOf = (key, value, prop) => prop?.names?.[value] ?? WIFI_NAMES[key]?.[value] ?? String(value);
 
@@ -106,6 +106,9 @@ export function classifyDrive(label) {
 
 const STYLE_COL = { normal: 0, as: 1, silent: 2 };
 const STYLE_ICON = { normal: "", as: "as-", silent: "silent-" };
+// "Self-timer 12s" / "Self-timer 2s" are the app's own labels for USB d009 kinds 4 and 5, assigned by order and NOT yet verified on the
+// camera (HANDOVER d009 row; read-only check: read d009 while the body is set to 12 SEC, then 2 SEC). The aperture `skip` of the page (lens limits)
+// is lens logic, not mode logic: it is not ported here and belongs to the wiring step.
 const SHORT = {
   single: ["Single", "AS Single", "Silent Single"], seqH: ["Seq. H", "AS Seq. H", "Silent Seq. H"], seqL: ["Seq. L", "AS Seq. L", "Silent Seq. L"],
   timer: ["Timer", "AS Timer", "Silent Timer"], timer12: ["Timer 12s", "AS Timer 12s", "Silent Timer 12s"], timer2: ["Timer 2s", "AS Timer 2s", "Silent Timer 2s"],

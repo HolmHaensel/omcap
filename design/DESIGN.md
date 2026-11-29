@@ -464,14 +464,14 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   from a camera), `pictureModel` / `artModel` likewise, `settable(props)` gives the design keys the mode rules and the
   camera's `writable` flag allow, `shutterStops` drops BULB / LIVE TIME / LIVECOMP outside M (principle 7). `SHOW` is the
   page's `FEATURES.show` ported; a test evaluates the page's own FEATURES over every mode, movie sub-mode, Focus Stacking,
-  picture mode and card state (about 14,000 comparisons) so the two cannot drift. Colour-ring rules are not compared until the
+  picture mode and card state (about 34,000 comparisons) so the two cannot drift. Colour-ring rules are not compared until the
   branch is rebased on `main`. Over USB iAUTO and ART read as P (`d006`), so the gallery's USB + iAUTO / ART states follow P.
   Fixtures: `ds/fixtures/props-wifi.json` (from `camera/desclist.xml`), `props-usb.json` (shape from `usb_camera.py`).
 - Picture Mode (Holm 2026-11-29): the SCP Picture Mode tile (P/A/S/M, hidden in iAUTO / movie, replaced by the ART filter in ART)
   opens a selector with the camera's `colortone` list: i-Enhance, Vivid, Natural, Muted, Portrait, Monotone, Custom,
   e-Portrait, Underwater, Color Creator, then the 14 art filters (ART 1-14, as on main; grid 5 columns, 3 when narrow). Icons:
   Figma masters 24:120-24:139 (the list position as a glyph), Monotone and Color Creator existing, art filters 24:156-24:208;
-  **no master for e-Portrait and Underwater** (text only, asked of Codex). Wi-Fi and USB (`d010`) both; with Focus Stacking On
+  **no master for e-Portrait and Underwater** (text only, asked of Codex; Underwater is camera-listed but not in the manual's Picture Mode table, p.70). The lists follow the camera's live enum (with Focus Stacking On it shrinks to 9 picture modes, no art filters); the gallery sample does not show that; read-only camera check: `colortone` desc (Wi-Fi) / `d010` enum (USB) with Focus Stacking Off and On. Wi-Fi and USB (`d010`) both; with Focus Stacking On
   the camera offers only 9 picture modes (no art filters), not modelled. Partial Color as a picture mode shows a colour ring
   on main: not designed. The sub-settings of a picture mode (Contrast, Sharpness, Color Creator ring, Monotone filter) are not
   part of this selector.
