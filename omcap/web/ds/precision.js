@@ -704,7 +704,10 @@ export function mountSelector(host, opts) {
     if (engine && i >= 0 && i !== engine.index) engine.set(i); // readback: no pulse
     const op = i >= 0 ? byValue.get(o.state.stops[i].value) : null;
     const d = op ? o.display(op) : { big: UNKNOWN, sub: "" };
-    if (typeof d.big === "object") setValue(big, { prefix: "", unit: "", ...d.big }); else big.textContent = d.big;
+    // A long word in the dominant slot takes the word size (never wider than the panel); numbers keep the full size
+    if (typeof d.big === "object") setValue(big, { prefix: "", unit: "", ...d.big });
+    else if (typeof d.big === "string" && d.big.length > 6) setValue(big, { prefix: "", text: d.big, unit: "", word: true });
+    else big.textContent = d.big;
     big.hidden = !d.big;
     sub.textContent = d.sub || "";
     ic.textContent = "";

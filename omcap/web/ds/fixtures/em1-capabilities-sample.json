@@ -652,17 +652,20 @@
      {
       "value": "normal",
       "label": "Single",
-      "short": "Single"
+      "short": "Single",
+      "icon": "drive-single"
      },
      {
       "value": "lowvib-normal",
       "label": "Anti-Shock Single",
-      "short": "AS Single"
+      "short": "AS Single",
+      "icon": "drive-as-single"
      },
      {
       "value": "silent-normal",
       "label": "Silent Single",
-      "short": "Silent"
+      "short": "Silent",
+      "icon": "drive-silent-single"
      }
     ]
    },
@@ -673,27 +676,32 @@
      {
       "value": "continuous-H",
       "label": "Sequential H",
-      "short": "Seq. H"
+      "short": "Seq. H",
+      "icon": "drive-seq-h"
      },
      {
       "value": "silent-continuous-H",
       "label": "Silent Sequential H",
-      "short": "Silent H"
+      "short": "Silent H",
+      "icon": "drive-silent-seq-h"
      },
      {
       "value": "continuous-L",
       "label": "Sequential L",
-      "short": "Seq. L"
+      "short": "Seq. L",
+      "icon": "drive-seq-l"
      },
      {
       "value": "lowvib-continuous-L",
       "label": "Anti-Shock Sequential L",
-      "short": "AS Seq. L"
+      "short": "AS Seq. L",
+      "icon": "drive-as-seq-l"
      },
      {
       "value": "silent-continuous-L",
       "label": "Silent Sequential L",
-      "short": "Silent L"
+      "short": "Silent L",
+      "icon": "drive-silent-seq-l"
      }
     ]
    },
@@ -704,36 +712,43 @@
      {
       "value": "selftimer",
       "label": "Self-timer",
-      "short": "Timer"
+      "short": "Timer",
+      "icon": "self-timer"
      },
      {
       "value": "lowvib-selftimer",
       "label": "Anti-Shock Self-timer",
-      "short": "AS Timer"
+      "short": "AS Timer",
+      "icon": "self-timer"
      },
      {
       "value": "silent-selftimer",
       "label": "Silent Self-timer",
-      "short": "Silent Timer"
+      "short": "Sil. Timer",
+      "icon": "self-timer"
      },
      {
       "value": "customselftimer",
       "label": "Custom Self-timer",
-      "short": "Custom"
+      "short": "Custom",
+      "icon": "drive-timer-custom"
      },
      {
       "value": "lowvib-customselftimer",
       "label": "Anti-Shock Custom Self-timer",
-      "short": "AS Custom"
+      "short": "AS Custom",
+      "icon": "drive-timer-custom"
      },
      {
       "value": "silent-customselftimer",
       "label": "Silent Custom Self-timer",
-      "short": "Silent Custom"
+      "short": "Sil. Custom",
+      "icon": "drive-timer-custom"
      }
     ]
    }
-  ]
+  ],
+  "_abbreviations": "AS = Anti-Shock, Sil. = Silent, Seq. = Sequential. Icons: Figma Drive Mode families (V3.3, 22:138-22:218); the self-timer icons with Anti-Shock / Silent have no Figma master and use the base self-timer glyph with the caption; the plain self-timer uses the generic Self-timer glyph because its delay over Wi-Fi is not read (Figma has 2 s / 12 s / Custom masters). The full camera name is the line under the big value."
  },
  "selectors": {
   "_source": "Camera-reported lists (USB d004 / d01d); names after the manual. Write-tested 2026-11-13: ESP (32769), S-IS3 (3), S-IS AUTO (4 was the body's own value). Reported by the camera but names inferred from the manual and not write-tested: Center-weighted (2), Spot (4), Spot HI (32785); Spot SH (32786) is left out until verified (out/research/usb_value_mapping.md). Never guess values.",

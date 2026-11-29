@@ -325,8 +325,8 @@ export function mountControlPanel(host, opts) {
       b.type = "button";
       b.dataset.key = t.key;
       b.append(icon(t.icon), el("span", "qp-scp-tile-value"));
-      // Label where the value alone is ambiguous ("Single", "Off": informative) or when all labels are asked for
-      if ((o.labels || t.informative) && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.short || t.label));
+      // Labels are strictly on or off (Holm 2026-11-29): no tile shows one when SCP labels are off
+      if (o.labels && !t.redundant) b.append(el("span", "qp-scp-tile-label", t.short || t.label));
       b.addEventListener("click", () => { if (b.getAttribute("aria-disabled") !== "true") api.open(t.key); });
       grid.appendChild(b);
     }

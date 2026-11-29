@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DS gallery: Drive Mode icons from Figma (V3.3 families: Mechanical/Anti-Shock/Silent x Single, Seq. L/H, Custom timer) in the drive selector with short captions; SCP tile labels are strictly on or off (REQ-D06)
+
 - Design system: Adaptive Component Sizing V1.0 (density from panel width and height: desktop / compact / watch tokens) and a layout and collision audit (`ds/audit.js`, 0 findings over about 550 contexts and 375 resize steps) with the fixes it drove (REQ-D06).
 - Design system: Capture Rail V1.4 (Timer | Capture | Voice across the panel bottom), Full View V1.5 (five controls, gesture zoom), one drive parameter shared by timer and selector, Shooting Mode Selector with Apply over Wi-Fi, mode-gated QCP positions and tiles (REQ-D06).
 - Design system: Precision Value Formatting V1.0 system wide (0 neutral without sign, real minus, plus, em dash for unknown values) (REQ-D06).

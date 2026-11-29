@@ -199,6 +199,12 @@
 /* Groups: as many columns as keep every option a 44 px+ target (56 px wide cells); the WB groups (8 presets, 5 custom)
    keep their deliberate 8 / 4 x 2 and 5 / 3 + 2 arrangement */
 .qp-selector-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: var(--qp-gap-i) 2px; }
+/* Generic groups by count: 3 / 5 / 6 options keep whole rows (no orphan), captions may wrap inside their cell */
+.qp-selector-group[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.qp-selector-group[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.qp-selector-group[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (max-width: 300px) { .qp-selector-group[data-count="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.qp-selector-group .qp-option-caption { white-space: normal; text-align: center; overflow-wrap: anywhere; }
 .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .qp-wb-selector .qp-selector-group[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @container (max-width: 470px) { .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

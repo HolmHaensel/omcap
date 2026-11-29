@@ -303,7 +303,7 @@ function fakeCamera(key) {
 }
 const gates = Object.fromEntries(Object.keys(states).filter((k) => k !== "screenzoom").map((k) => [k, createCommandGate(states[k], fakeCamera(k), { onReadback: refresh, onError: refresh })]));
 function simulateCamera(key) { gates[key].wish().then(refresh); refresh(); }
-window.__qp = { states, cameraWrites, fb, gates };
+window.__qp = { states, cameraWrites, fb, gates, refresh };
 
 const scaleApis = [];
 for (const p of QCP_PARAMS) {
@@ -331,9 +331,9 @@ const USB_ONLY = new Set(["afmode", "aftarget", "metering", "flash", "aspect", "
 const selOptions = (list) => list.values.map((v) => ({ value: v.value, label: v.label, short: v.short }));
 function selectorTile(key, list, state, extra = {}) {
   return { key, icon: list.icon, label: list.label.toUpperCase(), state, fmt: (s) => (list.values.find((v) => v.value === s.value) || {}).short || s.label,
-    instrument: { kind: "selector", state, options: selOptions(list), display: (op) => ({ big: op.label, sub: "" }) }, ...extra };
+    instrument: { kind: "selector", state, options: selOptions(list), display: (op) => ({ big: op.short || op.label, sub: op.short && op.short !== op.label ? op.label : "" }) }, ...extra };
 }
-const driveOptions = caps.drive.groups.flatMap((g) => g.values).map((v) => ({ value: v.value, label: v.label, short: v.short }));
+const driveOptions = caps.drive.groups.flatMap((g) => g.values).map((v) => ({ value: v.value, label: v.label, short: v.short, icon: v.icon, caption: v.short }));
 const driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]));
 const driveTimer = createDriveTimer(states.drive, caps.drive.groups, caps.drive.default);
 // The drive setting is hidden in movie (and under Focus Stacking, not in the sample): the timer controls go with it
@@ -348,7 +348,7 @@ const tilesFor = (c, m = "M") => [
   { key: "drive", icon: "drive", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", informative: true, // manual p.57
     state: states.drive, fmt: (s) => driveShort[s.value] || s.label,
     instrument: { kind: "selector", state: states.drive, options: driveOptions, groups: caps.drive.groups.map((g) => g.values.map((v) => v.value)),
-      display: (op) => ({ big: op.label, sub: "" }) } },
+      display: (op) => ({ big: op.short || op.label, sub: op.short && op.short !== op.label ? op.label : "" }) } },
   { key: "flash", icon: "flash", value: "Off", label: "FLASH", informative: true },
   { key: "aspect", icon: "aspect", label: "ASPECT RATIO", state: states.aspect, fmt: (s) => s.label,
     instrument: { kind: "selector", state: states.aspect, options: aspectOptions, display: (op) => ({ big: op.label, sub: "" }) } },
@@ -467,7 +467,7 @@ window.__sweep = async (devs = ["desktop", "landscape"]) => {
 window.__audit = () => summarize(auditLayout(shell.el, { frame: shell.el }));
 // Audit matrix for QA runs (browser-driven): themes x devices x connections x modes x every QCP position and SCP item.
 // Gallery controls only; sends nothing. window.__runMatrix(devs, themes, modes, conns) -> {contexts, findings}
-window.__runMatrix = async (devs, themes, modes = ["M", "P", "iAuto", "ART", "movie"], conns = ["usb", "wifi"]) => {
+window.__runMatrix = async (devs, themes, modes = ["M", "P", "iAuto", "ART", "movie"], conns = ["usb", "wifi"], cycleOptions = false) => {
   const W = (ms) => new Promise((r) => setTimeout(r, ms));
   const res = new Map();
   let contexts = 0;
@@ -497,6 +497,16 @@ window.__runMatrix = async (devs, themes, modes = ["M", "P", "iAuto", "ART", "mo
             if (!b || b.getAttribute("aria-disabled") === "true") continue;
             b.click(); await W(100);
             record(`${th}/${d}/${conn}/${m}/scp:${k}/${u.dataset.density}`, window.__audit());
+            // Every option of a selector in the dominant slot: long words and short ones (the selected value drives the big text)
+            const st = window.__qp.states[k === "wb" ? "wb" : k];
+            if (cycleOptions && st && u.querySelector(".qp-ucp-insthost .qp-option")) {
+              const keep = st.shown;
+              for (const v of [...u.querySelectorAll(".qp-ucp-insthost .qp-option")].map((b) => b.dataset.value)) {
+                st.confirm(v); window.__qp.refresh(); await W(60);
+                record(`${th}/${d}/${conn}/${m}/scp:${k}=${v}/${u.dataset.density}`, window.__audit());
+              }
+              st.confirm(keep); window.__qp.refresh();
+            }
             if (u.dataset.instrument === "open") u.querySelector(`[data-key="${k}"]`)?.click();
             await W(40);
           }
