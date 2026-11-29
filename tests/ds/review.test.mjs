@@ -1,7 +1,7 @@
 // Review state study (Review & Playback V0.3): marks, grid cycle and format text (REQ-D06)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel, sweepRange, clampPan, zoomAt, ZOOM_MAX } from "../../omcap/web/ds/review.js";
+import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel, sweepRange, clampPan, zoomAt, ZOOM_MAX, EMPTY_FILTER, filterShots, filterCount } from "../../omcap/web/ds/review.js";
 
 test("grid cycle: Calendar -> 5x5 -> 3x3 -> 2x2 -> Calendar", () => {
   assert.deepEqual(GRID_CYCLE, ["calendar", 25, 9, 4]);
@@ -86,4 +86,27 @@ test("single frame zoom: 14x limit, the image always covers the frame, the pinch
   const v = zoomAt({ z: 1, x: 0, y: 0 }, 2, 100, 0, W, H);
   assert.equal(v.x, -100);                                                           // image shifted left so that point stays at 100
   assert.equal(v.x + 100 * 2 - 100 * 2 + 100, 0 + 0);                                  // (100 - x) / z = 100: image coordinate unchanged
+});
+
+test("filter: formats OR, status criteria AND, flags nobody can confirm are ignored", () => {
+  const list = [
+    { id: "a", types: ["ORF", "JPG"], rating: 3, downloaded: true, protect: true },
+    { id: "b", types: ["JPG"], rating: 0, downloaded: false, shareOrder: true },
+    { id: "c", types: ["MOV"], rating: 0 },
+    { id: "d", types: ["ORF"], rating: 5, protect: false },
+  ];
+  const f = (o) => ({ ...EMPTY_FILTER, formats: [], ...o });
+  const ids = (l) => l.map((s) => s.id);
+  assert.deepEqual(ids(filterShots(list, EMPTY_FILTER)), ["a", "b", "c", "d"]);
+  assert.deepEqual(ids(filterShots(list, f({ formats: ["RAW"] }))), ["a", "d"]);          // RAW + JPEG matches RAW and JPEG
+  assert.deepEqual(ids(filterShots(list, f({ formats: ["JPEG", "Video"] }))), ["a", "b", "c"]);
+  assert.deepEqual(ids(filterShots(list, f({ rated: true }))), ["a", "d"]);
+  assert.deepEqual(ids(filterShots(list, f({ notDownloaded: true }))), ["b", "c", "d"]);    // unknown = not confirmed = still to download
+  assert.deepEqual(ids(filterShots(list, f({ formats: ["RAW"], rated: true, notDownloaded: true }))), ["d"]);
+  assert.deepEqual(ids(filterShots(list, f({ protectedOnly: true }))), ["a", "b", "c", "d"]);   // no readback: ignored
+  assert.deepEqual(ids(filterShots(list, f({ protectedOnly: true }), { protectReadback: true })), ["a"]);
+  assert.deepEqual(ids(filterShots(list, f({ shareOrder: true }))), ["a", "b", "c", "d"]);      // not reported: ignored
+  assert.deepEqual(ids(filterShots(list, f({ shareOrder: true }), { shareOrder: true })), ["b"]);
+  assert.equal(filterCount(f({ formats: ["RAW", "JPEG"], rated: true, protectedOnly: true })), 3);   // protectedOnly does not count without readback
+  assert.equal(filterCount(f({ protectedOnly: true }), { protectReadback: true }), 1);
 });

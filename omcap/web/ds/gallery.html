@@ -476,11 +476,12 @@ const REVIEW_DATES = ["2026-09-06", "2026-09-06", "2026-09-14", "2026-09-21", "2
   "2026-10-18", "2026-10-25", "2026-10-25", "2026-11-03", "2026-11-03", "2026-11-05", "2026-11-05", "2026-11-05", "2026-11-09", "2026-11-12", "2026-11-12",
   "2026-11-17", "2026-11-21", "2026-11-21", "2026-11-26", "2026-11-29"];
 const REVIEW_SHOTS = REVIEW_DATES.map((date, i) => ({ id: `P${1270 + i}`, name: `P${String(1270 + i).padStart(7, "0")}`, date,
-  types: i % 4 === 3 ? ["JPG"] : i % 5 === 4 ? ["ORF"] : ["ORF", "JPG"], rating: [0, 3, 0, 5, 0, 1, 0, 0, 4, 0, 2, 0][i % 12],
+  types: i === 16 || i === 22 ? ["MOV"] : i % 4 === 3 ? ["JPG"] : i % 5 === 4 ? ["ORF"] : ["ORF", "JPG"], rating: [0, 3, 0, 5, 0, 1, 0, 0, 4, 0, 2, 0][i % 12],
   protect: i === 2 || i === 8 || i === 19 ? true : undefined, aspect: i === 6 || i === 21 ? "16:9" : "4:3", tone: 26 + (i * 7) % 50,
+  downloaded: i % 3 === 0, shareOrder: i === 4 || i === 9 || i === 15,   // sample flags: local copy confirmed; Share Order marked (Wi-Fi only)
   // shooting data as the source would report it; shot 10 has none, to show that missing values are left out
   ...(i === 10 ? {} : { mode: ["M", "A", "S", "P"][i % 4], shutter: ["1/250", "1/60", "1/1000", "2\""][i % 4], aperture: ["f2.8", "f5.6", "f8", "f1.8"][i % 4], iso: ["200", "400", "1600", "800"][i % 4] }) }));
-const review = mountReviewStudy(shell.reviewHost, { shots: REVIEW_SHOTS, connection: conn, protectReadback: { usb: true, wifi: false } });
+const review = mountReviewStudy(shell.reviewHost, { shots: REVIEW_SHOTS, connection: conn, protectReadback: { usb: true, wifi: false }, shareOrder: { usb: false, wifi: true } });
 const back = document.createElement("button");
 back.className = "qp-overlay qp-return g-chip";
 back.textContent = "Show controls";

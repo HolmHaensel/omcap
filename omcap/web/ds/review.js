@@ -85,6 +85,30 @@ export function zoomAt(v, f, px, py, w, h, { min = 1 } = {}) {
   return clampPan(z, px - (px - v.x) * k, py - (py - v.y) * k, w, h);
 }
 
+/**
+ * Filter (Soll-Ist §6, P1; client side only, nothing is sent): which shots the Index, the Calendar and the Single Frame show.
+ * formats: any of "RAW" / "JPEG" / "Video" (a RAW + JPEG shot matches both); rated: local rating above 0; notDownloaded: no
+ * confirmed local copy; protectedOnly and shareOrder only where the connection can read them back (`caps`), otherwise they are
+ * ignored (a shot is never filtered by a flag nobody can confirm).
+ */
+export const EMPTY_FILTER = Object.freeze({ formats: [], rated: false, notDownloaded: false, protectedOnly: false, shareOrder: false });
+const FORMAT_OF = { RAW: (t) => t.includes("ORF"), JPEG: (t) => t.includes("JPG"), Video: (t) => formatText(t) === "Video" };
+export function filterShots(list, f, { protectReadback = false, shareOrder = false } = {}) {
+  return list.filter((s) => {
+    const t = s.types ?? [];
+    if (f.formats.length && !f.formats.some((k) => FORMAT_OF[k]?.(t))) return false;
+    if (f.rated && !(s.rating > 0)) return false;
+    if (f.notDownloaded && s.downloaded === true) return false;
+    if (f.protectedOnly && protectReadback && s.protect !== true) return false;
+    if (f.shareOrder && shareOrder && s.shareOrder !== true) return false;
+    return true;
+  });
+}
+/** How many criteria are active (what the Filter button shows); criteria the connection cannot use do not count. */
+export function filterCount(f, { protectReadback = false, shareOrder = false } = {}) {
+  return f.formats.length + (f.rated ? 1 : 0) + (f.notDownloaded ? 1 : 0) + (f.protectedOnly && protectReadback ? 1 : 0) + (f.shareOrder && shareOrder ? 1 : 0);
+}
+
 const STATES = [
   ["status-pending", "Pending", "sent, waiting for the readback (never shown as confirmed)"],
   ["status-failed", "Failed", "not taken; the last confirmed value stays"],
@@ -100,14 +124,17 @@ export const monthLabel = (ym) => { const [y, m] = String(ym).split("-").map(Num
 /**
  * mountReviewStudy(host, {shots, connection, protectReadback}) -> {render, destroy}. A study of the Review surface and its states.
  * protectReadback: {usb, wifi} booleans, false by default (no proven readback on either connection).
+ * shareOrder: {usb, wifi} booleans, false by default: whether the connection reports the Share Order flag per shot (filter only).
  */
-export function mountReviewStudy(host, { shots: input = [], connection = "usb", protectReadback = {} } = {}) {
+export function mountReviewStudy(host, { shots: input = [], connection = "usb", protectReadback = {}, shareOrder = {} } = {}) {
   // Oldest first, so month headings and neighbours follow the date whatever order the source delivers
-  const shots = [...input].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  const all = [...input].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  let shots = all;                       // what the filter lets through; everything below works on this list
+  let ids = shots.map((s) => s.id);
   // Spoken marks follow the visible ones (Protect only with a proven readback on this connection)
   const marksLabel = (shot) => shotMarks(shot, { protectReadback: !!protectReadback[st.connection] }).map((m) => m.label.toLowerCase());
   const months = () => [...new Set(shots.map((s) => (s.date || "").slice(0, 7)).filter(Boolean))];
-  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null, compact: false, lastSel: null, zoom: { z: 1, x: 0, y: 0 } };
+  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null, compact: false, lastSel: null, zoom: { z: 1, x: 0, y: 0 }, filter: EMPTY_FILTER, filterOpen: false };
   const root = el("div", "qp-rv");
   const bar = el("div", "qp-rv-bar");
   const gridBtn = el("button", "qp-icon-btn qp-rv-grid");
@@ -118,8 +145,12 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   select.type = "button";
   const filter = el("button", "qp-icon-btn qp-rv-filter");
   filter.type = "button";
-  filter.setAttribute("aria-label", "Filter");
   filter.appendChild(icon("filter"));
+  const filterN = el("span", "qp-rv-filter-n qp-num");
+  filter.appendChild(filterN);
+  const fpanel = el("div", "qp-rv-filters");
+  fpanel.setAttribute("role", "group");
+  fpanel.setAttribute("aria-label", "Filter");
   const level = el("span", "qp-rv-level");
   // Single Frame has no Index symbol: a typographic "Index" (and Esc, and pinching in) goes back
   const backBtn = el("button", "qp-rv-text", "Index");
@@ -129,7 +160,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   const body = el("div", "qp-rv-body");
   const actions = el("div", "qp-rv-actions");
   const legend = el("div", "qp-rv-legend");
-  root.append(bar, body, legend, actions);   // bar sticks to the top, the action bar to the bottom
+  root.append(bar, fpanel, body, legend, actions);   // bar sticks to the top, the action bar to the bottom
   host.appendChild(root);
   // State legend: static, built once
   for (const [ic, lab, note] of STATES) {
@@ -272,7 +303,6 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   // the pointer, with the opposite of the first tile's state. Mouse / pen: starts after 6 px. Touch: only when the first move is
   // sideways (a vertical move scrolls; the body is `pan-y` while selecting). Near the top / bottom edge the surface scrolls along.
   // Pointer capture sits on the root, which survives the re-render of the tiles; hit-testing goes by data-id.
-  const ids = shots.map((s) => s.id);
   let sweep = null, suppressClick = false, lastTap = null;
   const tileAt = (x, y) => document.elementFromPoint?.(x, y)?.closest?.(".qp-rv-tile")?.dataset.id ?? null;
   const scrollerOf = (n) => { for (; n && n !== document.body; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n; return null; };
@@ -456,6 +486,53 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     return box;
   }
 
+  const caps = () => ({ protectReadback: !!protectReadback[st.connection], shareOrder: !!shareOrder[st.connection] });
+  /** Recompute the visible shots; selection and neighbours only ever cover shots the filter shows. */
+  function applyFilter() {
+    shots = filterShots(all, st.filter, caps());
+    ids = shots.map((s) => s.id);
+    const vis = new Set(ids);
+    for (const id of [...st.selected]) if (!vis.has(id)) st.selected.delete(id);
+    if (st.lastSel && !vis.has(st.lastSel)) st.lastSel = null;
+    if (st.single && !vis.has(st.single)) { st.single = null; st.zoom = FIT; }
+  }
+  function setFilter(patch) { st.filter = { ...st.filter, ...patch }; applyFilter(); render(); }
+  filter.addEventListener("click", () => { st.filterOpen = !st.filterOpen; render(); });
+  function chip(label, on, onClick, note) {
+    const b = el("button", "qp-rv-chip", label);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(on));
+    if (note) b.title = note;
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  function renderFilters() {
+    const c = caps(), f = st.filter, n = filterCount(f, c);
+    filterN.textContent = n ? String(n) : "";
+    filter.classList.toggle("on", n > 0 || st.filterOpen);
+    filter.setAttribute("aria-expanded", String(st.filterOpen));
+    filter.setAttribute("aria-label", n ? `Filter, ${n} active` : "Filter");
+    fpanel.hidden = !st.filterOpen || !!st.single;
+    fpanel.textContent = "";
+    if (fpanel.hidden) return;
+    const row = (title, chips) => { const r = el("div", "qp-rv-frow"); r.append(el("span", "qp-rv-flabel", title), ...chips); fpanel.appendChild(r); };
+    row("Format", ["RAW", "JPEG", "Video"].map((k) => chip(k, f.formats.includes(k), () => setFilter({ formats: f.formats.includes(k) ? f.formats.filter((x) => x !== k) : [...f.formats, k] }))));
+    const status = [
+      chip("Rated", f.rated, () => setFilter({ rated: !f.rated }), "Rating is local to the app, not a camera setting"),
+      chip("Not downloaded", f.notDownloaded, () => setFilter({ notDownloaded: !f.notDownloaded }), "No confirmed local copy (not a Lightroom import)"),
+    ];
+    if (c.protectReadback) status.push(chip("Protected", f.protectedOnly, () => setFilter({ protectedOnly: !f.protectedOnly })));
+    if (c.shareOrder) status.push(chip("Share Order", f.shareOrder, () => setFilter({ shareOrder: !f.shareOrder })));
+    row("Status", status);
+    const foot = el("div", "qp-rv-frow");
+    const clear = el("button", "qp-rv-text", "Clear");
+    clear.type = "button";
+    clear.disabled = n === 0;
+    clear.addEventListener("click", () => setFilter({ ...EMPTY_FILTER, formats: [] }));
+    foot.append(el("span", "qp-rv-flabel qp-num", `${shots.length} of ${all.length} shots`), clear);
+    fpanel.appendChild(foot);
+  }
+
   function render() {
     // Watch (Holm 2026-11-29): Review is the Single Frame only, starting at the newest shot, with minimal details
     if (st.compact && !st.single && shots.length) st.single = shots[shots.length - 1].id;
@@ -469,13 +546,15 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     root.toggleAttribute("data-selecting", st.selecting);
     select.hidden = back;
     filter.hidden = back;
+    renderFilters();
     info.setAttribute("aria-pressed", String(st.details));
     info.hidden = !back && st.grid === "calendar";     // Calendar is the same in Full and Details: no INFO there
     info.classList.toggle("on", st.details);
     select.textContent = st.selecting ? "Done" : "Select";
     root.dataset.grid = st.grid;
     body.textContent = "";
-    if (back) body.appendChild(single());
+    if (!shots.length) body.appendChild(el("p", "qp-rv-empty", "No shots match the filter."));
+    else if (back) body.appendChild(single());
     else if (st.grid === "calendar") {
       // All months with shots, one below the other: scroll through the months (Monday first). A tap on the date opens that
       // day in the Index, a tap on its picture opens the Single Frame.
@@ -540,7 +619,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   render();
   return {
     el: root, render,
-    setConnection(c) { st.connection = c; render(); },
+    setConnection(c) { st.connection = c; applyFilter(); render(); },
     /** Watch: Single Frame only with minimal details; leaving it restores the Index. */
     setCompact(on) { st.compact = !!on; st.zoom = FIT; if (!on) st.single = null; render(); },
     get state() { return { ...st, selected: new Set(st.selected) }; },

@@ -509,6 +509,19 @@
 @container (max-width: 300px) { .qp-rv-cap-s { display: none; } }   /* 5×5 cells under 60 px: the image alone */
 /* Single Frame: the image as large as the surface allows, aspect kept; details below in portrait, beside it when wide */
 /* --qp-rv-chrome: the sticky Review bar + action bar + gaps the image leaves room for */
+/* Filter panel (P1): chips under the bar; the Filter button shows how many criteria are active */
+.qp-rv-filter { position: relative; }
+.qp-rv-filter.on { color: var(--qp-accent); }
+.qp-rv-filter-n { position: absolute; top: 4px; right: 2px; min-width: 14px; font: var(--qp-label-s); color: var(--qp-accent); text-align: center; }
+.qp-rv-filter-n:empty { display: none; }
+.qp-rv-filters { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--qp-panel-line); }
+.qp-rv-filters[hidden] { display: none; }
+.qp-rv-frow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qp-rv-flabel { min-width: 64px; font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); }
+.qp-rv button.qp-rv-chip { min-height: var(--qp-touch-min); padding: 0 14px; border: 1px solid var(--qp-panel-line); border-radius: 999px; background: none; color: var(--qp-text); font: var(--qp-label-m); cursor: pointer; }
+.qp-rv button.qp-rv-chip[aria-pressed="true"] { border-color: var(--qp-accent); color: var(--qp-accent); }
+.qp-rv-text:disabled { color: var(--qp-disabled); cursor: default; }
+.qp-rv-empty { margin: 24px 0; text-align: center; font: var(--qp-label-m); color: var(--qp-muted); }
 .qp-rv-single { display: grid; gap: 12px; outline: none; }
 .qp-rv-single:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
 .qp-rv-single-frame { position: relative; justify-self: center; width: 100%; max-width: calc((100cqh - var(--qp-rv-chrome)) * 4 / 3); touch-action: pan-y; }
@@ -541,7 +554,7 @@
   background: var(--qp-ground); color: var(--qp-text); pointer-events: none; }
 /* Watch Review (Holm 2026-11-29): the Single Frame only, minimal details, no bars */
 .qp-rv.compact { padding: 0; gap: 4px; }
-.qp-rv.compact :is(.qp-rv-bar, .qp-rv-actions, .qp-rv-legend) { display: none; }
+.qp-rv.compact :is(.qp-rv-bar, .qp-rv-actions, .qp-rv-legend, .qp-rv-filters) { display: none; }
 .qp-rv.compact .qp-rv-single-frame { max-width: none; }
 .qp-rv-min { text-align: center; font: var(--qp-label-m); color: var(--qp-muted); }
 .qp-app[data-device="watch"] .qp-shell[data-mode="review"] .qp-review { padding-top: var(--qp-touch-min); }

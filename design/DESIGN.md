@@ -748,7 +748,15 @@ from Fit to 14× (`zoomAt`, `clampPan`, the image always covers the frame): pinc
 the fingers, double tap / double click Fit <-> 2×, `+` / `-` / `0` keys; zoomed, one finger / mouse drag, the wheel and the arrow
 keys pan, the chevrons hide, the bar shows "n / N · z×"; Esc leaves the zoom first, then the Single Frame; pinching in at Fit
 (below 0.8) goes back to the Index, a lighter pinch below Fit springs back. No zoom on the watch. Sample only, no camera.
-Not yet: filter panel, Calendar details, light box.
+Filter panel (P1, Soll-Ist §6; `filterShots`, client side, sends nothing): the Filter button in the Review bar opens chips under it
+and shows how many criteria are active. Format RAW / JPEG / Video (any of them; a RAW + JPEG shot matches both), Status: Rated
+(app-local rating, tooltip says so), Not downloaded (no confirmed local copy; unknown counts as not downloaded), Protected (only
+where Protect readback is proven, so not yet) and Share Order (only where the connection reports it per shot; Wi-Fi in the gallery
+sample). A criterion the connection cannot confirm is not offered and never filters. Index, Calendar and the Single Frame
+neighbours follow the filter; a selection never keeps shots the filter hides (actions cannot reach them); no match shows
+"No shots match the filter."; "n of N shots" and Clear sit at the bottom; the watch has no filter. Share Order stays a camera
+mode on the Wi-Fi page (list, Reset); this filter only narrows the view.
+Not yet: Calendar details, light box.
 
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.
 
