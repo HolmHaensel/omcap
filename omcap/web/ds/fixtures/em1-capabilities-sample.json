@@ -978,6 +978,102 @@
     "short": "ART BKT",
     "icon": "art-bkt"
    }
-  ]
+  ],
+  "partcolor": {
+   "_source": "Partial Color (ART + Partial Color, manual p.45/p.70), `colorphase` step0-step17 (camera/desclist.xml and index.html val.colorphase.*; step0 top, clockwise, camera-checked 2026-11-15). The colour names are main's table; `hue` only tints the swatch and is illustrative (Figma shows 12 segments). Wi-Fi yes, USB only with the modified firmware (d0b3).",
+   "default": "step9",
+   "steps": [
+    {
+     "value": "step0",
+     "name": "Yellow",
+     "hue": 55
+    },
+    {
+     "value": "step1",
+     "name": "Amber",
+     "hue": 40
+    },
+    {
+     "value": "step2",
+     "name": "Orange",
+     "hue": 28
+    },
+    {
+     "value": "step3",
+     "name": "Red",
+     "hue": 5
+    },
+    {
+     "value": "step4",
+     "name": "Crimson",
+     "hue": 345
+    },
+    {
+     "value": "step5",
+     "name": "Pink",
+     "hue": 330
+    },
+    {
+     "value": "step6",
+     "name": "Magenta",
+     "hue": 305
+    },
+    {
+     "value": "step7",
+     "name": "Purple",
+     "hue": 280
+    },
+    {
+     "value": "step8",
+     "name": "Violet",
+     "hue": 262
+    },
+    {
+     "value": "step9",
+     "name": "Blue",
+     "hue": 225
+    },
+    {
+     "value": "step10",
+     "name": "Azure",
+     "hue": 210
+    },
+    {
+     "value": "step11",
+     "name": "Sky blue",
+     "hue": 195
+    },
+    {
+     "value": "step12",
+     "name": "Cyan",
+     "hue": 180
+    },
+    {
+     "value": "step13",
+     "name": "Turquoise",
+     "hue": 168
+    },
+    {
+     "value": "step14",
+     "name": "Spring green",
+     "hue": 150
+    },
+    {
+     "value": "step15",
+     "name": "Green",
+     "hue": 125
+    },
+    {
+     "value": "step16",
+     "name": "Lime",
+     "hue": 95
+    },
+    {
+     "value": "step17",
+     "name": "Yellow-green",
+     "hue": 75
+    }
+   ]
+  }
  }
 }

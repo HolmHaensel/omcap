@@ -444,3 +444,12 @@
 .qp-app[data-device="watch"][data-view="panel"] .qp-watch-exit { position: absolute; top: 0; right: 4px; z-index: 4; display: grid; place-items: center;
   width: var(--qp-touch); height: var(--qp-touch-min); border: 0; background: none; color: var(--qp-muted); font: 400 24px/1 var(--qp-font); cursor: pointer; }
 .qp-app[data-device="watch"] .qp-shell[data-view="panel"] .qp-side { padding-top: 26px; }
+
+/* Partial Color ring under the ART filter list (one angular control, no value, name in the centre) */
+.qp-partcolor { display: grid; place-items: center; padding-top: 12px; }
+.qp-partcolor[hidden] { display: none; }
+.qp-partcolor .qp-color { width: min(260px, 100%); }
+.qp-partcolor .qp-color-name { font: 300 22px/1.2 var(--qp-font); letter-spacing: 0; color: var(--qp-text); text-transform: none; }
+.qp-partcolor .qp-color-value, .qp-partcolor .qp-color-axis { display: none; }
+.qp-ucp-insthost:has(> .qp-ucp-back) > .qp-active-label, .qp-ucp-insthost:has(> .qp-ucp-back) .qp-selector-head > .qp-active-label { padding-inline: var(--qp-touch-min); }
+.qp-ucp-insthost:has(> .qp-ucp-back) > .qp-ucp-note { padding-inline: var(--qp-touch-min); }

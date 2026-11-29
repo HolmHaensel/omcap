@@ -142,3 +142,10 @@ test("app timer: a countdown whose drive turned into a camera self-timer is canc
 test("record mode fixture: every group fits the 4-column grid (no silent cut)", () => {
   for (const g of FX.record.groups) assert.ok(g.values.length <= 4, g.key);
 });
+
+test("partial color fixture: the 18 camera steps step0-step17, one colour name each", () => {
+  const st = FX.art.partcolor.steps;
+  assert.equal(st.length, 18);
+  assert.deepEqual(st.map((s) => s.value), Array.from({ length: 18 }, (_, i) => `step${i}`));
+  assert.equal(new Set(st.map((s) => s.name)).size, 18);
+});

@@ -443,6 +443,16 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   a button over USB in P/A/S/M (as on main) that opens a selector grid JPEG / JPEG + RAW / RAW x LF | LN | MN | SN
   with the camera codes (USB `d00d`, p.72; fixture `record`); over Wi-Fi (no command) and in iAUTO / ART / movie it is
   not shown. The manual lists Self-timer 12 SEC, 2 SEC and Custom (p.57); over USB (d009, kind bits 4 = 12 s, 5 = 2 s, 6 = Custom, rw per the control matrix, no recorded write test) the groups must be built from the camera's own enum, over Wi-Fi the list has only selftimer and customselftimer (no 2 s; the delay of plain selftimer is not read, camera test open). The Wi-Fi list in the fixture is not the USB list. No steps are invented. Rule for the wiring: under Focus Stacking and in movie the drive setting is hidden on the real page; the app timer is hidden in movie (as on main) and stays usable under Focus Stacking (it does not touch the drive); the real page keeps main's status texts (`timer.running`, `timer.cancelled`) and cancels a countdown on disconnect; in BULB / LIVE TIME / LIVECOMP the manual limits sequential and self-timer: not handled yet.
+- Codex review decisions 2026-11-29 (`codex-ds-rail-review-decisions-2026-11-29.md`), built: (1) discrete option selectors: a
+  different option applies and the selector stays open; a tap (or Enter / Space) on the confirmed active option closes
+  without another write, not while a wish is pending; scales and wheels stay open; Esc or the Back x (SCP, top left of the
+  instrument) returns without undo; the shooting mode selector applies and closes on one tap. (2) Watch: swipe in the top
+  strip between Full and Instrument, two dots, x back to Full, crown by `crownTarget`. (3) Anti-Shock / Silent Timer and
+  Custom icons are Figma masters 111:4758-111:4791. (4) App timer states: the chosen duration breathes in the shutter
+  (steady under Reduce Motion), Off shows the plain shutter, running shows the countdown, a tap cancels and keeps the
+  duration, a camera self-timer in the drive locks it. (6) Partial Color: under the ART filter list an angular ring of
+  the camera's 18 steps (`colorphase` step0-17, names from main), choice only, name in the centre. (7) Record mode:
+  USB editable selector, Wi-Fi a muted read-only "\u2014". Open: Off labels (Codex marks the approval open).
 - Watch (Holm 2026-11-29): the setting screen is frameless and full screen (no app header, no panel frame or side padding), so the value and its scale show at once and the positions row is the only part that scrolls; no Full View toggle (header and Full View); the watch changes its states by its own gesture
   (open, Codex): until it exists the watch cannot leave Full View or reach mode, ISO and WB from the UI (the gallery's view buttons and the audit enter the panel screen through the store); not final for main without it. Rail and Full View: Timer | Capture | Voice grouped at the centre without labels; a set timer shows
   its seconds ("2 s", "12 s", the countdown) in place of the glyph, left of the shutter.

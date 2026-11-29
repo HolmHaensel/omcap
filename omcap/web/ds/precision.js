@@ -1050,7 +1050,7 @@ export function mountColorRing(host, opts) {
   const root = el("div", `qp-color qp-color-${o.kind}`);
   root.tabIndex = 0;
   root.setAttribute("role", "group");
-  root.setAttribute("aria-label", { profile: "Color Profile (app, software)", creator: "Color Creator", mono: "Monotone B&W Filter" }[o.kind]);
+  root.setAttribute("aria-label", o.label || { profile: "Color Profile (app, software)", creator: "Color Creator", mono: "Monotone B&W Filter" }[o.kind]);
   const svg = document.createElementNS(SVGNS, "svg");
   svg.setAttribute("viewBox", "-150 -150 300 300");
   svg.setAttribute("class", "qp-color-svg");
@@ -1228,6 +1228,8 @@ export function mountColorRing(host, opts) {
     },
     confirm(values) { o.values = values; o.phase = "confirmed"; angle.set(activeIndex()); radial.set(hasRadial ? getVal(activeIndex()) - o.min : 0); draw(); },
     setPhase(p) { o.phase = p; draw(); },
+    /** Readback of a choice-only ring (mono / noValue): the camera's segment wins, no pulse. */
+    setActive(i) { if (i >= 0 && i < n && o.active !== i) { o.active = i; angle.set(i); draw(); } },
     destroy() { root.remove(); },
   };
 }

@@ -274,6 +274,7 @@ const states = {
   metering: new ValueState(caps.selectors.metering.values.map((v) => v.value), caps.selectors.metering.default),
   is: new ValueState(caps.selectors.stabilizer.values.map((v) => v.value), caps.selectors.stabilizer.default),
   art: new ValueState(caps.art.values.map((v) => v.value), caps.art.default), // Wi-Fi artfilter; USB untested in ART
+  colorphase: new ValueState(caps.art.partcolor.steps.map((s) => s.value), caps.art.partcolor.default), // Partial Color, 18 steps
   record: new ValueState(caps.record.groups.flatMap((g) => g.values.map((v) => v.value)), caps.record.default), // USB d00d
   // Live view zoom (p.56: x3-x14, USB camera write)
   zoom: new ValueState(["1", "3", "5", "7", "10", "14"], "1"),
@@ -389,7 +390,7 @@ const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : nul
 const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
   connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: settableFor(conn, mode), values: valuesFor(conn),
-  timer: driveTimer, modes: MODES, art: { state: states.art, options: caps.art.values }, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
+  timer: driveTimer, modes: MODES, art: { state: states.art, options: caps.art.values, partColor: { state: states.colorphase, segments: caps.art.partcolor.steps.map((s) => ({ name: s.name, hue: s.hue })) } }, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
   onModeApply: (v) => applyMode(v),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel,
   tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: footerFor(conn, mode),

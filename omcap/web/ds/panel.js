@@ -6,7 +6,7 @@
 // layout change send nothing.
 
 import {
-  el, icon, stateClass, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort,
+  el, icon, stateClass, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort, mountColorRing,
   connectionBadge, actionButton, QCP_PARAMS, ValueState,
 } from "./precision.js";
 
@@ -155,7 +155,7 @@ const ROLE_NOTE = {
  *   onPanel(panel): a tab was chosen (the view shell resizes and calls setPanel); without it the panel switches itself
  *   chrome:  true (default) shows brand and connection in the panel header; false inside the app frame, whose header
  *            already carries them (the panel header is then the tabs alone)
- *   art:     {state, options:[{value,label,short,icon}]}: the ART filter selector (QCP position 1 in ART; Wi-Fi artfilter)
+ *   art:     {state, options:[{value,label,short,icon}], partColor?: {state, segments:[{name,hue}]}}: the ART filter selector (QCP position 1 in ART; Wi-Fi artfilter)
  *   timer:   createAppTimer(...) shared with the Full View controls (app countdown, no camera write)
  *   modes:   [{value, label, short}] the camera's shooting modes (Shooting Mode Selector V1.0); onModeApply(value)
  *            over Wi-Fi after the user confirmed; USB: read only
@@ -287,9 +287,29 @@ export function mountControlPanel(host, opts) {
         instHost.append(el("div", "qp-active-label", "ART FILTER"), el("p", "qp-ucp-note", ROLE_NOTE[valueRole("art", o.settable, o.art.state)]));
         return { render() {}, crown: () => 0, destroy() {} };
       }
-      return mountSelector(instHost, { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)],
+      const sel = mountSelector(instHost, { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)],
         columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent, onActiveTap: () => api.close(),
         display: (op) => ({ big: op.label, sub: op.short }), onRequest: req("art") });
+      // Partial Color (Codex 2026-11-29): one angular ring under the filter list while Partial Color is the filter. The camera's
+      // own list (18 steps, `colorphase` step0-17) decides the segments; the colour names come from the wheel's data.
+      const pc = o.art.partColor;
+      if (!pc) return sel;
+      const box = el("div", "qp-partcolor");
+      instHost.appendChild(box);
+      let ring = null;
+      const phaseOf = () => pc.state.phase;
+      const sync = () => {
+        const want = o.art.state.shown === "partcolor";
+        box.hidden = !want;
+        if (want && !ring) {
+          ring = mountColorRing(box, { kind: "mono", label: "Partial Color", noValue: true, axis: "angle", active: Math.max(0, pc.state.shownIndex),
+            segments: pc.segments, values: pc.segments.map(() => 0), feedback: o.feedback, detent: o.detent, phase: phaseOf(),
+            onRequest: ({ segment, source }) => { const st = pc.state.stops[segment]; if (!st) return; pc.state.request(st.value); o.onRequest?.("colorphase", st.value, source); render(); } });
+        } else if (!want && ring) { ring.destroy(); ring = null; }
+        if (ring) { ring.setActive(Math.max(0, pc.state.shownIndex)); ring.setPhase(phaseOf()); }
+      };
+      sync();
+      return { render() { sel.render(); sync(); }, crown: (d, n) => (ring ? ring.crown(d, n) : sel.crown(d, n)), destroy() { ring?.destroy(); sel.destroy(); } };
     }
     const t = tile(k);
     const ins = t?.instrument;
