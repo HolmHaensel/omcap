@@ -14,7 +14,7 @@ export const CAMERA_ORIENTATION = [0, 90, 180, 270];
 
 // Split between live view and instruments (desktop, Resizable Panel variant A).
 // 65/35 is the approved starting proposal; the limits are a PROPOSAL (Figma: "exact constraints open").
-// SPLIT_MIN 0.3 leaves room for the wide SCP (overview and instrument side by side) on a desktop window.
+// SPLIT_MIN 0.3 leaves room for the wide SCP (six tile columns) on a desktop window.
 export const SPLIT_DEFAULT = 0.65;
 export const SPLIT_MIN = 0.3;
 export const SPLIT_MAX = 0.8;
@@ -26,7 +26,7 @@ export const PANELS = ["qcp", "scp"];
  *   qcp   one Center Lock scale + the four positions in one row + action bar (400 px; below about 380 px the
  *         positions fold to 2 x 2)
  *   scp   five exposure values + four tile columns of >= 88 px without label collisions (540 px)
- *   wide  SCP overview and one open instrument side by side (820 px; the panel itself switches at 760 px)
+ *   wide  SCP with six tile columns, instrument on top (820 px; the panel itself switches at 760 px)
  *   enter / exit  QCP -> SCP at >= enter, SCP -> QCP below exit: 50 px hysteresis, no flicker at a border
  *   close  dragging the panel below this closes it to Full View (deliberate, released below the line)
  * Vertical (mobile portrait): the panel is pulled up from below; heights instead of widths.

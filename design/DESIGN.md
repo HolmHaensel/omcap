@@ -349,8 +349,9 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   selector, a categorical selector (Aspect Ratio), or a note where no camera list exists (nothing invented). Same anatomy
   as the QCP (Holm 2026-11-28): the open instrument sits on top, the row under it; QCP → SCP turns the four positions
   into the five exposure values plus the tiles, the SCP overview shows at once, no "Overview" button. A second tap on
-  the open item or Escape closes the instrument (focus stays on the item). Wide panel (≥ 760 px): overview and
-  instrument side by side, each sized by its own width (container queries).
+  the open item or Escape closes the instrument (focus stays on the item). Wide panel (≥ 760 px): the instrument
+  stays on top, the tiles take six columns instead of four (Holm 2026-11-29: no instrument beside the overview, it
+  left an empty area under it).
 - WB Selector V2.0: two groups, presets (8) and custom (WB 1–4, CWB; fixture `group: "custom"`); presets 8 in a row
   while they fit, else a 4 × 2 grid; custom 5 in a row, 3 + 2 below 260 px. No ticks on categorical choices: amber
   plus a 16 px underline; no frames, no pills. Adaptive value display (`wbDisplay`): AUTO large without the AUTO glyph;

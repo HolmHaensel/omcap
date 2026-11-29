@@ -428,7 +428,7 @@ export function mountControlPanel(host, opts) {
     return s[0] || null;
   }
 
-  // Wide SCP: overview and instrument side by side (container width, content-based: 4 tile columns + one scale)
+  // Wide SCP: six tile columns instead of four; the instrument stays on top (Holm 2026-11-29)
   const WIDE = 760;
   // Density follows the panel's own size (width and allocated height), never the open instrument
   function syncDensity() {

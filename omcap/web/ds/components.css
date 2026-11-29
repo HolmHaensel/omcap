@@ -309,14 +309,13 @@
 .qp-ucp[data-writable="false"] .qp-tick.active .qp-tick-label { color: var(--qp-readonly); }
 .qp-scp-expo-item[data-role="unavailable"] { cursor: default; }
 /* One anatomy: the instrument sits on top, the row under it (QCP: four positions, SCP: five exposure values and
-   the tiles). The SCP shows its overview at once; with nothing open the instrument area is gone. A wide panel puts
-   the instrument beside the overview. */
+   the tiles). The SCP shows its overview at once; with nothing open the instrument area is gone. The instrument
+   always stays on top (Holm 2026-11-29): a wide panel never puts it beside the overview, it fills the width with
+   more tile columns instead, so no empty area opens under a side instrument. */
 .qp-ucp[data-panel="scp"][data-instrument="closed"] .qp-ucp-instrument { display: none; }
-.qp-ucp[data-panel="scp"][data-instrument="open"][data-wide="true"] .qp-ucp-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; }
-.qp-ucp[data-panel="scp"][data-instrument="open"][data-wide="true"] .qp-ucp-instrument { order: 2; }
+.qp-ucp[data-wide="true"] .qp-scp-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .qp-ucp .qp-scp-foot[hidden] { display: none; }
-/* Overview and instrument are their own containers: in a wide SCP each half sizes its type by its own width
-   (the narrow rules above then apply per column, so APERTURE and 1/8000 never run together) */
+/* Overview and instrument are their own containers: each sizes its type by its own width */
 .qp-ucp-overview, .qp-ucp-instrument { container-type: inline-size; min-width: 0; }
 /* Categorical glyphs (Aspect Ratio, WB) are 40 px masters: shown at that size, never scaled down */
 .qp-ucp-insthost .qp-option-icon, .qp-ucp-insthost .qp-icon-primary { width: var(--qp-selector-icon); height: var(--qp-selector-icon); }
