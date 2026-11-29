@@ -32,7 +32,7 @@ function textBoxes(root) {
     // judge collisions on the line box, the space the layout actually gave the text
     const cs = getComputedStyle(el);
     const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
-    if (r.height > lh + 1) { const d = (r.height - lh) / 2; r = { left: r.left, right: r.right, top: r.top + d, bottom: r.bottom - d, width: r.width, height: lh }; }
+    if (rg.getClientRects().length === 1 && r.height > lh + 1) { const d = (r.height - lh) / 2; r = { left: r.left, right: r.right, top: r.top + d, bottom: r.bottom - d, width: r.width, height: lh }; }
     out.push({ el, r, text: n.nodeValue.trim(), lines: rg.getClientRects().length });
   }
   return out;

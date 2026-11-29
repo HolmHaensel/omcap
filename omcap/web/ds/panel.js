@@ -452,7 +452,10 @@ export function mountControlPanel(host, opts) {
     foot.hidden = o.panel !== "scp";
     foot.children[0].textContent = o.footer?.left ?? "";
     foot.children[1].textContent = o.footer?.right ?? "";
-    syncDensity();
+    // Density only re-measures when what it depends on changed (level, open instrument, mode, connection, tiles), not on
+    // every value render (a scale drag renders per detent)
+    const sig = `${o.panel}|${active}|${o.mode}|${o.connection?.kind}|${o.tiles.length}|${o.writable}|${o.labels}`;
+    if (sig !== densitySig) { densitySig = sig; syncDensity(); }
   }
 
   // In the QCP one position is always open; it follows the mode (a position that left the QCP falls back).
@@ -468,6 +471,7 @@ export function mountControlPanel(host, opts) {
   // Density: measured at desktop density first; if the instrument area would have to scroll there (or the panel is
   // narrow) the compact tokens apply. Same-frame layout reads, no flicker. Hysteresis: desktop returns only when it
   // fits with 16 px to spare.
+  let densitySig = "";
   function syncDensity() {
     const w = root.clientWidth;
     if (!w) return;

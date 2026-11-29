@@ -454,7 +454,7 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 - Density from the panel's available width AND height, not the device type (`densityFor`, `syncDensity` in `panel.js`):
   `watch` at width <= 240 px; `compact` at width <= 340 px or when the desktop density would make the instrument area
   scroll (measured at desktop density first, same-frame, 16 px hysteresis); `desktop` otherwise. The panel root carries
-  `data-density`; no global scale transform; hit areas never below 44 px.
+  `data-density`; no global scale transform; hit areas never below 44 px (scale ticks are stops, not buttons, and are excluded from that check; the scale itself is the 50 to 88 px high drag target).
 - Semantic size tokens per density (`tokens.css`, remapping the existing type roles): dominant value 80 / 48 / 32 px
   (Display XL role -> Display M role), compact values 32 -> 24, parameter value 24, selector glyph frame 40 / 32 / 24
   (`--qp-selector-icon`), scale 88 / 56 / 50 px high with major tick 22 -> 16 / 12 (`--qp-scale-h`, `--qp-tick-*`,
@@ -464,7 +464,8 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 - Portrait sizes follow the compact content: QCP 380 px (was 570), SCP 600 px (was 720), switch 490 / 440. At a 390 x 800
   phone frame the image keeps about 48 % of the frame without scrolling the QCP; Figma's 55 % working target needs the
   instrument area to scroll (allowed) or a smaller QCP: open question for Codex. The panel never gets narrower or lower
-  than the close line (220 px) whatever the split and the frame size are.
+  than the close line (220 px) whatever the split and the frame size are (the layout clamps; the store's split and the
+  divider's aria value keep the unclamped value).
 - Layout & Collision QA (`ds/audit.js`, gallery "Run layout audit", `window.__runMatrix`, `window.__sweep`): DOM geometry
   of everything shown: text overlap (line boxes), text cut by a non-scrolling clipper, touch targets under 44 px, text
   under 11 px, controls whose centre is hit by another element, short labels that wrap, text outside the frame. Text

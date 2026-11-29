@@ -67,7 +67,7 @@
 /* Minor ticks carry no label; majors and semantic values do (Every tick has a purpose) */
 /* Labels by measured width (Scale Layout V2.2): every tick stays, only labels thin out; visibility keeps metrics */
 .qp-tick:not(.labelled) .qp-tick-label { visibility: hidden; }
-.qp-tick.special::before { width: 5px; height: 5px; border-radius: 50%; left: 10px; top: calc(var(--qp-tick-top) + 9px); }
+.qp-tick.special::before { width: 5px; height: 5px; border-radius: 50%; left: 10px; top: calc(var(--qp-tick-top) + (var(--qp-tick-major) - 5px) / 2); }
 .qp-tick.special .qp-tick-label { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); }
 .qp-tick.active::before { background: var(--qp-accent); }
 .qp-scale-marker { position: absolute; top: var(--qp-tick-top); left: 0; width: var(--qp-tick-active-w); height: var(--qp-tick-major);
@@ -174,7 +174,7 @@
 .qp-selector { display: grid; gap: calc(var(--qp-gap-i) * 1.5); }
 .qp-selector-head { display: grid; justify-items: center; gap: 6px; }
 .qp-selector-head .qp-active-label { margin-top: 12px; }
-.qp-selector-icon { min-height: 32px; display: grid; place-items: center; }
+.qp-selector-icon { min-height: var(--qp-selector-icon); display: grid; place-items: center; }
 .qp-icon-primary { width: var(--qp-icon-primary); height: var(--qp-icon-primary); }
 .qp-selector-big { font: var(--qp-display-l); letter-spacing: var(--qp-track-display); }
 .qp-selector-sub { font: var(--qp-body); color: var(--qp-muted); min-height: 1.4em; }
@@ -316,7 +316,7 @@
    (Holm 2026-11-28). Clean View hides it with the other overlays; its explicit return stays. */
 .qp-app { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--qp-ground); color: var(--qp-text); }
 .qp-app > .qp-shell { flex: 1; min-height: 0; }
-.qp-apphead { display: flex; align-items: center; justify-content: space-between; gap: var(--qp-s3); padding: 8px 12px 8px 20px;
+.qp-apphead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 12px;
   min-height: var(--qp-touch); }
 .qp-apphead-right { display: flex; align-items: center; gap: 12px; }
 .qp-apphead .qp-view-toggle { color: var(--qp-text); background: none; border: 0; cursor: pointer; }
@@ -368,16 +368,14 @@
    based container steps above, which stay as the fallback for components outside a panel) */
 .qp-ucp[data-density] .qp-big { font: var(--qp-display-xl); letter-spacing: var(--qp-track-display); min-height: 0; }
 .qp-ucp[data-density] .qp-scp-expo-value { font: var(--qp-value-l); letter-spacing: var(--qp-track-value); }
-.qp-ucp[data-density="compact"] .qp-param-value { font-size: 24px; }
-.qp-ucp[data-density="watch"] .qp-param-value { font-size: 24px; }
-.qp-ucp[data-density="compact"] .qp-rail, .qp-ucp[data-density="watch"] .qp-rail { padding-block: 4px 0; }
+.qp-ucp[data-density="compact"] .qp-param-value, .qp-ucp[data-density="watch"] .qp-param-value { font-size: 24px; }
 /* Hit areas (Collision QA): typographic tabs and the narrow exposure items keep a 44 px wide target; the text stays small */
 .qp-panel .qp-tab { min-width: var(--qp-touch-min); }
 .qp-scp-expo-item { min-width: var(--qp-touch-min); }
 /* Compact and Watch density: spacing and redundant labels give way before anything else (Adaptive Component Sizing).
    The QCP's instrument label repeats the selected position's label, so it goes; panel padding and gaps tighten. */
 .qp-ucp[data-density="compact"], .qp-ucp[data-density="watch"] { padding: 10px 14px; }
-.qp-ucp[data-density="compact"] .qp-rail, .qp-ucp[data-density="watch"] .qp-rail { margin-inline: -14px; padding-inline: 14px; }
+.qp-ucp[data-density="compact"] .qp-rail, .qp-ucp[data-density="watch"] .qp-rail { margin-inline: -14px; padding: 4px 14px 0; }
 .qp-ucp[data-density="compact"] .qp-ucp-subhead, .qp-ucp[data-density="watch"] .qp-ucp-subhead { margin-top: 4px; }
 .qp-ucp[data-density="compact"] > .qp-rail, .qp-ucp[data-density="watch"] > .qp-rail { margin-top: 4px; }
 .qp-ucp[data-density="compact"][data-panel="qcp"] .qp-ucp-insthost > .qp-active-label,
@@ -386,4 +384,3 @@
 .qp-ucp[data-density="compact"] .qp-param, .qp-ucp[data-density="watch"] .qp-param { min-height: var(--qp-touch-min); padding-block: 0 4px; }
 /* The connection status never wraps (a stacked "E-M1 / · / USB" in a watch-width header is a collision in waiting) */
 .qp-conn, .qp-conn span, .qp-brand { white-space: nowrap; }
-.qp-apphead { padding-inline: 12px 8px; gap: 8px; }
