@@ -385,7 +385,7 @@ function applyMode(v) {
   log(`camera(sim) <- takemode = ${v}  (pending)`);
   const refuse = $("#simRefuse").checked;
   setTimeout(() => {
-    if (refuse) { $("#simRefuse").checked = false; log(`camera(sim) -> takemode: refused, stays ${mode}`); return; }
+    if (refuse) { $("#simRefuse").checked = false; log(`camera(sim) -> takemode: refused, stays ${mode}`); ucp.modeFailed(); return; }
     mode = v;
     gateTimer();
     ucp.setMode(caps.modes.labels[v], caps.modes[v], tilesFor(conn, v));

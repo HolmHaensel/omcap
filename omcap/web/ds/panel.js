@@ -260,12 +260,11 @@ export function mountControlPanel(host, opts) {
     return { render() {}, crown: () => 0, destroy() {} };
   }
 
-  // Shooting Mode Selector V1.0 (Figma 92:3832): the current mode and the candidate are separate. Over Wi-Fi the user
-  // picks a candidate and applies it (it changes several settings and capabilities; the dial may then show another
-  // mode); over USB the mode is read only (physical dial; iAUTO / ART / SCN / PHOTO STORY are reported as P).
+  // Shooting Mode Selector (Figma 92:3832, simplified by Holm 2026-11-29): over Wi-Fi a tap on a mode switches at once, no
+  // Apply step (the mode change is the user's explicit tap); the tapped mode shows as pending until the camera's readback.
+  // Over USB the mode is read only (physical dial; iAUTO / ART / SCN / PHOTO STORY are reported as P).
+  let modeApplying = null;     // the mode whose request is on its way (no second request before the readback)
   function mountModeInstrument() {
-    let candidate = null;
-    let applying = null;   // the mode whose Apply is on its way (no second Apply before the readback)
     const lab = el("div", "qp-active-label", "SHOOTING MODE");
     const big = el("output", "qp-big qp-num");
     const sub = el("div", "qp-selector-sub");
@@ -276,10 +275,11 @@ export function mountControlPanel(host, opts) {
     function draw() {
       const wifi = o.connection?.kind === "wifi";
       const operable = wifi && o.writable && !!o.modes?.length;     // recomputed on every draw (write permission can change)
-      if (applying && o.modes.find((m) => m.value === applying)?.label === o.mode) applying = null;
+      if (modeApplying && o.modes?.find((m) => m.value === modeApplying)?.label === o.mode) modeApplying = null;
       big.textContent = o.mode || UNKNOWN;
-      big.className = `qp-big qp-num${operable ? "" : " qp-readonly"}`;
-      sub.textContent = wifi ? "Current mode \u00b7 Wi-Fi" : (o.mode === "P" ? "Reported by USB \u00b7 physical mode may differ" : "Set on camera mode dial");
+      big.className = `qp-big qp-num${operable ? "" : " qp-readonly"}${modeApplying ? " qp-state-pending" : ""}`;
+      sub.textContent = wifi ? (modeApplying ? `Switching to ${o.modes.find((m) => m.value === modeApplying).label} \u00b7 Wi-Fi` : "Current mode \u00b7 Wi-Fi")
+        : (o.mode === "P" ? "Reported by USB \u00b7 physical mode may differ" : "Set on camera mode dial");
       body.textContent = "";
       if (!operable) {
         body.append(el("div", "qp-ucp-readonly", "READ ONLY"));
@@ -294,28 +294,20 @@ export function mountControlPanel(host, opts) {
         const b = el("button", "qp-mode-opt", m.label);
         b.type = "button";
         b.setAttribute("role", "radio");
-        const on = (candidate ?? cur()) === m.value;
+        const on = (modeApplying ?? cur()) === m.value;
         b.setAttribute("aria-checked", String(on));
         b.classList.toggle("active", on);
-        b.addEventListener("click", () => { candidate = m.value === cur() ? null : m.value; draw(); });
+        b.addEventListener("click", () => {
+          if (m.value === cur() || modeApplying) return;
+          modeApplying = m.value;
+          o.feedback?.pulse("tap");
+          o.onModeApply?.(m.value);
+          draw();
+        });
         row.appendChild(b);
       }
       body.appendChild(row);
-      if (candidate) {
-        const name = o.modes.find((m) => m.value === candidate).label;
-        body.append(el("div", "qp-mode-pending", `Selected: ${name} \u00b7 not applied`),
-          el("p", "qp-ucp-note", "The camera dial may show a different mode."));
-        const act = el("div", "qp-mode-actions");
-        const cancel = el("button", "qp-mode-btn", "Cancel");
-        cancel.type = "button";
-        cancel.addEventListener("click", () => { candidate = null; draw(); });
-        const apply = el("button", "qp-mode-btn accent", applying ? `Applying ${o.modes.find((m) => m.value === applying).label}` : `Apply ${name}`);
-        apply.type = "button";
-        apply.disabled = !!applying;
-        apply.addEventListener("click", () => { if (applying) return; applying = candidate; candidate = null; o.onModeApply?.(applying); draw(); });
-        act.append(cancel, apply);
-        body.appendChild(act);
-      }
+      body.appendChild(el("p", "qp-ucp-note", "The camera dial may show a different mode."));
     }
     draw();
     return { render: draw, crown: () => 0, destroy() {} };
@@ -523,6 +515,7 @@ export function mountControlPanel(host, opts) {
     },
     setConnection(c, extra = {}) {
       o.connection = c;
+      modeApplying = null;
       Object.assign(o, extra);
       const nb = connectionBadge(c);
       badge.replaceWith(nb);
@@ -532,6 +525,8 @@ export function mountControlPanel(host, opts) {
       render();
     },
     setLabels(on) { o.labels = !!on; render(); },
+    /** The camera did not take the requested mode: the instrument shows the current mode again. */
+    modeFailed() { modeApplying = null; render(); },
     /** Rail label of the Voice button ("Voice", "Coach" in portrait). */
     setVoiceLabel(t) { o.voiceLabel = t; rail.setVoiceLabel(t); },
     /** Write permission (server started with --allow-write): without it values are read only, AF and Capture off. */

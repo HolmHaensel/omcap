@@ -354,14 +354,11 @@
 .qp-ucp > .qp-rail { margin-top: 12px; }
 /* Shooting Mode Selector V1.0 (Figma 92:3832) */
 .qp-mode-body { display: grid; gap: 12px; justify-items: center; margin-top: 12px; }
-.qp-mode-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; }
+.qp-mode-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 4px; width: 100%; }
+.qp-ucp-insthost > .qp-selector-sub { text-align: center; }
 .qp-panel .qp-mode-opt { min-width: var(--qp-touch); min-height: var(--qp-touch); padding: 0 12px; font: var(--qp-value-s);
   border-bottom: 2px solid transparent; }
 .qp-panel .qp-mode-opt.active { color: var(--qp-accent); border-bottom-color: var(--qp-accent); }
-.qp-mode-pending { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-accent); }
-.qp-mode-actions { display: flex; justify-content: space-around; gap: 24px; width: 100%; }
-.qp-panel .qp-mode-btn { min-height: var(--qp-touch); padding: 0 16px; font: var(--qp-body); }
-.qp-panel .qp-mode-btn.accent { color: var(--qp-accent); }
 .qp-ucp-readonly { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); }
 .qp-big.qp-readonly { color: var(--qp-readonly); }
 
