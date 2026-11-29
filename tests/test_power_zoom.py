@@ -68,6 +68,7 @@ class CameraZoomTest(unittest.TestCase):
         c.zoom("telemove")
         c.zoom("widemove")
         self.assertEqual(seen, ["off", "releaseafframe", "telemove", "widemove"])
+        self.assertIsNone(c.af_point)  # a shot after the zoom takes no old point
 
     def test_term_moves_use_extended_timeout(self):
         c = self._cam()

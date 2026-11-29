@@ -350,6 +350,7 @@ class Camera:
             # after a tap focus the camera refuses ctrlzoom until the frame is released (camera test 2026-11-29)
             self.write("exec_takemotion", com="releaseafframe")
             self._af_framed = False
+            self.af_point = None  # the framing changes: a later shot must not focus at the old point
         if move in ("wideterm", "teleterm"):
             timeout = max(self.timeout, ZOOM_TERM_TIMEOUT)
         return self.write("exec_takemisc", timeout=timeout, com="ctrlzoom", move=move)

@@ -440,7 +440,6 @@ def power_zoom(move):
         token = zoom_state["token"]
         zoom_state["moving"] = move
         _cancel_zoom_timer()
-    state["wifi_af"] = None  # zooming releases the AF frame of a tap focus
     if move in ("widemove", "telemove"):
         try:
             c.zoom(move)
@@ -460,6 +459,7 @@ def power_zoom(move):
                         zoom_state["moving"] = prev_moving
                         _arm_zoom_timer(c, token, POWER_ZOOM_RETRY_S, 0)
             raise
+        state["wifi_af"] = None  # the zoom released the AF frame of a tap focus
         need_off = False
         with zoom_lock:
             if zoom_state["token"] == token and zoom_state["stop_req"] < token:
@@ -489,6 +489,7 @@ def power_zoom(move):
     # wideterm / teleterm: blocks until the lens arrives at the end (~3 s on 14-42 EZ)
     try:
         c.zoom(move)
+        state["wifi_af"] = None
     finally:
         with zoom_lock:
             if zoom_state["token"] == token:
