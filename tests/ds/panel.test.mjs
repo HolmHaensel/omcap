@@ -77,12 +77,18 @@ test("a camera list without any self-timer never produces a timer value; a gated
   assert.equal(real.gated, false);
 });
 
-test("density follows the panel's width AND height, not the device type", () => {
-  assert.equal(densityFor(182, false), "watch");
-  assert.equal(densityFor(240, false), "watch");
-  assert.equal(densityFor(300, false), "compact");              // narrow desktop panel
-  assert.equal(densityFor(364, false), "desktop");              // wide enough and the content fits the height
-  assert.equal(densityFor(364, true), "compact");               // phone landscape / short panel: the instrument would scroll
-  assert.equal(densityFor(820, true), "compact");
-  assert.equal(densityFor(820, false), "desktop");
+test("density follows the panel's width AND height, not the device type or the open instrument", () => {
+  assert.equal(densityFor(182, 150, "qcp"), "watch");
+  assert.equal(densityFor(240, null), "watch");
+  assert.equal(densityFor(300, 900, "qcp"), "compact");            // narrow desktop panel
+  assert.equal(densityFor(364, null, "qcp"), "desktop");           // not height constrained (standalone panel)
+  assert.equal(densityFor(364, 662, "qcp"), "desktop");            // desktop frame, QCP fits
+  assert.equal(densityFor(364, 380, "qcp"), "compact");            // phone portrait
+  assert.equal(densityFor(364, 292, "qcp"), "compact");            // phone landscape
+  assert.equal(densityFor(520, 662, "scp"), "compact");            // the SCP needs more height
+  assert.equal(densityFor(520, 900, "scp"), "desktop");
+  // hysteresis: back to desktop only with 16 px to spare
+  assert.equal(densityFor(364, 565, "qcp", "compact"), "compact");
+  assert.equal(densityFor(364, 580, "qcp", "compact"), "desktop");
+  assert.equal(densityFor(364, 559, "qcp", "desktop"), "compact");
 });

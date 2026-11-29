@@ -52,16 +52,21 @@ export function createDriveTimer(state, groups, fallback = "normal") {
   return api;
 }
 /**
- * Adaptive Component Sizing V1.0: density from the panel's available width AND height (not the device type).
+ * Adaptive Component Sizing V1.0: density from the panel's available width AND height (not the device type, and not
+ * the open instrument: the density must not jump when another instrument opens, tall ones scroll in their area).
  *   watch    width <= 240 px (own minimal sizes)
- *   compact  width <= 340 px, or the desktop density does not fit the available height
- *   desktop  otherwise (full instrument density, if the content fits)
- * `overflowsAtDesktop` is measured by the panel (the instrument area would have to scroll at desktop density).
+ *   compact  width <= 340 px, or a height-constrained panel lower than the level's desktop need
+ *   desktop  otherwise (full instrument density)
+ * `height` is the panel's allocated height (null for a panel that is not height constrained). The desktop need is the
+ * measured natural height of the level at desktop density with its default instrument (QCP: dominant value, scale,
+ * four positions, rail: 541 px; SCP overview with tiles: about 800 px). Return to desktop needs 16 px to spare.
  */
-export function densityFor(width, overflowsAtDesktop) {
+export const DENSITY_NEED = { qcp: 560, scp: 800 };
+export function densityFor(width, height, level = "qcp", prev = null) {
   if (width <= 240) return "watch";
   if (width <= 340) return "compact";
-  return overflowsAtDesktop ? "compact" : "desktop";
+  if (height == null) return "desktop";
+  return height >= (DENSITY_NEED[level] ?? DENSITY_NEED.qcp) + (prev === "compact" ? 16 : 0) ? "desktop" : "compact";
 }
 
 const PRIMARY = ["aperture", "shutter", "ev"]; // order of the mode-dependent positions 1 and 2
@@ -396,7 +401,9 @@ export function mountControlPanel(host, opts) {
       const v = b.querySelector(".qp-param-value");
       if (k === "wb") {
         const op = o.wb.options.find((x) => String(x.value) === String(st?.shown));
-        v.textContent = wbShort(op, o.values.kelvin);
+        const t = wbShort(op, o.values.kelvin);
+        if (t.length > 6) setValue(v, { prefix: "", text: t, unit: "", word: true }); // a long camera word (Underwater) in the word size
+        else v.textContent = t;
       } else {
         const s = st?.stops[st.shownIndex];
         if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = UNKNOWN;
@@ -452,10 +459,7 @@ export function mountControlPanel(host, opts) {
     foot.hidden = o.panel !== "scp";
     foot.children[0].textContent = o.footer?.left ?? "";
     foot.children[1].textContent = o.footer?.right ?? "";
-    // Density only re-measures when what it depends on changed (level, open instrument, mode, connection, tiles), not on
-    // every value render (a scale drag renders per detent)
-    const sig = `${o.panel}|${active}|${o.mode}|${o.connection?.kind}|${o.tiles.length}|${o.writable}|${o.labels}`;
-    if (sig !== densitySig) { densitySig = sig; syncDensity(); }
+    syncDensity();
   }
 
   // In the QCP one position is always open; it follows the mode (a position that left the QCP falls back).
@@ -468,21 +472,12 @@ export function mountControlPanel(host, opts) {
 
   // Wide SCP: overview and instrument side by side (container width, content-based: 4 tile columns + one scale)
   const WIDE = 760;
-  // Density: measured at desktop density first; if the instrument area would have to scroll there (or the panel is
-  // narrow) the compact tokens apply. Same-frame layout reads, no flicker. Hysteresis: desktop returns only when it
-  // fits with 16 px to spare.
-  let densitySig = "";
+  // Density follows the panel's own size (width and allocated height), never the open instrument
   function syncDensity() {
     const w = root.clientWidth;
     if (!w) return;
-    const prev = root.dataset.density;
-    let over = false;
-    if (w > 340) {
-      root.dataset.density = "desktop";
-      const spare = 16;
-      over = body.scrollHeight > body.clientHeight + (prev === "compact" ? -spare : 0);
-    }
-    const d = densityFor(w, over);
+    const constrained = !!root.closest(".qp-side");           // a panel in the app frame has a given height
+    const d = densityFor(w, constrained ? root.clientHeight : null, o.panel, root.dataset.density);
     if (root.dataset.density !== d) root.dataset.density = d;
   }
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { root.dataset.wide = String(root.clientWidth >= WIDE); syncDensity(); }) : null;

@@ -452,8 +452,11 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 **Adaptive Component Sizing V1.0 and Layout & Collision QA (design handovers 2026-11-29; Figma 106:4424):**
 
 - Density from the panel's available width AND height, not the device type (`densityFor`, `syncDensity` in `panel.js`):
-  `watch` at width <= 240 px; `compact` at width <= 340 px or when the desktop density would make the instrument area
-  scroll (measured at desktop density first, same-frame, 16 px hysteresis); `desktop` otherwise. The panel root carries
+  `watch` at width <= 240 px; `compact` at width <= 340 px or when a height-constrained panel is lower than the level's
+  desktop need (QCP 560 px, SCP 800 px; measured natural heights with the default instrument: QCP 541 px); `desktop`
+  otherwise; 16 px hysteresis. The density never depends on the open instrument (a tall instrument such as White Balance
+  scrolls in its area): earlier it did and the whole panel jumped between 80 and 48 px when another instrument opened
+  (Holm's review). One dominant-value role for every instrument (scale value, selector value, mode): Display XL. The panel root carries
   `data-density`; no global scale transform; hit areas never below 44 px (scale ticks are stops, not buttons, and are excluded from that check; the scale itself is the 50 to 88 px high drag target).
 - Semantic size tokens per density (`tokens.css`, remapping the existing type roles): dominant value 80 / 48 / 32 px
   (Display XL role -> Display M role), compact values 32 -> 24, parameter value 24, selector glyph frame 40 / 32 / 24

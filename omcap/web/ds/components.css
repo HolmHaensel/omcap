@@ -176,7 +176,8 @@
 .qp-selector-head .qp-active-label { margin-top: 12px; }
 .qp-selector-icon { min-height: var(--qp-selector-icon); display: grid; place-items: center; }
 .qp-icon-primary { width: var(--qp-icon-primary); height: var(--qp-icon-primary); }
-.qp-selector-big { font: var(--qp-display-l); letter-spacing: var(--qp-track-display); }
+/* One dominant-value role for every instrument: scale value, selector value, mode: Display XL (80 / 48 / 32 by density) */
+.qp-selector-big { font: var(--qp-display-xl); letter-spacing: var(--qp-track-display); }
 .qp-selector-sub { font: var(--qp-body); color: var(--qp-muted); min-height: 1.4em; }
 .qp-selector-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(var(--qp-touch-min), 1fr); gap: 2px; overflow-x: auto;
   touch-action: pan-y; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -237,7 +238,7 @@
 .qp-big { text-align: center; }
 .qp-big[hidden] { display: none; }
 /* Long camera words in narrow value slots (SCP exposure row, QCP positions) shrink further instead of clipping */
-.qp-scp-expo-value .qp-word, .qp-param-value .qp-word { --qp-word-size: 0.5em; }
+.qp-scp-expo-value .qp-word, .qp-param-value .qp-word { --qp-word-size: max(12px, 0.5em); } /* never below the 12 px label minimum */
 /* Compact values follow the panel width so the longest camera value (1/8000, 25600) fits its slot; capped at the
    Figma size (SCP Value L 32 px, QCP Value S 24 px). cqi = 1 % of the panel's inline size. */
 .qp-scp-expo-value { font-size: clamp(15px, 4.9cqi, 32px); }
