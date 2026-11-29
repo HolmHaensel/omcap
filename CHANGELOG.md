@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Design system: Review & Playback V0.3 baseline (Codex decisions, approved by Holm): 25 Review icon masters, review mark tokens per theme, global Review entry in the app header, Review state study in the gallery (grid cycle, INFO, Select, marks, action bar, state legend); sprite XML well-formedness test (REQ-D06).
+- Design system: Review & Playback V0.3 baseline (Codex decisions, approved by Holm): 25 Review icon masters, review mark tokens per theme, global Review entry in the app header, Review state study in the gallery (grid cycle and pinch between levels, months scroll, INFO, Select, marks, action bar, state legend, Single Frame with swipe / arrows / Esc and INFO with the "From preview" histogram, Calendar day picture with count box); header stays visible in Review; watch pager Full | Instrument | Review, swipe only; review-gate fixes: Protect mark only with a proven readback per connection, no made-up shooting data, watch keeps its place on Esc, swipe ignores pinches, CSS merged; sprite XML well-formedness test (REQ-D06).
 - Design system: timer as on the watch everywhere (stopwatch when Off, 2s / 12s on the Timer button, 2 / 12 in the shutter) and the timer status line under the shutter (Figma 111:4578) (REQ-D06).
 - Design system wiring steps 1-2: `ds/adapter.js` turns the server's `/api/props` shape (Wi-Fi strings, USB codes plus names) into the design's capabilities; visibility rules equal the page's FEATURES (tested against index.html), long exposures only in M, drive grid and camera timers from the connection's own list; the gallery reads them through it (REQ-D06).
 - Design system: Picture Mode selector in the SCP (camera `colortone` list: 10 picture modes and 14 art filters, Figma icons where they exist) (REQ-D06).

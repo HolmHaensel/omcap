@@ -66,8 +66,6 @@
   color-scheme: light;
   /* Review image marks (Codex Review V0.3 §15, Figma Review/Selection Fill VariableID:165:5181 / Check 165:5182): Selected and
      Rated share one colour, kept apart from the UI accent (Daylight keeps the Dark amber); shape and fill carry the state too */
-  --qp-review-mark: #D4AA62;
-  --qp-review-check: #141414;
 }
 
 [data-qp-theme="astro"] {

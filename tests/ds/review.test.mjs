@@ -1,7 +1,7 @@
 // Review state study (Review & Playback V0.3): marks, grid cycle and format text (REQ-D06)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget } from "../../omcap/web/ds/review.js";
+import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel } from "../../omcap/web/ds/review.js";
 
 test("grid cycle: Calendar -> 5x5 -> 3x3 -> 2x2 -> Calendar", () => {
   assert.deepEqual(GRID_CYCLE, ["calendar", 25, 9, 4]);
@@ -15,7 +15,8 @@ test("marks: Protect top left only when confirmed, Selection top right only whil
   assert.deepEqual(shotMarks({ rating: 0 }), []);
   assert.deepEqual(shotMarks({ protect: undefined, rating: 0 }), []);          // no readback: nothing, never "unlocked"
   assert.deepEqual(shotMarks({ protect: false, rating: 0 }), []);
-  const m = shotMarks({ protect: true, rating: 3 }, { selecting: true, selected: true });
+  assert.deepEqual(shotMarks({ protect: true, rating: 0 }), []);               // no proven readback on the connection: nothing
+  const m = shotMarks({ protect: true, rating: 3 }, { selecting: true, selected: true, protectReadback: true });
   assert.deepEqual(m.map((x) => [x.pos, x.icon]), [["tl", "protect"], ["tr", "selection-on"], ["br", "rating-rated"]]);
   assert.equal(m[2].text, "3");
   assert.equal(shotMarks({ rating: 0 }, { selecting: true }).find((x) => x.pos === "tr").icon, "selection-off");
@@ -45,4 +46,18 @@ test("compact format for the 5x5 Index", () => {
   assert.equal(formatShort(["ORF", "JPG"]), "R+J");
   assert.equal(formatShort(["JPG"]), "JPG");
   assert.equal(formatShort(["ORF"]), "RAW");
+});
+
+test("pinch extremes (the gesture clamps the scale to 0.35-2.8)", () => {
+  assert.equal(pinchTarget(4, 2.8), 4);           // spreading at 2x2 stays at the biggest level
+  assert.equal(pinchTarget(25, 0.35), "calendar");
+  assert.equal(pinchTarget(9, 0.35), 25);         // from 3x3 a strong pinch in goes one level at a time, not to the Calendar
+  assert.equal(pinchTarget("calendar", 0.35), "calendar");
+});
+
+test("month label: readable, empty for missing or bad input (no empty heading)", () => {
+  assert.equal(monthLabel("2026-11"), "November 2026");
+  assert.equal(monthLabel(""), "");
+  assert.equal(monthLabel("2026"), "");
+  assert.equal(monthLabel("2026-13"), "");
 });

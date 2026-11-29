@@ -27,11 +27,12 @@ const GRID_LABEL = { calendar: "Calendar", 25: "Index 5 × 5", 9: "Index 3 × 3"
 /**
  * Status of one shot as the design shows it. Every flag must come from a confirmed source; a missing source means
  * "not shown", never "off": protect === undefined (no reliable readback) shows nothing, never an unlocked symbol.
+ * `protectReadback`: the connection has a proven Protect readback (none yet: USB ObjectInfo unverified, Wi-Fi has no CGI).
  *   {id, name, types: ["ORF","JPG"], rating 0-5 (local), protect: true|false|undefined, shareOrder, downloaded, aspect?, phase?}
  */
-export function shotMarks(shot, { selecting = false, selected = false } = {}) {
+export function shotMarks(shot, { selecting = false, selected = false, protectReadback = false } = {}) {
   const marks = [];
-  if (shot.protect === true) marks.push({ pos: "tl", icon: "protect", label: "Protected" });
+  if (protectReadback && shot.protect === true) marks.push({ pos: "tl", icon: "protect", label: "Protected" });
   if (selecting) marks.push({ pos: "tr", icon: selected ? "selection-on" : "selection-off", label: selected ? "Selected" : "Not selected" });
   if (shot.rating > 0) marks.push({ pos: "br", icon: "rating-rated", label: `Rated ${shot.rating}`, text: String(shot.rating) });
   return marks;
@@ -63,10 +64,17 @@ const STATES = [
 ];
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-export const monthLabel = (ym) => { const [y, m] = String(ym).split("-").map(Number); return m ? `${MONTHS[m - 1]} ${y}` : ""; };
+export const monthLabel = (ym) => { const [y, m] = String(ym).split("-").map(Number); return MONTHS[m - 1] && y ? `${MONTHS[m - 1]} ${y}` : ""; };
 
-/** mountReviewStudy(host, {shots, connection}) -> {render, destroy}. A study of the Review surface and its states. */
-export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) {
+/**
+ * mountReviewStudy(host, {shots, connection, protectReadback}) -> {render, destroy}. A study of the Review surface and its states.
+ * protectReadback: {usb, wifi} booleans, false by default (no proven readback on either connection).
+ */
+export function mountReviewStudy(host, { shots: input = [], connection = "usb", protectReadback = {} } = {}) {
+  // Oldest first, so month headings and neighbours follow the date whatever order the source delivers
+  const shots = [...input].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  // Spoken marks follow the visible ones (Protect only with a proven readback on this connection)
+  const marksLabel = (shot) => shotMarks(shot, { protectReadback: !!protectReadback[st.connection] }).map((m) => m.label.toLowerCase());
   const months = () => [...new Set(shots.map((s) => (s.date || "").slice(0, 7)).filter(Boolean))];
   const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null, compact: false };
   const root = el("div", "qp-rv");
@@ -92,16 +100,26 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
   const legend = el("div", "qp-rv-legend");
   root.append(bar, body, legend, actions);   // bar sticks to the top, the action bar to the bottom
   host.appendChild(root);
+  // State legend: static, built once
+  for (const [ic, lab, note] of STATES) {
+    const row = el("div", "qp-rv-state");
+    row.append(icon(ic), el("span", "qp-rv-state-l", lab), el("span", "qp-rv-state-n", note));
+    legend.appendChild(row);
+  }
+  const hist = el("div", "qp-rv-state");
+  hist.append(icon("histogram"), el("span", "qp-rv-state-l", "From preview"), el("span", "qp-rv-state-n", "histogram label: computed from the preview, not the RAW"));
+  legend.appendChild(hist);
 
-  // In Single Frame the grid icon shows the level it returns to; one tap goes back (Esc too). In the Index it cycles.
-  gridBtn.addEventListener("click", () => (st.single ? closeSingle() : setGrid(nextGrid(st.grid))));
+  // The grid icon cycles the level (hidden in Single Frame, where "Index" goes back)
+  gridBtn.addEventListener("click", () => setGrid(nextGrid(st.grid)));
   root.addEventListener("keydown", (e) => {
     if (!st.single) return;
     if (e.key === "Escape") { e.preventDefault(); closeSingle(); }
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); step(e.key === "ArrowRight" ? 1 : -1); }
   });
   function openSingle(id) { st.single = id; render(); root.querySelector(".qp-rv-single")?.focus(); }
-  function closeSingle() { const id = st.single; st.single = null; setGrid(st.grid, id); }
+  // The watch has no Index (Single Frame only): Esc, "Index" and pinching in keep the place there
+  function closeSingle() { if (st.compact) return; const id = st.single; st.single = null; setGrid(st.grid, id); }
   function step(d) {
     const i = shots.findIndex((s) => s.id === st.single);
     const n = shots[i + d];
@@ -125,7 +143,7 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     const { sc, anchor } = g;
     g = null;
     setT(1);
-    if (st.single) { if (sc < 0.8) closeSingle(); return; }   // Single Frame: pinching in goes back to the Index
+    if (st.single) { if (sc < 0.8) closeSingle(); return; }   // Single Frame: pinching in goes back to the Index (not on the watch)
     const target = pinchTarget(st.grid, sc);
     if (target !== st.grid) setGrid(target, anchor);
   }
@@ -177,7 +195,7 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     img.style.setProperty("--qp-rv-tone", shot.tone ?? 40);
     t.appendChild(img);
     const sel = st.selected.has(shot.id);
-    for (const m of shotMarks(shot, { selecting: st.selecting, selected: sel })) {
+    for (const m of shotMarks(shot, { selecting: st.selecting, selected: sel, protectReadback: !!protectReadback[st.connection] })) {
       const mk = el("span", `qp-rv-mark qp-rv-${m.pos}`);
       mk.appendChild(icon(m.icon));
       if (m.text) mk.appendChild(el("span", "qp-rv-mark-n qp-num", m.text));
@@ -195,7 +213,7 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
       if (st.grid === 4 && shot.aspect && shot.aspect !== "4:3") cap.appendChild(el("span", "qp-rv-fmt", shot.aspect));
       t.appendChild(cap);
     }
-    const parts = [shot.name, formatText(shot.types), shot.protect === true ? "protected" : "", shot.rating ? `rated ${shot.rating}` : "", st.selecting ? (sel ? "selected" : "not selected") : ""].filter(Boolean);
+    const parts = [shot.name, formatText(shot.types), ...marksLabel(shot), st.selecting ? (sel ? "selected" : "not selected") : ""].filter(Boolean);
     t.setAttribute("aria-label", parts.join(", "));
     if (st.selecting) t.setAttribute("aria-pressed", String(sel));
     // Not selecting: a tap opens the Single Frame; selecting: a tap toggles the selection
@@ -213,31 +231,37 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     const shot = shots[i];
     const box = el("div", "qp-rv-single");
     box.tabIndex = 0;
-    box.setAttribute("aria-label", `${shot.name}, ${formatText(shot.types)}, ${i + 1} of ${shots.length}`);
+    box.setAttribute("aria-label", [shot.name, formatText(shot.types), `${i + 1} of ${shots.length}`, ...marksLabel(shot)].join(", "));
     const img = el("div", "qp-rv-img qp-rv-single-img");
     img.style.setProperty("--qp-rv-tone", shot.tone ?? 40);
     if (shot.aspect && shot.aspect !== "4:3") img.style.aspectRatio = shot.aspect.replace(":", " / ");
     const frame = el("div", "qp-rv-single-frame");
     frame.appendChild(img);
-    for (const m of shotMarks(shot)) {
+    for (const m of shotMarks(shot, { protectReadback: !!protectReadback[st.connection] })) {
       const mk = el("span", `qp-rv-mark qp-rv-${m.pos}`);
       mk.appendChild(icon(m.icon));
       if (m.text) mk.appendChild(el("span", "qp-rv-mark-n qp-num", m.text));
+      mk.setAttribute("aria-hidden", "true");
       frame.appendChild(mk);
     }
     box.appendChild(frame);
-    // Swipe at Fit goes to the neighbour (one finger / pointer drag sideways)
-    let sx = null;
-    frame.addEventListener("pointerdown", (e) => { sx = e.clientX; });
-    frame.addEventListener("pointerup", (e) => { if (sx !== null && Math.abs(e.clientX - sx) > 40) step(e.clientX < sx ? 1 : -1); sx = null; });
+    // Swipe at Fit goes to the neighbour: the primary pointer only, never during a pinch
+    let sw = null;
+    frame.addEventListener("pointerdown", (e) => { sw = e.isPrimary && !g ? { x: e.clientX, id: e.pointerId } : null; });
+    frame.addEventListener("pointerup", (e) => {
+      if (sw && e.pointerId === sw.id && !g && Math.abs(e.clientX - sw.x) > 40) step(e.clientX < sw.x ? 1 : -1);
+      sw = null;
+    });
+    frame.addEventListener("pointercancel", () => { sw = null; });
     if (st.compact) {
       // minimal details: position, format and the local rating; no INFO, no action bar on the watch
       const line = el("div", "qp-rv-min qp-num", `${i + 1} / ${shots.length} \u00b7 ${formatShort(shot.types)}`);
       box.appendChild(line);
     } else if (st.details) {
       const det = el("div", "qp-rv-details");
-      const rows = [["File", shot.name], ["Format", formatText(shot.types)], ["Mode", shot.mode ?? "M"], ["Shutter", shot.shutter ?? "1/250"],
-        ["Aperture", shot.aperture ?? "f5.6"], ["ISO", shot.iso ?? "400"], ["Aspect", shot.aspect ?? "4:3"]];
+      // Only values the source reports; a missing value is left out, never filled in
+      const rows = [["File", shot.name], ["Format", formatText(shot.types)], ["Mode", shot.mode], ["Shutter", shot.shutter],
+        ["Aperture", shot.aperture], ["ISO", shot.iso], ["Aspect", shot.aspect]].filter(([, v]) => v != null && v !== "");
       const dl = el("dl", "qp-rv-exif");
       for (const [k, v] of rows) dl.append(el("dt", "", k), el("dd", "qp-num", v));
       const hist = el("div", "qp-rv-hist");
@@ -257,7 +281,7 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     gridBtn.hidden = back;
     backBtn.hidden = !back;
     gridBtn.replaceChildren(icon(GRID_ICON[st.grid]));
-    gridBtn.setAttribute("aria-label", back ? `Back to ${GRID_LABEL[st.grid]}` : `${GRID_LABEL[st.grid]}: next level`);
+    gridBtn.setAttribute("aria-label", `${GRID_LABEL[st.grid]}: next level`);
     level.textContent = back ? `${shots.findIndex((s) => s.id === st.single) + 1} / ${shots.length}` : GRID_LABEL[st.grid];
     select.hidden = back;
     filter.hidden = back;
@@ -299,14 +323,14 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
         body.appendChild(cal);
       }
     } else {
-      // Index grouped by day under month headings; scrolling runs through all months
+      // Index grouped under month headings (shots sorted by date); scrolling runs through all months
       let lastMonth = null;
       let grid = null;
       for (const s of shots) {
         const ym = (s.date || "").slice(0, 7);
         if (ym !== lastMonth) {
           lastMonth = ym;
-          body.appendChild(el("h3", "qp-rv-month", monthLabel(ym)));
+          if (monthLabel(ym)) body.appendChild(el("h3", "qp-rv-month", monthLabel(ym)));   // undated shots: no heading
           grid = el("div", "qp-rv-grid-cells");
           grid.style.setProperty("--qp-rv-cols", Math.sqrt(st.grid));
           body.appendChild(grid);
@@ -314,7 +338,8 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
         grid.appendChild(tile(s));
       }
     }
-    // Common action bar: Share, Protect (status only), Rating, Delete, Download / Transfer; what the connection cannot do is hidden
+    // Common action bar: Share (system share sheet of the computer, app-side; not the camera's Share Order), Rating (local),
+    // Delete (USB only; when built, through the same confirm bar with the file count as the Index), Download; no Protect action
     actions.textContent = "";
     const act = [["share", "Share"], ["rating-unrated", "Rating"], ["transfer", "Download"]];
     if (st.connection === "usb") act.splice(2, 0, ["delete", "Delete"]);   // no Delete over Wi-Fi (no command)
@@ -327,15 +352,6 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
       b.appendChild(icon(ic));
       actions.appendChild(b);
     }
-    legend.textContent = "";
-    for (const [ic, lab, note] of STATES) {
-      const row = el("div", "qp-rv-state");
-      row.append(icon(ic), el("span", "qp-rv-state-l", lab), el("span", "qp-rv-state-n", note));
-      legend.appendChild(row);
-    }
-    const hist = el("div", "qp-rv-state");
-    hist.append(icon("histogram"), el("span", "qp-rv-state-l", "From preview"), el("span", "qp-rv-state-n", "histogram label: computed from the preview, not the RAW"));
-    legend.appendChild(hist);
   }
   render();
   return {
@@ -344,6 +360,6 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     /** Watch: Single Frame only with minimal details; leaving it restores the Index. */
     setCompact(on) { st.compact = !!on; if (!on) st.single = null; render(); },
     get state() { return { ...st, selected: new Set(st.selected) }; },
-    destroy() { root.remove(); },
+    destroy() { clearTimeout(wheelEnd); root.remove(); },
   };
 }

@@ -724,8 +724,17 @@ Index). The Calendar and the Index run through all months with shots, one below 
 Calendar the shot count sits on a small dark box (ground token) over the day's picture so it reads on any image (Holm). Watch Review (Holm 2026-11-29): the Single Frame only, starting at the newest shot,
 with minimal details (position and the compact format), no bars, no INFO, no action bar; swipe to the neighbour; the watch pager
 gets a third page Review (Full | Instrument | Review: swipe in the top strip, no dots (Holm), x back to Full); Codex' two-page watch
-decision is extended by this page, to confirm in Figma. Not yet in Single Frame: pinch zoom and pan. Sample shots only; nothing reaches a camera. Not yet: sweep selection, filter panel, Single Frame, Calendar
-details, watch Review.
+decision is extended by this page, to confirm in Figma. Sample shots only; nothing reaches a camera.
+Review gate (peer-reviewer + qa-checker 2026-11-29): Protect marks need a proven readback per connection (`protectReadback`,
+false by default; Wi-Fi has no Protect CGI, the USB ObjectInfo ProtectionStatus is unverified; the gallery shows the mark over USB
+only as a sample). The **Unlocked** master is reserved and never used (no Unlock action, never imply "unlocked"). **Share** in the
+action bar is the computer's own share sheet (app-side, both connections), not the camera's Share Order (Wi-Fi only, shown only
+where the connection reports it). Delete in Single Frame, when built, goes through the same confirm bar with the file count
+(JPG + ORF) as the Index. Single Frame details list only the values the source reports (no defaults). The watch keeps its place
+on Esc / pinch (it has no Index); the pager dots stay as invisible keyboard-only tabs. The grid order Calendar -> 5×5 -> 3×3 -> 2×2
+is the app's one-tap cycle; the camera offers 4, 9-100 frames and Calendar through Index display Settings (E-M1 manual p.110), so no
+level is invented (100 is left out).
+Not yet: sweep selection, filter panel, Single Frame pinch zoom and pan, Calendar details, light box.
 
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.
 
@@ -772,6 +781,8 @@ The list below describes the page as built (0.8.1 / main) until the redesign rep
 | Press halfway / Take picture | "press the shutter button halfway" / "press fully" | p.20 |
 | Index, Calendar, single-frame playback, close-up playback (UI; decision 2) | Index display, Calendar display, single-frame playback, close-up playback | p.31–33, p.63 |
 | Delete (UI; decision 2) | Erase | p.33 |
+| INFO Full / Details (UI) | INFO display: Image only / Simplified / Overall (the app shows two of the three) | p.62 |
+| Rating (UI) | none: app-local 0-5, not a camera function (decision 3) | – |
 | Histogram "From preview" in Review | not a camera function (computed from the preview image) | – |
 | Image only / Simplified display / Overall display | INFO button cycle during playback | p.62 |
 | View zoom 1×–4× (smooth; buttons 1×/2×/4×) | not a camera function (the camera's own is Magnify / Zoom frame AF, ×3–×14); label it as the app's view zoom | – |

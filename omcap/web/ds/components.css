@@ -462,23 +462,22 @@
 .qp-ucp[data-density="watch"] .qp-capture-status { display: none; }
 
 /* Global Review mode (Review & Playback V0.3): the header's Review icon switches the shell to the Review surface */
-.qp-review { display: none; }
+.qp-review { display: none; background: var(--qp-ground); container-type: size; }
 .qp-shell[data-mode="review"] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 .qp-shell[data-mode="review"] > :not(.qp-review) { display: none !important; }
 .qp-shell[data-mode="review"] > .qp-review { display: block; overflow: auto; min-height: 0; }
 .qp-app[data-mode="review"] .qp-view-toggle { display: none; }   /* Full View belongs to Capture */
 
 /* Review state study (Review & Playback V0.3): bar, grid / calendar, marks at Protect TL, Selection TR, Rating BR */
-.qp-rv { display: flex; flex-direction: column; gap: var(--qp-gap-i, 12px); padding: 12px 16px; color: var(--qp-text); min-height: 100%; }
-.qp-rv-bar { display: flex; align-items: center; gap: 8px; }
+.qp-rv { --qp-rv-chrome: 120px; display: flex; flex-direction: column; gap: var(--qp-gap-i, 12px); padding: 12px 16px; color: var(--qp-text); min-height: 100%; }
+/* Sticky bars (Holm 2026-11-29): the Review bar stays at the top, the action bar at the bottom of the Review surface */
+.qp-rv-bar { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 2; background: var(--qp-ground); margin: -12px -16px 0; padding: 8px 16px; }
 .qp-rv-spacer { flex: 1; }
 .qp-rv-level { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-muted); }
-.qp-rv-text { min-width: var(--qp-touch-min); min-height: var(--qp-touch-min); padding: 0 10px; border: 0; background: none; color: var(--qp-text);
-  font: var(--qp-label-l); letter-spacing: var(--qp-track-label-l); cursor: pointer; }
+.qp-rv-text { min-width: var(--qp-touch-min); min-height: var(--qp-touch-min); padding: 0 10px; cursor: pointer; }
 .qp-rv-text.on { color: var(--qp-accent); }
-.qp-rv-grid-cells { display: grid; grid-template-columns: repeat(var(--qp-rv-cols, 3), minmax(0, 1fr)); gap: 4px; }
-.qp-rv-tile { position: relative; padding: 0; border: 0; background: none; color: var(--qp-text); text-align: left; cursor: default; min-height: var(--qp-touch-min); }
-.qp-rv[data-grid] .qp-rv-tile[aria-pressed] { cursor: pointer; }
+.qp-rv-grid-cells { display: grid; grid-template-columns: repeat(var(--qp-rv-cols, 3), minmax(0, 1fr)); gap: 4px; container-type: inline-size; }
+.qp-rv-tile { position: relative; padding: 0; border: 0; background: none; color: var(--qp-text); text-align: left; cursor: pointer; min-height: var(--qp-touch-min); }
 .qp-rv-img { aspect-ratio: 4 / 3; border-radius: 2px;
   background: linear-gradient(160deg, hsl(150 8% calc(var(--qp-rv-tone) * 1%)), hsl(150 10% calc(var(--qp-rv-tone) * 0.45%))); }
 [data-qp-theme="astro"] .qp-rv-img { background: linear-gradient(160deg, hsl(0 60% calc(var(--qp-rv-tone) * 0.5%)), var(--qp-ground)); }
@@ -494,8 +493,7 @@
 .qp-rv-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .qp-rv-day { position: relative; min-height: var(--qp-touch-min); }
 .qp-rv-date { font: var(--qp-label-m); }
-.qp-rv-count { position: absolute; right: 4px; bottom: 2px; font: var(--qp-label-s); color: var(--qp-muted); }
-.qp-rv-actions { display: flex; justify-content: center; gap: 12px; border-top: 1px solid var(--qp-panel-line); padding-top: 8px; }
+.qp-rv-actions { display: flex; justify-content: center; gap: 12px; border-top: 1px solid var(--qp-panel-line); position: sticky; bottom: 0; z-index: 2; background: var(--qp-ground); margin: 0 -16px -12px; padding: 8px 16px; }
 .qp-rv-act:disabled { color: var(--qp-disabled); cursor: default; }
 .qp-rv-legend { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--qp-panel-line); }
 .qp-rv-state { display: grid; grid-template-columns: 24px 96px 1fr; align-items: center; gap: 8px; font: var(--qp-label-s); }
@@ -506,17 +504,13 @@
 .qp-rv .qp-icon-btn { cursor: pointer; }
 .qp-rv-act { color: var(--qp-text); }
 .qp-rv-body { touch-action: pan-x pan-y; overflow: auto; }   /* one finger scrolls; two fingers pinch the grid (no page zoom) */
-.qp-rv-grid-cells { container-type: inline-size; }
 .qp-rv-cap-s { padding-top: 2px; }
 @container (max-width: 300px) { .qp-rv-cap-s { display: none; } }   /* 5×5 cells under 60 px: the image alone */
-/* Sticky bars (Holm 2026-11-29): the Review bar stays at the top, the action bar at the bottom of the Review surface */
-.qp-rv-bar { position: sticky; top: 0; z-index: 2; background: var(--qp-ground); margin: -12px -16px 0; padding: 8px 16px; }
-.qp-rv-actions { position: sticky; bottom: 0; z-index: 2; background: var(--qp-ground); margin: 0 -16px -12px; padding: 8px 16px; }
-.qp-review { background: var(--qp-ground); }
 /* Single Frame: the image as large as the surface allows, aspect kept; details below in portrait, beside it when wide */
+/* --qp-rv-chrome: the sticky Review bar + action bar + gaps the image leaves room for */
 .qp-rv-single { display: grid; gap: 12px; outline: none; }
 .qp-rv-single:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
-.qp-rv-single-frame { position: relative; justify-self: center; width: 100%; max-width: calc((100cqh - 120px) * 4 / 3); touch-action: pan-y; }
+.qp-rv-single-frame { position: relative; justify-self: center; width: 100%; max-width: calc((100cqh - var(--qp-rv-chrome)) * 4 / 3); touch-action: pan-y; }
 .qp-rv-single-img { width: 100%; }
 .qp-rv-details { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 @container (min-width: 760px) { .qp-rv-single:has(.qp-rv-details) { grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); align-items: start; }
@@ -527,15 +521,13 @@
 .qp-rv-hist { display: flex; align-items: flex-end; gap: 1px; height: 64px; border-bottom: 1px solid var(--qp-panel-line); }
 .qp-rv-hist i { flex: 1; background: var(--qp-muted); }
 .qp-rv-hist-l { display: block; padding-top: 4px; font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); }
-.qp-rv-tile { cursor: pointer; }
-.qp-review { container-type: size; }
 .qp-rv-month { margin: 12px 0 6px; font: var(--qp-label-l); letter-spacing: var(--qp-track-label-l); color: var(--qp-muted); font-weight: 500; }
 .qp-rv-month:first-child { margin-top: 0; }
 .qp-rv-day button.qp-rv-date { min-width: var(--qp-touch-min); min-height: 24px; padding: 0; text-align: left; cursor: pointer; }
 .qp-rv-day button.qp-rv-date:disabled { color: var(--qp-disabled); cursor: default; }
 .qp-rv-day-img { display: block; width: 100%; padding: 0; border: 0; cursor: pointer; }
 /* Calendar (Holm 2026-11-29): the shot count sits on a small dark box over the day's picture so it reads on any image */
-.qp-rv-day.has .qp-rv-count { right: 4px; bottom: 4px; min-width: 18px; padding: 1px 5px; border-radius: 4px; text-align: center;
+.qp-rv-count { position: absolute; right: 4px; bottom: 4px; font: var(--qp-label-s); min-width: 18px; padding: 1px 5px; border-radius: 4px; text-align: center;
   background: var(--qp-ground); color: var(--qp-text); pointer-events: none; }
 /* Watch Review (Holm 2026-11-29): the Single Frame only, minimal details, no bars */
 .qp-rv.compact { padding: 0; gap: 4px; }
@@ -543,5 +535,7 @@
 .qp-rv.compact .qp-rv-single-frame { max-width: none; }
 .qp-rv-min { text-align: center; font: var(--qp-label-m); color: var(--qp-muted); }
 .qp-app[data-device="watch"] .qp-shell[data-mode="review"] .qp-review { padding-top: var(--qp-touch-min); }
-/* Watch (Holm 2026-11-29): no dots, swipe only; the top strip stays as the invisible gesture zone */
-.qp-pager-dot { display: none; }
+/* Watch (Holm 2026-11-29): no dots, swipe only; the top strip stays as the invisible gesture zone. The dot buttons stay
+   in the DOM as invisible, keyboard-only tabs (focus ring shows), so keyboard users keep the page navigation. */
+.qp-pager-dot { pointer-events: none; }
+.qp-pager-dot::before { display: none; }
