@@ -502,7 +502,12 @@ export function mountScale(host, opts) {
     const w = root.clientWidth;
     const ticks = strip.children;
     const onScale = viewIndexOf(fullIndex()) >= 0;
-    const eligible = (k) => ticks[k].classList.contains("major") || ticks[k].classList.contains("special");
+    // A label is only offered while it lies completely inside the scale's visible window (Collision QA: no label cut by
+    // the scale edge); in Center Lock the strip moves, so the window is judged at the current offset
+    const x0 = xs[vi] ?? 0;
+    const off = used === "fixed" ? 0 : centerLockOffset(x0, w);
+    const fits = (k) => { const half = (widths[k] || 0) / 2; return xs[k] + off - half >= 0 && xs[k] + off + half <= w; };
+    const eligible = (k) => (ticks[k].classList.contains("major") || ticks[k].classList.contains("special")) && (k === vi || fits(k));
     const gap = parseFloat(getComputedStyle(root).getPropertyValue("--qp-label-gap")) || 8;
     const shown = pickLabels(xs, widths, eligible, onScale ? vi : -1, gap);
     for (let k = 0; k < ticks.length; k++) {

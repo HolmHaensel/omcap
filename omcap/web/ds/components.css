@@ -15,12 +15,12 @@
 .qp-kicker { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-muted); margin-top: 24px; }
 .qp-param-label, .qp-active-label, .qp-scp-tile-label { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s);
   color: var(--qp-muted); text-transform: uppercase; }
-.qp-active-label { font: var(--qp-label-l); letter-spacing: var(--qp-track-label-l); text-align: center; margin-top: 32px; }
+.qp-active-label { font: var(--qp-label-l); letter-spacing: var(--qp-track-label-l); text-align: center; margin-top: calc(var(--qp-gap-i) * 2.6); }
 .qp-num { font-variant-numeric: tabular-nums; }
 
 /* QCP */
 .qp-big { display: block; text-align: center; font: var(--qp-display-xl); letter-spacing: var(--qp-track-display);
-  margin-top: 18px; min-height: 96px; }
+  margin-top: calc(var(--qp-gap-i) * 1.5); min-height: calc(1.2em); }
 .qp-params { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--qp-target-gap); margin-top: 19px; }
 .qp-param { display: flex; flex-direction: column; align-items: center; gap: 7px; min-height: var(--qp-touch); padding: 4px 0 8px; }
 .qp-param-value { font: var(--qp-value-s); letter-spacing: var(--qp-track-value); }
@@ -31,13 +31,13 @@
 .qp-param:disabled .qp-param-value { color: var(--qp-muted); }
 /* Capture Rail V1.4 (Figma 89:3539): across the panel's full width, bottom edge, capture centred, labels under Timer / Voice */
 .qp-rail { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; gap: 12px;
-  border-top: 1px solid var(--qp-panel-line); padding: 10px 0 2px; margin: 0 -24px; padding-inline: 24px; min-height: 96px; }
+  border-top: 1px solid var(--qp-panel-line); padding: 10px 0 2px; margin: 0 -24px; padding-inline: 24px; min-height: var(--qp-rail-h); }
 .qp-rail-btn { display: grid; justify-items: center; gap: 4px; min-width: var(--qp-touch); min-height: var(--qp-touch); }
 .qp-rail-label { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); }
 .qp-rail-btn.on, .qp-rail-btn.on .qp-rail-label { color: var(--qp-accent); }
 .qp-rail-btn:disabled, .qp-rail-btn:disabled .qp-rail-label { color: var(--qp-disabled); cursor: default; }
 .qp-rail-btn.qp-state-pending { opacity: .55; }
-.qp-icon-btn { width: var(--qp-touch); height: var(--qp-touch); display: inline-grid; place-items: center; border-radius: 50%; }
+.qp-icon-btn { width: var(--qp-touch); height: var(--qp-touch); flex: none; display: inline-grid; place-items: center; border-radius: 50%; }
 .qp-capture { width: var(--qp-capture-slot); height: var(--qp-capture-slot); border-radius: 50%; position: relative; flex: none; }
 .qp-capture::before { content: ""; position: absolute; inset: calc((var(--qp-capture-slot) - var(--qp-capture-ring-d)) / 2);
   border: 1.5px solid var(--qp-capture-ring); border-radius: 50%; }
@@ -52,25 +52,25 @@
 .qp-icon-btn:disabled { color: var(--qp-disabled); cursor: default; }
 
 /* Precision Scale */
-.qp-scale { position: relative; height: 88px; overflow: hidden; touch-action: pan-y; user-select: none; cursor: grab;
+.qp-scale { position: relative; height: var(--qp-scale-h); overflow: hidden; touch-action: pan-y; user-select: none; cursor: grab;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
 .qp-scale[data-variant="fixed"] { -webkit-mask-image: none; mask-image: none; }
 .qp-scale:active { cursor: grabbing; }
 .qp-scale-strip { position: absolute; inset: 0; }
-.qp-tick { position: absolute; top: 0; left: 0; width: 24px; height: 88px; margin-left: -12px; padding: 0; border: 0;
+.qp-tick { position: absolute; top: 0; left: 0; width: 24px; height: var(--qp-scale-h); margin-left: -12px; padding: 0; border: 0;
   background: none; color: inherit; font: inherit; cursor: inherit; -webkit-appearance: none; appearance: none; }
-.qp-tick::before { content: ""; position: absolute; left: 12px; top: 12px; width: 1px; height: var(--qp-tick-minor); background: var(--qp-muted); }
+.qp-tick::before { content: ""; position: absolute; left: 12px; top: var(--qp-tick-top); width: 1px; height: var(--qp-tick-minor); background: var(--qp-muted); }
 .qp-tick.major::before { height: var(--qp-tick-major); }
-.qp-tick-label { position: absolute; top: 46px; left: -24px; width: 72px; text-align: center; font: var(--qp-label-m); letter-spacing: var(--qp-track-scale);
+.qp-tick-label { position: absolute; top: var(--qp-label-top); left: -24px; width: 72px; text-align: center; font: var(--qp-label-m); letter-spacing: var(--qp-track-scale);
   font-variant-numeric: tabular-nums; color: var(--qp-muted); }
 .qp-tick.active .qp-tick-label { color: var(--qp-accent); }
 /* Minor ticks carry no label; majors and semantic values do (Every tick has a purpose) */
 /* Labels by measured width (Scale Layout V2.2): every tick stays, only labels thin out; visibility keeps metrics */
 .qp-tick:not(.labelled) .qp-tick-label { visibility: hidden; }
-.qp-tick.special::before { width: 5px; height: 5px; border-radius: 50%; left: 10px; top: 21px; }
+.qp-tick.special::before { width: 5px; height: 5px; border-radius: 50%; left: 10px; top: calc(var(--qp-tick-top) + 9px); }
 .qp-tick.special .qp-tick-label { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); }
 .qp-tick.active::before { background: var(--qp-accent); }
-.qp-scale-marker { position: absolute; top: 12px; left: 0; width: var(--qp-tick-active-w); height: var(--qp-tick-major);
+.qp-scale-marker { position: absolute; top: var(--qp-tick-top); left: 0; width: var(--qp-tick-active-w); height: var(--qp-tick-major);
   margin-left: -1px; background: var(--qp-accent); pointer-events: none; }
 .qp-scale-strip, .qp-scale-marker { transition: transform var(--qp-detent-ms) cubic-bezier(.2, 0, 0, 1); }
 .qp-scale.qp-state-pending .qp-scale-marker { opacity: .55; }
@@ -141,7 +141,7 @@
 /* Released here the panel closes to Full View: say so while dragging */
 .qp-shell[data-closing="true"] .qp-side { opacity: .35; }
 .qp-shell[data-layout="instrument-screen"] .qp-stage { display: none; }
-.qp-shell[data-layout="instrument-screen"] .qp-side { display: block; }
+.qp-shell[data-layout="instrument-screen"] .qp-side { display: flex; } /* the instrument area scrolls inside the watch frame */
 .qp-stage > * { object-fit: fill; }
 .qp-overlay { position: absolute; z-index: 2; }
 .qp-shell[data-overlays="none"] .qp-overlay:not(.qp-return) { display: none; }
@@ -171,7 +171,7 @@
 .qp-axis-note { font: var(--qp-status); color: var(--qp-muted); text-align: center; }
 
 /* Precision Selector (categorical: WB presets, AF, metering, picture mode) */
-.qp-selector { display: grid; gap: 18px; }
+.qp-selector { display: grid; gap: calc(var(--qp-gap-i) * 1.5); }
 .qp-selector-head { display: grid; justify-items: center; gap: 6px; }
 .qp-selector-head .qp-active-label { margin-top: 12px; }
 .qp-selector-icon { min-height: 32px; display: grid; place-items: center; }
@@ -195,19 +195,23 @@
 .qp-selector-big[hidden], .qp-selector-icon[hidden] { display: none; }
 /* Grouped selector (WB presets / custom WB): each group one row while it fits, then a deliberate grid */
 .qp-selector-groups { display: grid; gap: 18px; container-type: inline-size; touch-action: pan-y; }
-.qp-selector-group { display: grid; grid-template-columns: repeat(var(--qp-group-cols, 8), minmax(0, 1fr)); gap: 12px 2px; }
-.qp-selector-group[data-count="8"] { --qp-group-cols: 8; }
-.qp-selector-group[data-count="5"] { --qp-group-cols: 5; }
-@container (max-width: 470px) { .qp-selector-group[data-count="8"] { --qp-group-cols: 4; } }
-@container (max-width: 260px) { .qp-selector-group[data-count="5"] { --qp-group-cols: 3; } }
+/* Groups: as many columns as keep every option a 44 px+ target (56 px wide cells); the WB groups (8 presets, 5 custom)
+   keep their deliberate 8 / 4 x 2 and 5 / 3 + 2 arrangement */
+.qp-selector-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: var(--qp-gap-i) 2px; }
+.qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.qp-wb-selector .qp-selector-group[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@container (max-width: 470px) { .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (max-width: 260px) { .qp-wb-selector .qp-selector-group[data-count="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Four 44 px targets need about 182 px; below that the presets run 3 + 3 + 2 */
+@container (max-width: 190px) { .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .qp-selector.qp-state-requested, .qp-selector.qp-state-pending, .qp-selector.qp-state-failed { text-decoration: none; }
 .qp-selector.qp-state-requested .qp-selector-big { text-decoration: underline dashed var(--qp-muted) 1px; text-underline-offset: 8px; }
 .qp-selector.qp-state-pending .qp-selector-big { text-decoration: underline dotted var(--qp-accent) 2px; text-underline-offset: 8px; }
 
 /* White Balance Precision Selector (Figma 60:1324): WB glyphs at their 40 px master size, Kelvin unit subordinate,
    the Custom WB scale only under CWB */
-.qp-wb-selector { display: grid; gap: 12px; }
-.qp-wb-selector .qp-option-icon, .qp-wb-selector .qp-icon-primary { width: 40px; height: 40px; }
+.qp-wb-selector { display: grid; gap: var(--qp-gap-i); }
+.qp-wb-selector .qp-option-icon, .qp-wb-selector .qp-icon-primary { width: var(--qp-selector-icon); height: var(--qp-selector-icon); }
 .qp-option-caption { font: var(--qp-label-s); color: var(--qp-muted); min-height: 1.2em; white-space: nowrap; }
 .qp-option.active .qp-option-caption { color: var(--qp-accent); }
 /* A value the connection cannot read (CWB Kelvin over Wi-Fi): faded, also when its option is active */
@@ -306,7 +310,7 @@
    (the narrow rules above then apply per column, so APERTURE and 1/8000 never run together) */
 .qp-ucp-overview, .qp-ucp-instrument { container-type: inline-size; min-width: 0; }
 /* Categorical glyphs (Aspect Ratio, WB) are 40 px masters: shown at that size, never scaled down */
-.qp-ucp-insthost .qp-option-icon, .qp-ucp-insthost .qp-icon-primary { width: 40px; height: 40px; }
+.qp-ucp-insthost .qp-option-icon, .qp-ucp-insthost .qp-icon-primary { width: var(--qp-selector-icon); height: var(--qp-selector-icon); }
 
 /* App frame: one header over live view and panel. Brand left; connection, a hairline and the Full View toggle right
    (Holm 2026-11-28). Clean View hides it with the other overlays; its explicit return stays. */
@@ -359,3 +363,27 @@
 .qp-panel .qp-mode-btn.accent { color: var(--qp-accent); }
 .qp-ucp-readonly { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); }
 .qp-big.qp-readonly { color: var(--qp-readonly); }
+
+/* Density: the dominant value, compact values and spacing follow the density tokens of the panel (they beat the width
+   based container steps above, which stay as the fallback for components outside a panel) */
+.qp-ucp[data-density] .qp-big { font: var(--qp-display-xl); letter-spacing: var(--qp-track-display); min-height: 0; }
+.qp-ucp[data-density] .qp-scp-expo-value { font: var(--qp-value-l); letter-spacing: var(--qp-track-value); }
+.qp-ucp[data-density="compact"] .qp-param-value { font-size: 24px; }
+.qp-ucp[data-density="watch"] .qp-param-value { font-size: 24px; }
+.qp-ucp[data-density="compact"] .qp-rail, .qp-ucp[data-density="watch"] .qp-rail { padding-block: 4px 0; }
+/* Hit areas (Collision QA): typographic tabs and the narrow exposure items keep a 44 px wide target; the text stays small */
+.qp-panel .qp-tab { min-width: var(--qp-touch-min); }
+.qp-scp-expo-item { min-width: var(--qp-touch-min); }
+/* Compact and Watch density: spacing and redundant labels give way before anything else (Adaptive Component Sizing).
+   The QCP's instrument label repeats the selected position's label, so it goes; panel padding and gaps tighten. */
+.qp-ucp[data-density="compact"], .qp-ucp[data-density="watch"] { padding: 10px 14px; }
+.qp-ucp[data-density="compact"] .qp-rail, .qp-ucp[data-density="watch"] .qp-rail { margin-inline: -14px; padding-inline: 14px; }
+.qp-ucp[data-density="compact"] .qp-ucp-subhead, .qp-ucp[data-density="watch"] .qp-ucp-subhead { margin-top: 4px; }
+.qp-ucp[data-density="compact"] > .qp-rail, .qp-ucp[data-density="watch"] > .qp-rail { margin-top: 4px; }
+.qp-ucp[data-density="compact"][data-panel="qcp"] .qp-ucp-insthost > .qp-active-label,
+.qp-ucp[data-density="watch"][data-panel="qcp"] .qp-ucp-insthost > .qp-active-label { display: none; }
+.qp-ucp[data-density="compact"] .qp-scale-host, .qp-ucp[data-density="compact"] .qp-params { margin-top: var(--qp-gap-i); }
+.qp-ucp[data-density="compact"] .qp-param, .qp-ucp[data-density="watch"] .qp-param { min-height: var(--qp-touch-min); padding-block: 0 4px; }
+/* The connection status never wraps (a stacked "E-M1 / · / USB" in a watch-width header is a collision in waiting) */
+.qp-conn, .qp-conn span, .qp-brand { white-space: nowrap; }
+.qp-apphead { padding-inline: 12px 8px; gap: 8px; }

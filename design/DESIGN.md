@@ -449,6 +449,38 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   without a verified list (AF mode, AF target, flash, picture mode, face priority, Focus Stacking) say so instead of
   guessing values. Opening, switching, resizing or theming sends no command.
 
+**Adaptive Component Sizing V1.0 and Layout & Collision QA (design handovers 2026-11-29; Figma 106:4424):**
+
+- Density from the panel's available width AND height, not the device type (`densityFor`, `syncDensity` in `panel.js`):
+  `watch` at width <= 240 px; `compact` at width <= 340 px or when the desktop density would make the instrument area
+  scroll (measured at desktop density first, same-frame, 16 px hysteresis); `desktop` otherwise. The panel root carries
+  `data-density`; no global scale transform; hit areas never below 44 px.
+- Semantic size tokens per density (`tokens.css`, remapping the existing type roles): dominant value 80 / 48 / 32 px
+  (Display XL role -> Display M role), compact values 32 -> 24, parameter value 24, selector glyph frame 40 / 32 / 24
+  (`--qp-selector-icon`), scale 88 / 56 / 50 px high with major tick 22 -> 16 / 12 (`--qp-scale-h`, `--qp-tick-*`,
+  `--qp-label-top`), capture button 76 / 60 / 52, rail 88 / 64 / 56 (`--qp-rail-h`), instrument spacing 12 / 8 / 6
+  (`--qp-gap-i`), panel padding 22 x 24 -> 10 x 14. In compact the QCP's instrument label (it repeats the selected
+  position) is dropped: spacing and redundant labels give way before anything else.
+- Portrait sizes follow the compact content: QCP 380 px (was 570), SCP 600 px (was 720), switch 490 / 440. At a 390 x 800
+  phone frame the image keeps about 48 % of the frame without scrolling the QCP; Figma's 55 % working target needs the
+  instrument area to scroll (allowed) or a smaller QCP: open question for Codex. The panel never gets narrower or lower
+  than the close line (220 px) whatever the split and the frame size are.
+- Layout & Collision QA (`ds/audit.js`, gallery "Run layout audit", `window.__runMatrix`, `window.__sweep`): DOM geometry
+  of everything shown: text overlap (line boxes), text cut by a non-scrolling clipper, touch targets under 44 px, text
+  under 11 px, controls whose centre is hit by another element, short labels that wrap, text outside the frame. Text
+  scrolled out of the instrument area or off a Center Lock strip is not on screen and not judged. Runs: 3 themes x
+  desktop / phone portrait / phone landscape / watch x USB and Wi-Fi x modes (M, ART, movie, iAUTO, P) x every QCP position
+  and every SCP value and tile (about 550 contexts per run) plus the twelve reference states, the colour wheels, the
+  relative control and the WB axes, plus continuous resize sweeps of the split (0.8 to 0.3 in 0.02 steps, QCP, SCP and
+  SCP with an open instrument, desktop, landscape and portrait, 375 steps). Result after the fixes: 0 findings.
+- Fixes it drove: scale labels are only offered while they lie completely inside the scale window (no half-cut label at
+  the edge); tabs and exposure items keep a 44 px wide target; grouped selectors use 56 px cells (drive groups) and
+  WB presets run 8 / 4 + 4 / 3 + 3 + 2 by width; the Full View toggle no longer shrinks; the watch instrument screen keeps
+  its scrolling column; the connection status never wraps; the minimum panel size is enforced against the split.
+  Known and accepted: while the scale strip animates (120 ms) a label can be half cut for an instant, and gallery chrome
+  (the sticky bar) can cover the frame when the page is scrolled: both are not product defects. Not tested: real devices,
+  safe areas and orientation change on hardware, long Kelvin values beyond the 56-value list.
+
 **Precision Value Formatting V1.0 (2026-11-28, system wide):** minus marks a reduction (real minus "−"), plus an
 increase, 0 the neutral start value (never "±"), an em dash "—" an unknown or unavailable value. Sign and digits share
 one weight; tabular figures. Examples: Color Profile −3 / 0 / +3, Saturation and Monochrome strength −2 / 0 / +2, EV

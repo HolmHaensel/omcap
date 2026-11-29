@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, stopsFor } from "../../omcap/web/ds/precision.js";
-import { qcpSlots, valueRole, createDriveTimer } from "../../omcap/web/ds/panel.js";
+import { qcpSlots, valueRole, createDriveTimer, densityFor } from "../../omcap/web/ds/panel.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
 
@@ -75,4 +75,14 @@ test("a camera list without any self-timer never produces a timer value; a gated
   const real = createDriveTimer(drive("normal"), FX.drive.groups, FX.drive.default);
   assert.equal(real.available, true);
   assert.equal(real.gated, false);
+});
+
+test("density follows the panel's width AND height, not the device type", () => {
+  assert.equal(densityFor(182, false), "watch");
+  assert.equal(densityFor(240, false), "watch");
+  assert.equal(densityFor(300, false), "compact");              // narrow desktop panel
+  assert.equal(densityFor(364, false), "desktop");              // wide enough and the content fits the height
+  assert.equal(densityFor(364, true), "compact");               // phone landscape / short panel: the instrument would scroll
+  assert.equal(densityFor(820, true), "compact");
+  assert.equal(densityFor(820, false), "desktop");
 });

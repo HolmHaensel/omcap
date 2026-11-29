@@ -137,6 +137,8 @@
     </span>
     <label><input type="checkbox" id="writeOk" checked> Write permission (--allow-write)</label>
     <label><input type="checkbox" id="scpLabels"> SCP labels</label>
+    <button class="g-chip" id="runAudit" style="cursor:pointer;min-height:40px">Run layout audit</button>
+    <output id="auditOut" class="g-badge" aria-live="polite">audit: not run</output>
   </div>
   <div class="g-sim" id="viewCtl"></div>
   <p class="note">QA tools of this page, not camera controls: the sample mode stands for the body's mode dial (what can be set
@@ -183,6 +185,7 @@
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
 import { mountControlPanel, mountFullControls, createDriveTimer } from "/ds/panel.js";
+import { auditLayout, summarize } from "/ds/audit.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
 
@@ -436,6 +439,79 @@ segButtons($("#devSeg"), (d) => {
   if (store.get().view === "panel" && d !== "watch") shell.setPanel(store.get().panel); // content size of the level on this device
 });
 $("#scpLabels").addEventListener("change", (e) => ucp.setLabels(e.target.checked));
+// Layout and collision audit (Adaptive Layout & Collision QA): DOM geometry of the framed panel, nothing is sent
+window.__store = store; // QA: continuous resize sweeps
+window.__sweep = async (devs = ["desktop", "landscape"]) => {
+  const W = (ms) => new Promise((r) => setTimeout(r, ms));
+  const res = new Map();
+  let n = 0;
+  const u = () => document.querySelector("#shellHost .qp-ucp");
+  for (const d of devs) {
+    document.querySelector(`#devSeg button[data-v="${d}"]`).click(); document.querySelector('#viewCtl button[data-v="panel"]').click(); await W(250);
+    document.querySelector(".qp-app").scrollIntoView({ block: "center" });
+    for (const panel of ["qcp", "scp"]) {
+      u().querySelector(`.qp-tab[data-panel="${panel}"]`).click(); await W(150);
+      for (const open of panel === "qcp" ? [null] : [null, "iso", "wb", "drive"]) {
+        if (open) u().querySelector(`[data-key="${open}"]`)?.click(); await W(100);
+        for (let sp = 0.8; sp >= 0.3; sp -= 0.02) {
+          window.__store.dispatch({ type: "split", split: sp }); await W(60);
+          n++;
+          for (const f of window.__audit()) { const k = `${f.kind}: ${f.where}`; const e = res.get(k) || { f, at: [] }; e.at.push(`${d}/${panel}/${open || "-"}/split${sp.toFixed(2)}/w${Math.round(u().clientWidth)}/${u().dataset.density}`); res.set(k, e); }
+        }
+        if (open && u().dataset.instrument === "open") u().querySelector(`[data-key="${open}"]`)?.click();
+      }
+    }
+  }
+  return { steps: n, findings: [...res.entries()].map(([k, e]) => ({ k, n: e.at.length, detail: e.f.detail, first: e.at[0], last: e.at[e.at.length - 1] })) };
+};
+window.__audit = () => summarize(auditLayout(shell.el, { frame: shell.el }));
+// Audit matrix for QA runs (browser-driven): themes x devices x connections x modes x every QCP position and SCP item.
+// Gallery controls only; sends nothing. window.__runMatrix(devs, themes, modes, conns) -> {contexts, findings}
+window.__runMatrix = async (devs, themes, modes = ["M", "P", "iAuto", "ART", "movie"], conns = ["usb", "wifi"]) => {
+  const W = (ms) => new Promise((r) => setTimeout(r, ms));
+  const res = new Map();
+  let contexts = 0;
+  const click = (sel) => document.querySelector(sel)?.click();
+  const record = (ctx, findings) => { contexts++; for (const f of findings) { const k = `${f.kind}: ${f.where}`; const e = res.get(k) || { f, ctxs: new Set() }; e.ctxs.add(ctx); res.set(k, e); } };
+  $("#simSlow").checked = false;
+  for (const th of themes) {
+    click(`#themeSeg button[data-v="${th}"]`); await W(150);
+    for (const d of devs) {
+      click(`#devSeg button[data-v="${d}"]`); click('#viewCtl button[data-v="panel"]'); await W(300);
+      const u = document.querySelector("#shellHost .qp-ucp");
+      document.querySelector(".qp-app").scrollIntoView({ block: "center" });   // clear of the gallery's sticky bar
+      for (const conn of conns) {
+        click(`#connSeg button[data-v="${conn}"]`); await W(100);
+        for (const m of modes) {
+          click(`#modeSeg button[data-v="${m}"]`); await W(100);
+          if (d !== "watch") { u.querySelector('.qp-tab[data-panel="qcp"]').click(); await W(200); }
+          for (const k of [...u.querySelectorAll(".qp-param[data-key]")].map((b) => b.dataset.key)) {
+            u.querySelector(`.qp-param[data-key="${k}"]`)?.click(); await W(100);
+            record(`${th}/${d}/${conn}/${m}/qcp:${k}/${u.dataset.density}`, window.__audit());
+          }
+          if (d === "watch") continue;
+          u.querySelector('.qp-tab[data-panel="scp"]').click(); await W(250);
+          record(`${th}/${d}/${conn}/${m}/scp:overview/${u.dataset.density}`, window.__audit());
+          for (const k of [...u.querySelectorAll(".qp-scp-expo-item:not([disabled]), .qp-scp-tile")].map((b) => b.dataset.key)) {
+            const b = u.querySelector(`[data-key="${k}"]`);
+            if (!b || b.getAttribute("aria-disabled") === "true") continue;
+            b.click(); await W(100);
+            record(`${th}/${d}/${conn}/${m}/scp:${k}/${u.dataset.density}`, window.__audit());
+            if (u.dataset.instrument === "open") u.querySelector(`[data-key="${k}"]`)?.click();
+            await W(40);
+          }
+        }
+      }
+      click('#viewCtl button[data-v="full"]'); await W(300); document.querySelector(".qp-app").scrollIntoView({ block: "center" }); record(`${th}/${d}/full`, window.__audit()); click('#viewCtl button[data-v="panel"]'); await W(100);
+    }
+  }
+  return { contexts, findings: [...res.entries()].map(([k, e]) => ({ k, n: e.ctxs.size, detail: e.f.detail, ex: [...e.ctxs][0] })) };
+};
+$("#runAudit").addEventListener("click", () => {
+  const f = window.__audit();
+  $("#auditOut").textContent = f.length ? `audit: ${f.length} finding(s)` : "audit: clean";
+  for (const x of f) log(`audit ${x.kind}: ${x.where} (${x.detail})`);
+});
 // Write permission (the server's --allow-write): without it values are read only, AF / Capture / timer / zoom off
 $("#writeOk").addEventListener("change", (e) => { ucp.setWritable(e.target.checked); fullCtl.setWritable(e.target.checked);
   log(`sample write permission ${e.target.checked ? "on" : "off"} (gallery only)`); });

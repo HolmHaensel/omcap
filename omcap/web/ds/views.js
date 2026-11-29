@@ -33,7 +33,7 @@ export const PANELS = ["qcp", "scp"];
  */
 export const PANEL_SIZES = {
   horizontal: { qcp: 400, scp: 540, wide: 820, enter: 480, exit: 440, close: 220 },
-  vertical: { qcp: 570, scp: 720, wide: 720, enter: 650, exit: 600, close: 220 },
+  vertical: { qcp: 380, scp: 600, wide: 600, enter: 490, exit: 440, close: 220 },
 };
 
 /** Panel level for a panel size, with hysteresis around the switch line. */
@@ -289,7 +289,9 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     root.dataset.display = s.display;
     root.dataset.qpTheme = s.theme;
     root.dataset.overlays = overlaysFor(s.view);
-    root.style.setProperty("--qp-split", `${s.split * 100}%`);
+    // The panel never gets narrower (or lower) than the close line, whatever the stored split and the frame size are
+    // (continuous resize, window resize): below that the user closes it to Full View on purpose
+    root.style.setProperty("--qp-split", `min(${s.split * 100}%, calc(100% - ${PANEL_SIZES[lay.kind === "split-vertical" ? "vertical" : "horizontal"].close + 12}px))`);
     root.dataset.panel = s.panel;
     divider.setAttribute("aria-orientation", lay.kind === "split-vertical" ? "horizontal" : "vertical");
     divider.setAttribute("aria-valuenow", Math.round(s.split * 100));

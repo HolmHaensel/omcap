@@ -146,6 +146,14 @@
   /* Capture button (76 px slot, 68 px ring at 1.5 px, 56 px disk) */
   --qp-capture-slot: 76px; --qp-capture-ring-d: 68px; --qp-capture-disk-d: 56px;
 
+  /* Adaptive Component Sizing V1.0 (Figma 106:4424): Desktop is the default density; Compact and Watch below remap
+     these semantic sizes and the existing type roles per component container (panel.js sets data-density from the
+     panel's width AND height). No global scale transform; hit areas never shrink below --qp-touch-min. */
+  --qp-selector-icon: 40px;   /* selector glyph frame */
+  --qp-rail-h: 88px;          /* capture rail height */
+  --qp-gap-i: 12px;           /* instrument spacing */
+  --qp-scale-h: 88px; --qp-tick-top: 12px; --qp-label-top: 46px;   /* scale height, tick and label position */
+
   /* Motion (PROPOSAL: kept from the production tokens) */
   --qp-t-fast: 120ms; --qp-t-sheet: 200ms;
   /* Precision detent (V2.1): one short step transition between two valid values; final value set by
@@ -176,3 +184,30 @@
 @media (prefers-reduced-motion: reduce) { :root { --qp-t-fast: 0ms; --qp-t-sheet: 0ms; --qp-detent-ms: 0ms; } }
 /* App setting "motion off" (feedback settings) sets data-qp-motion="off" on any container */
 [data-qp-motion="off"] { --qp-detent-ms: 0ms; }
+
+/* Density Compact (phone portrait / landscape, narrow or short desktop panels): dominant value 48, compact values 24,
+   selector frame 32, major tick 16, shutter 60, rail 64, instrument spacing 8 */
+[data-density="compact"] {
+  --qp-display-xl: 300 48px/1.2 var(--qp-font);
+  --qp-value-l: 400 24px/1.2 var(--qp-font);
+  --qp-value-m: 400 24px/1.2 var(--qp-font);
+  --qp-selector-icon: 32px;
+  --qp-tick-major: 16px; --qp-tick-minor: 9px;
+  --qp-scale-h: 56px; --qp-tick-top: 6px; --qp-label-top: 30px;
+  --qp-capture-slot: 60px; --qp-capture-ring-d: 54px; --qp-capture-disk-d: 44px;
+  --qp-rail-h: 64px;
+  --qp-gap-i: 8px;
+}
+/* Density Watch (own minimal sizes): dominant value 32, selector frame 24, major tick 12, shutter 52 */
+[data-density="watch"] {
+  --qp-display-xl: 300 32px/1.2 var(--qp-font);
+  --qp-display-l: 300 32px/1.2 var(--qp-font);
+  --qp-value-l: 400 24px/1.2 var(--qp-font);
+  --qp-value-m: 400 24px/1.2 var(--qp-font);
+  --qp-selector-icon: 24px;
+  --qp-tick-major: 12px; --qp-tick-minor: 7px;
+  --qp-scale-h: 50px; --qp-tick-top: 5px; --qp-label-top: 25px;
+  --qp-capture-slot: 52px; --qp-capture-ring-d: 46px; --qp-capture-disk-d: 38px;
+  --qp-rail-h: 56px;
+  --qp-gap-i: 6px;
+}

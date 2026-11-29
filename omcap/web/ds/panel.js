@@ -51,6 +51,19 @@ export function createDriveTimer(state, groups, fallback = "normal") {
   api.note();
   return api;
 }
+/**
+ * Adaptive Component Sizing V1.0: density from the panel's available width AND height (not the device type).
+ *   watch    width <= 240 px (own minimal sizes)
+ *   compact  width <= 340 px, or the desktop density does not fit the available height
+ *   desktop  otherwise (full instrument density, if the content fits)
+ * `overflowsAtDesktop` is measured by the panel (the instrument area would have to scroll at desktop density).
+ */
+export function densityFor(width, overflowsAtDesktop) {
+  if (width <= 240) return "watch";
+  if (width <= 340) return "compact";
+  return overflowsAtDesktop ? "compact" : "desktop";
+}
+
 const PRIMARY = ["aperture", "shutter", "ev"]; // order of the mode-dependent positions 1 and 2
 const NO_WRITE = "Write is off. Start the app with --allow-write to use this.";
 /** One timer tap: the drive's next value as a wish (pulse, request on the shared ValueState, then the caller sends it). */
@@ -439,6 +452,7 @@ export function mountControlPanel(host, opts) {
     foot.hidden = o.panel !== "scp";
     foot.children[0].textContent = o.footer?.left ?? "";
     foot.children[1].textContent = o.footer?.right ?? "";
+    syncDensity();
   }
 
   // In the QCP one position is always open; it follows the mode (a position that left the QCP falls back).
@@ -451,8 +465,26 @@ export function mountControlPanel(host, opts) {
 
   // Wide SCP: overview and instrument side by side (container width, content-based: 4 tile columns + one scale)
   const WIDE = 760;
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { root.dataset.wide = String(root.clientWidth >= WIDE); }) : null;
+  // Density: measured at desktop density first; if the instrument area would have to scroll there (or the panel is
+  // narrow) the compact tokens apply. Same-frame layout reads, no flicker. Hysteresis: desktop returns only when it
+  // fits with 16 px to spare.
+  function syncDensity() {
+    const w = root.clientWidth;
+    if (!w) return;
+    const prev = root.dataset.density;
+    let over = false;
+    if (w > 340) {
+      root.dataset.density = "desktop";
+      const spare = 16;
+      over = body.scrollHeight > body.clientHeight + (prev === "compact" ? -spare : 0);
+    }
+    const d = densityFor(w, over);
+    if (root.dataset.density !== d) root.dataset.density = d;
+  }
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { root.dataset.wide = String(root.clientWidth >= WIDE); syncDensity(); }) : null;
   ro?.observe(root);
+  const ro2 = typeof ResizeObserver === "function" ? new ResizeObserver(syncDensity) : null;
+  ro2?.observe(body);
 
   const api = {
     el: root,
@@ -514,7 +546,7 @@ export function mountControlPanel(host, opts) {
     setVariant(v) { o.variant = v; shown?.api.destroy(); shown = null; render(); },
     /** Rotary input acts on the open instrument only. */
     crown(delta, native = false) { return o.writable ? (shown?.api.crown?.(delta, native) ?? 0) : 0; }, // read only: no wish
-    destroy() { ro?.disconnect(); shown?.api.destroy(); root.remove(); },
+    destroy() { ro?.disconnect(); ro2?.disconnect(); shown?.api.destroy(); root.remove(); },
   };
 
   root.addEventListener("keydown", (e) => {
