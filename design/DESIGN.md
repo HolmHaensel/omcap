@@ -756,7 +756,20 @@ sample). A criterion the connection cannot confirm is not offered and never filt
 neighbours follow the filter; a selection never keeps shots the filter hides (actions cannot reach them); no match shows
 "No shots match the filter."; "n of N shots" and Clear sit at the bottom; the watch has no filter and ignores one set elsewhere (switching to the watch clears it). Delete (USB only), when built, names shots and files in its confirm bar ("3 shots, 5 files") even with a format filter active, because it removes the JPG and the ORF of a shot together. Share Order stays a camera
 mode on the Wi-Fi page (list, Reset); this filter only narrows the view.
-Not yet: Calendar details, light box.
+Not yet designed, kept from main (0.8.1) until they are (Design check 2026-11-29, qa-checker): Calendar details, light box; Index
+sizes S/M/L (superseded by the grid cycle, not carried over); movie length badge and movie playback (player, play control, length);
+the one-line EXIF on thumbnails (the Single Frame INFO has the shooting data); Overall-display extras on main (AF target, focus
+distance and depth of field REQ-F75, "Overlay on live view"); Delete confirm bar (names shots and files, protected pictures are
+refused by the camera) and its USB-only wiring; Share Order list / Reset (stays on the Wi-Fi page); Open in OM Workspace; HSL
+profiles on a picture (before / after); download progress (the study has only the "Downloaded" state).
+Wiring requirements the study cannot show (for the P0 brief on a branch from `main`): (1) entering Review is more than a view
+change on the page: over Wi-Fi it needs the `play` switch (`switch_cammode`, get_screennail / get_resizeimg only work there) and
+leaving it the `rec` switch with the live view size re-applied; over USB live view stops and restarts; the camera calls need
+write permission and Holm's OK on the camera (hard rules 2 and 3). (2) Single Frame zoom loads the full image on the first zoom or
+is capped at the source and marked "From preview". (3) Labels: the page still says "Index display" and "Erase" (FEATURES.md);
+the design says Index and Delete (decision 2), map them when wiring. (4) Review is entered from the global header; in Full View
+and Clean View the header is hidden, so the path is: leave Full View first, then Review (decision 1: no extra navigation in Full View).
+(5) Watch pager tests: a swipe left from Instrument opens Review, a swipe right from Review goes back to Instrument, not to Full.
 
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.
 
