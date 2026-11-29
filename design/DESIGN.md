@@ -436,10 +436,12 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   Single / Sequential / Self-timer; fixture `drive`, equal to the body's own list, tested). The rail and Full View
   timer and the drive selector share one ValueState (`createDriveTimer`): on = the nearest timer variant of the current
   drive (Anti-Shock and Silent keep their kind), off = the previous non-timer drive. The manual lists Self-timer 12 SEC, 2 SEC and Custom (p.57); over USB (d009, kind bits 4 = 12 s, 5 = 2 s, 6 = Custom, rw per the control matrix, no recorded write test) the groups must be built from the camera's own enum, over Wi-Fi the list has only selftimer and customselftimer (no 2 s; the delay of plain selftimer is not read, camera test open). The Wi-Fi list in the fixture is not the USB list. No steps are invented. Rule for the wiring: under Focus Stacking and in movie the drive setting is hidden on the real page, so the timer controls (rail and Full View) are hidden too (kept in place; `gated`); in BULB / LIVE TIME / LIVECOMP the manual limits sequential and self-timer: not handled yet.
-- Shooting Mode Selector V1.0 (Figma 92:3832): over Wi-Fi a tap on a mode switches at once (Holm 2026-11-29: no Apply
-  step, the Figma Cancel | Apply is dropped); the tapped mode shows as pending ("Switching to M · Wi-Fi") until the
-  camera's readback, no second request meanwhile, a refused request shows the current mode again; the note "The camera
-  dial may show a different mode." stays. The wish is a camera write; positions and tiles are recomputed from the new mode. Over USB: READ ONLY, "Set on camera mode
+- Shooting Mode Selector V1.0 (Figma 92:3832): reduced to the Aspect Ratio pattern (Holm 2026-11-29): the same Precision
+  Selector (big mode, seven text options in one row, 4 + 3 when narrow), a tap switches over Wi-Fi (no candidate, no
+  Apply / Cancel, no extra note), requested / pending / confirmed like every value; a refused request returns to the
+  current mode. Where it cannot be set (USB: physical dial; no write permission) the instrument is the mode and one note
+  line, like the USB connection note ("Set on the camera mode dial", over USB in P: "... iAUTO / ART / SCN / PHOTO STORY
+  may read as P"). The wish is a camera write; positions and tiles are recomputed from the new mode. Over USB: READ ONLY, "Set on camera mode
   dial" (a P report: "iAUTO / ART / SCN / PHOTO STORY may be reported as P. Do not infer the physical dial position").
   QCP contract (capability-gated, derived from `FEATURES`): P: EV · — · ISO · WB; A: aperture · EV · ISO · WB; S:
   shutter · EV · ISO · WB; M: aperture · shutter · ISO · WB; iAUTO: none; ART: ART filter slot (empty until the

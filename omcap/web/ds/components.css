@@ -204,6 +204,9 @@
 @container (max-width: 470px) { .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (max-width: 260px) { .qp-wb-selector .qp-selector-group[data-count="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* Four 44 px targets need about 182 px; below that the presets run 3 + 3 + 2 */
+/* Shooting mode: seven text options in one row while 44 px targets fit, else 4 + 3 */
+.qp-selector-group[data-count="7"] { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+@container (max-width: 320px) { .qp-selector-group[data-count="7"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (max-width: 190px) { .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .qp-selector.qp-state-requested, .qp-selector.qp-state-pending, .qp-selector.qp-state-failed { text-decoration: none; }
 .qp-selector.qp-state-requested .qp-selector-big { text-decoration: underline dashed var(--qp-muted) 1px; text-underline-offset: 8px; }
@@ -352,13 +355,6 @@
 .qp-ucp > .qp-ucp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .qp-ucp > .qp-rail, .qp-ucp > .qp-scp-foot, .qp-ucp > .qp-panel-head { flex: none; }
 .qp-ucp > .qp-rail { margin-top: 12px; }
-/* Shooting Mode Selector V1.0 (Figma 92:3832) */
-.qp-mode-body { display: grid; gap: 12px; justify-items: center; margin-top: 12px; }
-.qp-mode-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 4px; width: 100%; }
-.qp-ucp-insthost > .qp-selector-sub { text-align: center; }
-.qp-panel .qp-mode-opt { min-width: var(--qp-touch); min-height: var(--qp-touch); padding: 0 12px; font: var(--qp-value-s);
-  border-bottom: 2px solid transparent; }
-.qp-panel .qp-mode-opt.active { color: var(--qp-accent); border-bottom-color: var(--qp-accent); }
 .qp-ucp-readonly { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); }
 .qp-big.qp-readonly { color: var(--qp-readonly); }
 

@@ -7,7 +7,7 @@
 
 import {
   el, icon, stateClass, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort,
-  connectionBadge, actionButton, QCP_PARAMS,
+  connectionBadge, actionButton, QCP_PARAMS, ValueState,
 } from "./precision.js";
 
 const EXPO = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p]));
@@ -260,57 +260,23 @@ export function mountControlPanel(host, opts) {
     return { render() {}, crown: () => 0, destroy() {} };
   }
 
-  // Shooting Mode Selector (Figma 92:3832, simplified by Holm 2026-11-29): over Wi-Fi a tap on a mode switches at once, no
-  // Apply step (the mode change is the user's explicit tap); the tapped mode shows as pending until the camera's readback.
-  // Over USB the mode is read only (physical dial; iAUTO / ART / SCN / PHOTO STORY are reported as P).
-  let modeApplying = null;     // the mode whose request is on its way (no second request before the readback)
+  // Shooting mode (Figma 92:3832, reduced by Holm 2026-11-29): the same Precision Selector as Aspect Ratio. Over Wi-Fi a tap
+  // on a mode switches (requested / pending / confirmed like every value, no Apply step); where it cannot be set (USB: the
+  // physical dial decides; no write permission) the instrument is the mode and one note line, like the USB connection note.
+  let modeState = null;
+  const curMode = () => o.modes?.find((m) => m.label === o.mode)?.value;
   function mountModeInstrument() {
-    const lab = el("div", "qp-active-label", "SHOOTING MODE");
-    const big = el("output", "qp-big qp-num");
-    const sub = el("div", "qp-selector-sub");
-    instHost.append(lab, big, sub);
-    const body = el("div", "qp-mode-body");
-    instHost.appendChild(body);
-    const cur = () => o.modes?.find((m) => m.label === o.mode)?.value;
-    function draw() {
-      const wifi = o.connection?.kind === "wifi";
-      const operable = wifi && o.writable && !!o.modes?.length;     // recomputed on every draw (write permission can change)
-      if (modeApplying && o.modes?.find((m) => m.value === modeApplying)?.label === o.mode) modeApplying = null;
-      big.textContent = o.mode || UNKNOWN;
-      big.className = `qp-big qp-num${operable ? "" : " qp-readonly"}${modeApplying ? " qp-state-pending" : ""}`;
-      sub.textContent = wifi ? (modeApplying ? `Switching to ${o.modes.find((m) => m.value === modeApplying).label} \u00b7 Wi-Fi` : "Current mode \u00b7 Wi-Fi")
-        : (o.mode === "P" ? "Reported by USB \u00b7 physical mode may differ" : "Set on camera mode dial");
-      body.textContent = "";
-      if (!operable) {
-        body.append(el("div", "qp-ucp-readonly", "READ ONLY"));
-        body.append(el("p", "qp-ucp-note", wifi ? NO_WRITE : "No remote selector over USB."));
-        if (!wifi && o.mode === "P") body.append(el("p", "qp-ucp-note", "iAUTO / ART / SCN / PHOTO STORY may be reported as P. Do not infer the physical dial position."));
-        return;
-      }
-      const row = el("div", "qp-mode-row");
-      row.setAttribute("role", "radiogroup");
-      row.setAttribute("aria-label", "Shooting mode");
-      for (const m of o.modes) {
-        const b = el("button", "qp-mode-opt", m.label);
-        b.type = "button";
-        b.setAttribute("role", "radio");
-        const on = (modeApplying ?? cur()) === m.value;
-        b.setAttribute("aria-checked", String(on));
-        b.classList.toggle("active", on);
-        b.addEventListener("click", () => {
-          if (m.value === cur() || modeApplying) return;
-          modeApplying = m.value;
-          o.feedback?.pulse("tap");
-          o.onModeApply?.(m.value);
-          draw();
-        });
-        row.appendChild(b);
-      }
-      body.appendChild(row);
-      body.appendChild(el("p", "qp-ucp-note", "The camera dial may show a different mode."));
+    const wifi = o.connection?.kind === "wifi";
+    if (wifi && o.writable && o.modes?.length) {
+      if (!modeState) modeState = new ValueState(o.modes.map((m) => m.value), curMode());
+      return mountSelector(instHost, { state: modeState, options: o.modes.map((m) => ({ value: m.value, label: m.label, short: m.label })),
+        groups: [o.modes.map((m) => m.value)], label: "SHOOTING MODE", feedback: o.feedback, detent: o.detent,
+        display: (op) => ({ big: op.label, sub: "" }), onRequest: (v) => { modeState.send(); o.onModeApply?.(v); render(); } });
     }
-    draw();
-    return { render: draw, crown: () => 0, destroy() {} };
+    const big = el("output", "qp-big qp-num qp-readonly", o.mode || UNKNOWN);
+    instHost.append(el("div", "qp-active-label", "SHOOTING MODE"), big,
+      el("p", "qp-ucp-note", wifi ? NO_WRITE : (o.mode === "P" ? "Set on the camera mode dial \u00b7 iAUTO / ART / SCN / PHOTO STORY may read as P" : "Set on the camera mode dial")));
+    return { render() { big.textContent = o.mode || UNKNOWN; }, crown: () => 0, destroy() {} };
   }
 
   function showInstrument() {
@@ -508,6 +474,7 @@ export function mountControlPanel(host, opts) {
     /** New shooting mode / capabilities (the body's mode dial changed, or another connection). */
     setMode(mode, settable, tiles) {
       o.mode = mode;
+      modeState?.confirm(curMode());
       o.settable = settable;
       if (tiles) o.tiles = tiles;
       if (o.panel === "qcp") active = qcpActive();
@@ -515,7 +482,7 @@ export function mountControlPanel(host, opts) {
     },
     setConnection(c, extra = {}) {
       o.connection = c;
-      modeApplying = null;
+      modeState = null;
       Object.assign(o, extra);
       const nb = connectionBadge(c);
       badge.replaceWith(nb);
@@ -526,7 +493,7 @@ export function mountControlPanel(host, opts) {
     },
     setLabels(on) { o.labels = !!on; render(); },
     /** The camera did not take the requested mode: the instrument shows the current mode again. */
-    modeFailed() { modeApplying = null; render(); },
+    modeFailed() { modeState?.fail("refused"); render(); },
     /** Rail label of the Voice button ("Voice", "Coach" in portrait). */
     setVoiceLabel(t) { o.voiceLabel = t; rail.setVoiceLabel(t); },
     /** Write permission (server started with --allow-write): without it values are read only, AF and Capture off. */
