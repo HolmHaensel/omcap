@@ -39,8 +39,7 @@ export function valueRole(key, settable, state) {
   return known ? "readonly" : "unknown";
 }
 
-// Precision Value Formatting V1.0: an unknown or unavailable value is an em dash; the role says why (title, note)
-const ROLE_TEXT = { unavailable: UNKNOWN, unknown: UNKNOWN };
+// Precision Value Formatting V1.0: an unknown or unavailable value is an em dash (UNKNOWN); the role says why (title, note)
 const ROLE_NOTE = {
   readonly: "Set by the camera in this mode",
   unknown: "No value from the camera yet",
@@ -114,12 +113,23 @@ export function mountControlPanel(host, opts) {
 
   // Shared action bar, pinned to the panel's bottom edge, centred (Holm 2026-11-28)
   const bar = mountActionBar(null, { onAction: (a) => o.onAction?.(a) }).el;
-  // Without write permission AF and Capture are disabled; Review stays (it only reads images)
+  // Without write permission AF and Capture are disabled and say why. Review stays over USB (it only reads the card);
+  // over Wi-Fi it needs the camera's play mode (a write), so it is off there too (qa-checker, index.html canWrite)
+  const NO_WRITE = "Write is off. Start the app with --allow-write to use this.";
   const syncWrite = () => {
-    for (const b of bar.querySelectorAll('[data-action="af"], [data-action="capture"]')) b.disabled = !o.writable;
+    const reviewOff = !o.writable && o.connection?.kind === "wifi";
+    for (const b of bar.querySelectorAll("button[data-action]")) {
+      const off = b.dataset.action === "review" ? reviewOff : !o.writable;
+      b.disabled = off;
+      if (off) b.title = NO_WRITE; else b.removeAttribute("title");
+    }
     root.dataset.writable = String(o.writable);
     statusEl.textContent = o.writable ? (o.mode || "") : "READ ONLY";
-    instHost.inert = !o.writable; // values stay visible and legible, nothing can be turned
+    // values stay visible and legible, nothing can be turned; focus moves out of the instrument before it goes inert
+    if (!o.writable && !instHost.inert && instHost.contains(document.activeElement)) {
+      (over.querySelector(".qp-param.selected, .qp-scp-expo-item.selected, .qp-scp-tile.selected") || tabs.querySelector(".qp-tab.selected"))?.focus();
+    }
+    instHost.inert = !o.writable;
   };
   const foot = el("footer", "qp-scp-foot");
   foot.append(el("span"), el("span", "qp-num"));
@@ -286,7 +296,7 @@ export function mountControlPanel(host, opts) {
         const st = o.values[k];
         role = valueRole(k, o.settable, st);
         const s = st?.stops[st.shownIndex];
-        if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = ROLE_TEXT[role] || UNKNOWN;
+        if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = UNKNOWN;
         v.className = `qp-scp-expo-value qp-num ${st ? stateClass(st.phase) : ""}`;
       }
       b.dataset.role = role;
@@ -393,7 +403,7 @@ export function mountControlPanel(host, opts) {
     },
     setVariant(v) { o.variant = v; shown?.api.destroy(); shown = null; render(); },
     /** Rotary input acts on the open instrument only. */
-    crown(delta, native = false) { return shown?.api.crown?.(delta, native) ?? 0; },
+    crown(delta, native = false) { return o.writable ? (shown?.api.crown?.(delta, native) ?? 0) : 0; }, // read only: no wish
     destroy() { ro?.disconnect(); shown?.api.destroy(); root.remove(); },
   };
 
@@ -413,7 +423,7 @@ export function mountControlPanel(host, opts) {
  *   timer: ValueState of the self-timer ("off", "2", "12": E-M1 manual p.57; Custom stays on the body)
  *   zoom:  ValueState of the live view magnification ("1", "3", "5", "7", "10", "14": manual p.56, Zoom frame AF)
  */
-export function mountFullControls(host, { timer, zoom, feedback, onRequest, onAction }) {
+export function mountFullControls(host, { timer, zoom, screenZoom, kind = "usb", feedback, onRequest, onAction }) {
   const root = el("div", "qp-overlay qp-fullctl");
   const tBtn = el("button", "qp-fullctl-btn qp-fullctl-timer");
   tBtn.type = "button";
@@ -426,9 +436,16 @@ export function mountFullControls(host, { timer, zoom, feedback, onRequest, onAc
   root.append(tBtn, cap, zBtn);
   host.appendChild(root);
 
-  const label = { timer: (v) => (v === "off" ? "Off" : `${v} s`), zoom: (v) => `${v}×` };
-  // One step through the camera's own list (wraps for the tap; the wheel stops at the ends)
+  // Zoom (parity table): over USB the camera's Zoom frame AF magnification (x3-x14, a camera write, manual p.56);
+  // over Wi-Fi there is no such command, only the app's own screen zoom (1x/2x/4x), a view that needs no write.
+  let conn = kind;
+  let writable = true;
+  const zst = () => (conn === "usb" ? zoom : screenZoom);
+  const zKey = () => (conn === "usb" ? "zoom" : "screenzoom");
+  const label = { timer: (v) => (v === "off" ? "Off" : `${v} s`), zoom: (v) => `${v}\u00d7` };
+  // One step through the list (wraps for the tap; the wheel stops at the ends)
   function step(key, st, dir, wrap, source) {
+    if (!writable && key !== "screenzoom") return; // a disabled button still gets wheel events in some browsers
     const n = st.stops.length;
     let i = st.shownIndex + dir;
     if (wrap) i = (i + n) % n; else if (i < 0 || i >= n) return;
@@ -438,30 +455,43 @@ export function mountFullControls(host, { timer, zoom, feedback, onRequest, onAc
     onRequest?.(key, st.stops[i].value, source);
   }
   tBtn.addEventListener("click", () => step("timer", timer, 1, true, "tap"));
-  zBtn.addEventListener("click", () => step("zoom", zoom, 1, true, "tap"));
-  zBtn.addEventListener("wheel", (e) => { e.preventDefault(); step("zoom", zoom, e.deltaY < 0 ? 1 : -1, false, "wheel"); }, { passive: false });
-  for (const [b, key, st] of [[tBtn, "timer", timer], [zBtn, "zoom", zoom]]) {
-    b.addEventListener("keydown", (e) => {
-      const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-      if (d) { e.preventDefault(); step(key, st, d, false, "key"); }
-    });
-  }
-  cap.addEventListener("click", () => onAction?.("capture"));
+  zBtn.addEventListener("click", () => step(zKey(), zst(), 1, true, "tap"));
+  zBtn.addEventListener("wheel", (e) => { e.preventDefault(); step(zKey(), zst(), e.deltaY < 0 ? 1 : -1, false, "wheel"); }, { passive: false });
+  tBtn.addEventListener("keydown", (e) => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (d) { e.preventDefault(); step("timer", timer, d, false, "key"); }
+  });
+  zBtn.addEventListener("keydown", (e) => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (d) { e.preventDefault(); step(zKey(), zst(), d, false, "key"); }
+  });
+  cap.addEventListener("click", () => { if (writable) onAction?.("capture"); });
 
   function render() {
     const tv = timer.shown;
     tBtn.querySelector("span").textContent = label.timer(tv);
     tBtn.className = `qp-fullctl-btn qp-fullctl-timer ${stateClass(timer.phase)}${tv !== "off" ? " on" : ""}`;
     tBtn.setAttribute("aria-label", `Self-timer: ${label.timer(tv)}`);
-    zBtn.textContent = label.zoom(zoom.shown);
-    zBtn.className = `qp-fullctl-btn qp-fullctl-zoom qp-num ${stateClass(zoom.phase)}${zoom.shown !== "1" ? " on" : ""}`;
-    zBtn.setAttribute("aria-label", `Live view zoom: ${label.zoom(zoom.shown)}`);
+    const z = zst();
+    zBtn.textContent = label.zoom(z.shown);
+    zBtn.className = `qp-fullctl-btn qp-fullctl-zoom qp-num ${stateClass(z.phase)}${z.shown !== "1" ? " on" : ""}`;
+    const name = conn === "usb" ? "Zoom frame AF" : "Screen zoom";
+    zBtn.setAttribute("aria-label", `${name}: ${label.zoom(z.shown)}`);
+    zBtn.title = name;
+    // Camera controls need write permission; the screen zoom is a view and stays usable
+    const NO_WRITE = "Write is off. Start the app with --allow-write to use this.";
+    for (const [b, camera] of [[tBtn, true], [cap, true], [zBtn, conn === "usb"]]) {
+      b.disabled = camera && !writable;
+      if (b.disabled) b.title = NO_WRITE; else if (b === tBtn || b === cap) b.removeAttribute("title");
+    }
   }
   render();
   return {
     el: root, render,
-    /** Without write permission timer, capture and zoom are disabled (they would change the camera). */
-    setWritable(on) { for (const b of [tBtn, cap, zBtn]) b.disabled = !on; },
+    /** Without write permission timer, capture and the camera zoom are disabled (they would change the camera). */
+    setWritable(on) { writable = !!on; render(); },
+    /** The connection decides what zoom means (USB: camera magnification, Wi-Fi: screen zoom). */
+    setConnection(k) { conn = k; render(); },
     destroy() { root.remove(); },
   };
 }

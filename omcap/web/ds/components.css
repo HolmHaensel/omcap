@@ -285,7 +285,7 @@
 .qp-ucp[data-writable="false"] :is(.qp-big, .qp-param-value, .qp-scp-expo-value, .qp-scp-tile-value, .qp-selector-big,
   .qp-scp-tile:not(.unavailable) .qp-icon) { color: var(--qp-readonly); }
 .qp-ucp[data-writable="false"] :is(.qp-param.selected, .qp-scp-expo-item.selected) :is(.qp-param-label, .qp-param-value, .qp-scp-expo-value) { color: var(--qp-readonly); }
-.qp-ucp[data-writable="false"] .qp-param-bar { background: transparent !important; }
+.qp-ucp[data-writable="false"] .qp-param.selected .qp-param-bar { background: transparent; }
 .qp-ucp[data-writable="false"] :is(.qp-scale-marker, .qp-tick.active::before) { background: var(--qp-text); }
 .qp-ucp[data-writable="false"] .qp-tick.active .qp-tick-label { color: var(--qp-readonly); }
 .qp-scp-expo-item[data-role="unavailable"] { cursor: default; }
@@ -322,7 +322,7 @@
 .qp-fullctl-btn.on { color: var(--qp-accent); }
 .qp-fullctl-btn:focus-visible, .qp-fullctl .qp-capture:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 3px; }
 .qp-fullctl .qp-capture { border: 0; background: none; cursor: pointer; color: inherit; }
-.qp-fullctl-btn.qp-state-pending { opacity: .7; }
+.qp-fullctl-btn.qp-state-pending { opacity: .55; } /* ValueState pending cue, same as scales and selectors */
 /* The capture bar never moves (Holm 2026-11-28): pinned to the bottom edge of the panel in every layout (desktop
    and phone landscape: bottom of the side panel; phone portrait: bottom of the screen). Only the content above it
    scrolls, so switching QCP/SCP or opening an instrument leaves AF, capture and review where the thumb is. */
@@ -333,4 +333,4 @@
 .qp-ucp > .qp-capture-bar, .qp-ucp > .qp-scp-foot, .qp-ucp > .qp-panel-head { flex: none; }
 .qp-ucp > .qp-capture-bar { margin-top: 12px; }
 /* Timer and zoom share one width, so the capture button is exactly centred */
-.qp-fullctl-btn { width: 84px; }
+.qp-fullctl .qp-fullctl-btn { width: 84px; }

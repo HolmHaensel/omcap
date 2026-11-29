@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Design system: Precision Value Formatting V1.0 system wide (0 neutral without sign, real minus, plus, em dash for unknown values) (REQ-D06).
 - Design system: Theme QA V1.1 (read-only / disabled / capture-disabled tokens, write permission state, global header with Full View, twelve reference states, Astro Red audit), Full View capture controls (self-timer, capture, zoom), capture bar pinned (REQ-D06).
 - Design system: Unified Control Panel V1.1 in the gallery: one panel for QCP and SCP (tabs, shared instruments), mode-aware QCP positions from the body's capabilities, WB Selector V2.0 (preset and custom groups, no ticks, no repeated words), Aspect Ratio selector (five Figma variants), panel switching by resize and tabs with hysteresis, snap sizes, close to Full View and phone portrait pull-up; `index.html` not migrated (REQ-D06).
 - Design system 1.0 (Quiet Precision) as isolated code beside the page: tokens for Dark, Daylight and Astro Red, Figma icons, precision instruments (scale, selector, axis, relative focus, colour instruments) on one detent engine with click/haptic feedback, QCP and SCP on one value source, view model (Full/Clean/Panel, Fit/Fill, resizable split), refined typography with bundled Inter 4.1 (SIL OFL) and a component gallery at `/ds/gallery.html`; the page is not migrated yet (REQ-D06). Browser-tested without camera.

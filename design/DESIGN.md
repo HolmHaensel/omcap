@@ -229,7 +229,7 @@ radial axis; arrows left/right = angle, up/down = radial.
 Display Light 300 (80/64/48 px), Values Regular 400 (32/28/24/22 px), Labels Medium 500; Color Controls value 70 px Light.
 Tracking tokens: display digits −1 %, compact values 0 %, aperture sign +5 % (its own span), Label L/M/S +7/+6/+5 %,
 numeric scale labels neutral. One formatter (`formatValue`) for QCP, SCP, scales and selectors: ƒ prefix, `1/8000` and
-`60"`, real minus and one EV sign rule (+0.3, ±0.0, −0.3), Kelvin unit at 0.6 em, camera words (AUTO, LOW, BULB,
+`60"`, real minus and one EV sign rule (+0.3, 0.0, −0.3), Kelvin unit at 0.6 em, camera words (AUTO, LOW, BULB,
 LIVE TIME, LIVECOMP) as words at 0.6 em (0.5 em in compact slots) in the weight of their slot. Values never wrap.
 
 - Fixed on the way: tabular figures were not active anywhere (a later `font:` shorthand reset `.qp-num`); now a
@@ -238,12 +238,12 @@ LIVE TIME, LIVECOMP) as words at 0.6 em (0.5 em in compact slots) in the weight 
   QCP), because 1/8000 in Value L 32 px is wider than an SCP column even at the Figma width of 600 px. Panels under
   300 px use 3 (SCP) / 2×2 (QCP) columns, under 220 px 2 SCP columns; the large value steps to Display M under 260 px.
   Never below 15 px.
-- Deviation: EV zero is written ±0.0 everywhere (the Figma QCP showed 0.0, the SCP ±0.0).
+- EV zero is written 0.0 everywhere (Precision Value Formatting V1.0 replaced the earlier ±0.0).
 - Inter 4.1 variable is bundled (`omcap/web/ds/fonts/InterVariable.woff2`, 352 KB, from the official rsms/inter v4.1
   release, SIL OFL 1.1 in `fonts/Inter-OFL.txt`) and loaded by `tokens.css` via `@font-face`; the server serves
   `.woff2` and `.txt` under `/ds/` only. The page `index.html` still names Inter without the file until it migrates.
 - QA (browser, no camera; Dark, Daylight, Astro Red): no layout shift in QCP and SCP over 4 value sets (250/8000/60"/
-  LIVECOMP, 400/25600/AUTO/LOW, ±0.0/−4.7/+5.0/−0.3, ƒ2.8-ƒ22) at 600, 343 and 168 px panels; nothing clipped; smallest
+  LIVECOMP, 400/25600/AUTO/LOW, 0.0/−4.7/+5.0/−0.3, ƒ2.8-ƒ22) at 600, 343 and 168 px panels; nothing clipped; smallest
   digits 15 px; stress table of 13 audit cases in 7 sizes without wrapping. Not on real devices yet.
 
 **Wiring requirements for the page migration (merge-gate QA 2026-11-28):** the components hold no mode map; the page
@@ -399,6 +399,14 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   flash, face priority, Focus Stacking; Figma). Astro Red audit in the browser: every computed colour of the frame,
   the panel and the reference states is red-dominant or black (the live image is not tinted). The twelve reference
   states (3 themes x QCP/SCP x write/read only) are in the gallery, "Theme QA V1.1", on their own sample values.
+  Review-agent decisions (2026-11-29): Full View zoom depends on the connection (USB: Zoom frame AF x3-x14, a camera
+  write; Wi-Fi: no such command, only the app's own screen zoom 1x/2x/4x, a view that stays usable read only); AF area
+  tile is USB only; without write permission Review is off over Wi-Fi (it needs the camera's play mode) and stays on over
+  USB; disabled controls carry the reason "Write is off. Start the app with --allow-write to use this."; the rotary
+  crown and the wheel cannot request values without write permission. Self-timer wiring note for the real page: the
+  timer and the drive tile edit the same camera setting, so Off must restore the previous non-timer drive, the timer is
+  hidden under Focus Stacking and shows "Custom" read only when the body has it. `onFullView` stays a reference-only
+  option (Theme QA panels outside the frame).
   Deviations: drive label stays the manual term SEQ./SELF-TIMER (Holm) where Figma writes DRIVE MODE; face and
   stacking keep FACE PRIORITY / FOCUS STACKING (manual); EV in M shows read only (E-M1, p.51) where Figma shows +0.3.
 - QA 2026-11-28 (gallery, browser, no camera): P/A/S/M positions as listed; SCP roles in S (aperture read only);

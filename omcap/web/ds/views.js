@@ -245,7 +245,10 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   function enterFull() {
     store.dispatch({ type: "view", view: "full" });
     if (app.requestFullscreen && !document.fullscreenElement) {
-      app.requestFullscreen().then(() => { ownFullscreen = true; }).catch(() => {});
+      app.requestFullscreen().then(() => {
+        // The user may have left Full View before the browser answered: then leave full screen again at once
+        if (store.get().view !== "full") document.exitFullscreen?.().catch(() => {}); else ownFullscreen = true;
+      }).catch(() => {});
     }
   }
   function leaveFull() {
@@ -356,7 +359,11 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
       if (store.get().view !== "panel") store.dispatch({ type: "view", view: "panel" });
       store.dispatch({ type: "panel", panel: p, split: splitForPanel(PANEL_SIZES[axis()][p], size()) });
     },
-    destroy() { unsub(); ro.disconnect(); document.removeEventListener("fullscreenchange", onFs); app.remove(); },
+    destroy() {
+      unsub(); ro.disconnect(); document.removeEventListener("fullscreenchange", onFs);
+      if (ownFullscreen && document.fullscreenElement === app) document.exitFullscreen?.().catch(() => {});
+      app.remove();
+    },
   };
   return api;
 }

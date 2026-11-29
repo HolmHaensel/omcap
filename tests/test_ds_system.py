@@ -87,7 +87,11 @@ class Tokens(unittest.TestCase):
         self.assertEqual(b["dark"]["capture-disabled-fill"], "var(--qp-disabled)")
         self.assertEqual(b["daylight"]["capture-disabled-fill"], "var(--qp-disabled)")
         self.assertEqual(b["astro"]["capture-disabled-fill"], "var(--qp-surface)")
-        self.assertNotIn("opacity: .45", read("components.css"))  # no per-control opacity for states
+        # no state opacity: opacity only as a ValueState pending cue, busy cue or the divider's closing preview
+        import re as _re
+        for line in read("components.css").splitlines():
+            if _re.search(r"(?<!-)opacity:\s*[.\d]", line) and "qp-astro-brightness" not in line:
+                self.assertTrue(any(k in line for k in ("qp-state-pending", "aria-busy", "data-closing")), line)
 
     def test_astro_red_is_red_only(self):
         """No green, blue or white UI paint in Astro Red: every colour token has red dominant, green = blue."""

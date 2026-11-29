@@ -1030,7 +1030,6 @@ export function mountColorRing(host, opts) {
 
   const activeIndex = () => (o.kind === "creator" ? o.values.hue : o.active);
   const getVal = (i) => (o.kind === "creator" ? o.values.value : o.values[i]);
-  const fmtSigned = (v) => signed(v);
 
   function draw() {
     svg.textContent = "";
@@ -1086,7 +1085,7 @@ export function mountColorRing(host, opts) {
     svg.appendChild(g);
     const v = getVal(act);
     // noValue: the camera has only the choice, no level (E-M1 B&W Filter); show the initial instead.
-    val.textContent = o.noValue ? (o.segments[act].short ?? "") : o.kind === "creator" ? String(v).padStart(2, "0") : fmtSigned(v);
+    val.textContent = o.noValue ? (o.segments[act].short ?? "") : o.kind === "creator" ? String(v).padStart(2, "0") : signed(v);
     name.textContent = o.kind === "creator" ? `HUE ${String(act + 1).padStart(2, "0")}` : o.segments[act].name.toUpperCase();
     axisCue.textContent = o.axis === "radial" ? (o.kind === "mono" ? "STRENGTH" : "SATURATION") : o.kind === "creator" ? "HUE" : o.kind === "mono" ? "FILTER" : "COLOUR";
     root.setAttribute("aria-valuetext", `${name.textContent} ${val.textContent}, ${axisCue.textContent.toLowerCase()} active`);
