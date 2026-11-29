@@ -286,6 +286,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     root.dataset.layout = lay.kind;
     root.dataset.scaling = s.scaling;
     root.dataset.device = s.device;
+    app.dataset.device = s.device;
     root.dataset.display = s.display;
     root.dataset.qpTheme = s.theme;
     root.dataset.overlays = overlaysFor(s.view);

@@ -36,7 +36,6 @@
 .qp-rail-label { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); }
 .qp-rail-btn.on, .qp-rail-btn.on .qp-rail-label { color: var(--qp-accent); }
 .qp-rail-btn:disabled, .qp-rail-btn:disabled .qp-rail-label { color: var(--qp-disabled); cursor: default; }
-.qp-rail-btn.qp-state-pending { opacity: .55; }
 .qp-icon-btn { width: var(--qp-touch); height: var(--qp-touch); flex: none; display: inline-grid; place-items: center; border-radius: 50%; }
 .qp-capture { width: var(--qp-capture-slot); height: var(--qp-capture-slot); border-radius: 50%; position: relative; flex: none; }
 .qp-capture::before { content: ""; position: absolute; inset: calc((var(--qp-capture-slot) - var(--qp-capture-ring-d)) / 2);
@@ -371,6 +370,18 @@
 .qp-fullctl-zoomchip[hidden] { display: none; }
 .qp-full-exit { right: 12px; top: 10px; }
 .qp-shell:not([data-view="full"]) .qp-fullctl, .qp-shell:not([data-view="full"]) .qp-full-exit { display: none; }
+/* Watch (Holm 2026-11-29): no Full View toggle (the watch switches its states by its own gesture, Codex task); the timer
+   left of the shutter shows its seconds instead of the glyph while set or counting; timer and voice sit close to it */
+.qp-app[data-device="watch"] .qp-view-toggle, .qp-shell[data-device="watch"] .qp-full-exit { display: none; }
+.qp-shell[data-device="watch"] .qp-fullctl-row { gap: 6px; bottom: 10px; }
+.qp-shell[data-device="watch"] .qp-fullctl-timer-s { position: static; font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
+.qp-shell[data-device="watch"] .qp-fullctl-timer:has(.qp-fullctl-timer-s:not(:empty)) .qp-icon { display: none; }
+/* Watch panel rail: Timer | Capture | Voice grouped at the centre (not spread), no labels; a set timer shows "2 s" /
+   "12 s" (or the countdown) in place of its glyph, left of the shutter */
+.qp-ucp[data-density="watch"] .qp-rail { grid-template-columns: repeat(3, auto); justify-content: center; gap: 6px; }
+.qp-ucp[data-density="watch"] .qp-rail-label { display: none; }
+.qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-icon { display: none; }
+.qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-rail-label { display: block; font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
 /* The capture bar never moves (Holm 2026-11-28): pinned to the bottom edge of the panel in every layout (desktop
    and phone landscape: bottom of the side panel; phone portrait: bottom of the screen). Only the content above it
    scrolls, so switching QCP/SCP or opening an instrument leaves AF, capture and review where the thumb is. */

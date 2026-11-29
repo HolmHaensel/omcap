@@ -718,7 +718,7 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
     tBtn.className = `qp-round qp-fullctl-timer${tv.on ? " on" : ""}`;
     tBtn.setAttribute("aria-label", tv.aria);
     tBtn.setAttribute("aria-pressed", String(tv.on));
-    tNum.textContent = tv.on || timer?.running ? tv.text.replace(" s", "") : "";
+    tNum.textContent = tv.on || timer?.running ? tv.text.replace(" s", "s") : "";
     cap.classList.toggle("counting", !!timer?.running);
     cap.dataset.count = timer?.running ? timer.remaining : "";
     cap.setAttribute("aria-label", timer?.running ? `Cancel self-timer (${timer.remaining} s)` : "Shutter");
