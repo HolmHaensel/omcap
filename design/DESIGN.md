@@ -700,6 +700,19 @@ recording a movie, read only, Wi-Fi drop-out (last good frame kept, "No signal f
 4. Capabilities: Protect only as read-only status where reliable readback is shown (otherwise no status, never imply "unlocked"); no Protect / Unlock action; no Delete over Wi-Fi; Share Order only where the connection reports that operation; the histogram is labelled **From preview**.
 5. Order: design baseline in the gallery first (Review icons and tokens, the global entry, a state study), then P0 page logic on an agreed branch from `main` (Grid Cycle, anchor retention, selection sweep and desktop modifiers, Index Details).
 
+**Design baseline built (gallery, `claude/ds-review-base`):** 25 Review masters in `ds/icons.svg` (Calendar, Index 2×2 / 3×3 / 5×5,
+Protect, Unlocked, Delete, Transfer, Share, Share Order, Filter, Rating unrated / rated, Selection off / on, Light Box, Sync Zoom, Hotfolder,
+Downloaded, Review Status pending / failed / read-only / unknown / disabled; Review 13:239 is the existing `i-review`); tokens
+`--qp-review-mark` / `--qp-review-check` (Dark and Daylight #D4AA62 / #141414, Astro Red #FF7777 / #080000; Selected and Rated share
+them, apart from the UI accent); the global Review entry in the app header (store `mode` capture / review, a view change only, Full
+View toggle hidden in Review); `ds/review.js` state study: grid cycle Calendar -> 5×5 -> 3×3 -> 2×2 by one tap (the icon shows the
+current level), INFO Full <-> Details (file name and "RAW + JPEG" under the image from 3×3, aspect only at 2×2 and when not 4:3),
+Select / Done (selection marks only while selecting), marks Protect TL (only a confirmed protect; no readback = nothing, never
+"unlocked"), Selection TR, Rating BR (star + number, only when rated), action bar Share / Rating / Delete (USB only) / Download,
+disabled without a selection, state legend (pending, failed, read-only, unknown, disabled, downloaded, histogram "From preview").
+Sample shots only; nothing reaches a camera. Not yet: pinch, anchor keeping, sweep selection, filter panel, Single Frame, Calendar
+details, watch Review.
+
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.
 
 - **Index display:** thumbnail grid grouped by day, sizes S/M/L, multi-select (save to computer),

@@ -112,3 +112,13 @@ test("watch pager: a horizontal swipe picks the page, a tap or vertical move pic
   assert.equal(swipeView(10, 0), null);
   assert.equal(swipeView(-40, 70), null);
 });
+
+import { APP_MODES } from "../../omcap/web/ds/views.js";
+test("global mode: capture <-> review is a view state, unknown modes throw", () => {
+  let s = initialState();
+  assert.equal(s.mode, "capture");
+  s = reduce(s, { type: "mode", mode: "review" });
+  assert.equal(s.mode, "review");
+  assert.deepEqual(APP_MODES, ["capture", "review"]);
+  assert.throws(() => reduce(s, { type: "mode", mode: "play" }));
+});

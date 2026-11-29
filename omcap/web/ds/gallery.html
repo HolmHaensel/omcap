@@ -185,6 +185,7 @@
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
 import { mountControlPanel, mountFullControls, createAppTimer } from "/ds/panel.js";
+import { mountReviewStudy } from "/ds/review.js";
 import { settable as propsSettable, shutterStops, driveModel, pictureModel, artModel } from "/ds/adapter.js";
 import { auditLayout, summarize } from "/ds/audit.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
@@ -469,6 +470,11 @@ live.className = "g-frame";
 const status = document.createElement("span");
 status.appendChild(connectionBadge({ kind: conn, label: "E-M1 · USB" }));
 const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 }, status });
+// Review state study (Review & Playback V0.3): sample shots, no camera; protect only where "readback" is set in the sample
+const REVIEW_SHOTS = Array.from({ length: 12 }, (_, i) => ({ id: `P${1290 + i}`, name: `P${String(1290 + i).padStart(7, "0")}`.slice(0, 8), day: [3, 3, 5, 5, 5, 9, 12, 12, 17, 21, 21, 26][i],
+  types: i % 4 === 3 ? ["JPG"] : i % 5 === 4 ? ["ORF"] : ["ORF", "JPG"], rating: [0, 3, 0, 5, 0, 1, 0, 0, 4, 0, 2, 0][i],
+  protect: i === 2 || i === 8 ? true : undefined, aspect: i === 6 ? "16:9" : "4:3", tone: 28 + i * 4 }));
+const review = mountReviewStudy(shell.reviewHost, { shots: REVIEW_SHOTS, connection: conn });
 const back = document.createElement("button");
 back.className = "qp-overlay qp-return g-chip";
 back.textContent = "Show controls";
@@ -497,6 +503,7 @@ segButtons($("#connSeg"), (c) => {
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);
   fullCtl.setMode(modeInfo());
+  review.setConnection(c);
   log(`sample connection ${c} (gallery only)`);
 });
 const DEV = { desktop: ["desktop", "landscape"], portrait: ["mobile", "portrait"], landscape: ["mobile", "landscape"], watch: ["watch", "landscape"] };

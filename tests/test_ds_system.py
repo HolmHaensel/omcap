@@ -129,9 +129,14 @@ class Tokens(unittest.TestCase):
 
 
 class Icons(unittest.TestCase):
+    def test_sprite_is_well_formed_xml(self):
+        # One malformed comment ("--" inside <!-- -->) makes the browser drop every symbol of the sprite
+        import xml.etree.ElementTree as ET
+        ET.fromstring(read("icons.svg"))
+
     def test_gallery_icons_exist_in_sprite(self):
         ids = set(re.findall(r'<symbol id="i-([a-z0-9-]+)"', read("icons.svg")))
-        self.assertEqual(len(ids), 102)
+        self.assertEqual(len(ids), 126)
         gallery = re.search(r"const ICONS = \[(.*?)\];", read("gallery.html"), re.S).group(1)
         used = set(re.findall(r'"([a-z0-9-]+)"', gallery))
         self.assertEqual(used - ids, set())

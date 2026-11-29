@@ -19,6 +19,8 @@ export const SPLIT_DEFAULT = 0.65;
 export const SPLIT_MIN = 0.3;
 export const SPLIT_MAX = 0.8;
 export const PANELS = ["qcp", "scp"];
+// Global modes (Review & Playback V0.3, decision 1): Review is a mode on equal footing with Capture, entered from the global header
+export const APP_MODES = ["capture", "review"];
 
 /**
  * Adaptive Panel Switching (Unified Control Panel V1.1), in panel pixels along the split axis. PROPOSAL values,
@@ -83,6 +85,7 @@ export function initialState(device = "desktop", display = "landscape") {
     split: SPLIT_DEFAULT,
     panel: "qcp",              // level of detail of the control panel (QCP / SCP); the watch has only reduced instruments
     cameraOrientation: 0,      // from the camera (level/orientation sensor), never from the display
+    mode: "capture",           // global mode: capture or review (a view change, never a camera action)
   };
 }
 
@@ -95,7 +98,7 @@ const oneOf = (list, v, what) => {
  * reduce(state, action) -> next state. Actions:
  *   {type:"view", view}  {type:"clean"} (toggle, remembers the way back)  {type:"scaling", scaling}
  *   {type:"theme", theme}  {type:"split", split}  {type:"display", display}
- *   {type:"device", device}  {type:"cameraOrientation", deg}  {type:"panel", panel, split?} (QCP/SCP, optional size)
+ *   {type:"device", device}  {type:"mode", mode} (capture / review)  {type:"cameraOrientation", deg}  {type:"panel", panel, split?} (QCP/SCP, optional size)
  * The returned object is new; unknown actions throw (no silent no-ops).
  */
 export function reduce(s, a) {
@@ -126,6 +129,8 @@ export function reduce(s, a) {
       if (s.device === "watch" && panel === "scp") return s;
       return { ...s, panel, split: a.split === undefined ? s.split : clampSplit(a.split) };
     }
+    case "mode":
+      return { ...s, mode: oneOf(APP_MODES, a.mode, "mode") };
     case "cameraOrientation":
       return { ...s, cameraOrientation: oneOf(CAMERA_ORIENTATION, a.deg, "cameraOrientation") };
     default:
@@ -225,7 +230,13 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   toggle.type = "button";
   toggle.className = "qp-icon-btn qp-view-toggle";
   toggle.addEventListener("click", () => (store.get().view === "panel" ? enterFull() : leaveFull()));
-  right.append(toggle);
+  // Global Review entry (canonical Review icon, Figma 13:239): switches the app between Capture and Review; no camera action here
+  const reviewBtn = document.createElement("button");
+  reviewBtn.type = "button";
+  reviewBtn.className = "qp-icon-btn qp-mode-review";
+  reviewBtn.appendChild(icon("review"));
+  reviewBtn.addEventListener("click", () => store.dispatch({ type: "mode", mode: store.get().mode === "review" ? "capture" : "review" }));
+  right.append(reviewBtn, toggle);
   head.append(brand, right);
   const root = document.createElement("div");
   root.className = "qp-shell";
@@ -241,7 +252,11 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   side.className = "qp-side";
   stage.appendChild(live);
   side.appendChild(panel);
-  root.append(stage, divider, side);
+  // Review surface (Review & Playback V0.3): replaces live view and panel while the mode is Review
+  const review = document.createElement("section");
+  review.className = "qp-review";
+  review.setAttribute("aria-label", "Review");
+  root.append(stage, divider, side, review);
   // Watch (Codex 2026-11-29): two pages, Full and Instrument. A swipe in the gesture zone (top strip) switches them, two dots
   // show the page, and the Instrument page has a close (x) back to Full. The crown follows `crownTarget` (zoom / value).
   const pager = document.createElement("div");
@@ -316,6 +331,11 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     const s = store.get();
     const lay = layoutFor(s);
     root.dataset.view = s.view;
+    app.dataset.mode = s.mode;
+    root.dataset.mode = s.mode;
+    reviewBtn.setAttribute("aria-pressed", String(s.mode === "review"));
+    reviewBtn.setAttribute("aria-label", s.mode === "review" ? "Back to Capture" : "Review");
+    reviewBtn.title = reviewBtn.getAttribute("aria-label");
     app.dataset.view = s.view;
     const inPanel = s.view === "panel";
     if (toggleIcon !== String(inPanel)) {
@@ -406,7 +426,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     }
   }
   const api = {
-    el: app, shell: root, apply,
+    el: app, shell: root, apply, reviewHost: review,
     /** Tabs: give the panel its content size for the level (QCP compact, SCP larger); keeps Panel View. */
     setPanel(p) {
       if (store.get().view !== "panel") store.dispatch({ type: "view", view: "panel" });
