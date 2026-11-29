@@ -720,7 +720,7 @@ data and the histogram labelled "From preview" (below in portrait, beside the im
 Single Frame has no Index symbol (Holm): a typographic "Index", Esc or pinching in go back to the level it came from; the actions apply to this shot.
 Single Frame from anywhere: a tap on a tile in the Index or on a day's picture in the Calendar (a tap on the date opens that day in the
 Index). The Calendar and the Index run through all months with shots, one below the other under month headings (scroll); in the
-Calendar days with shots sit on a dark box (surface token) so they stand out (Holm). Not yet in
+Calendar the shot count sits on a small dark box (ground token) over the day's picture so it reads on any image (Holm). Not yet in
 Single Frame: pinch zoom and pan. Sample shots only; nothing reaches a camera. Not yet: sweep selection, filter panel, Single Frame, Calendar
 details, watch Review.
 

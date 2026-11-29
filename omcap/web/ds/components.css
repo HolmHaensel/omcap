@@ -535,7 +535,6 @@
 .qp-rv-day button.qp-rv-date { min-width: var(--qp-touch-min); min-height: 24px; padding: 0; text-align: left; cursor: pointer; }
 .qp-rv-day button.qp-rv-date:disabled { color: var(--qp-disabled); cursor: default; }
 .qp-rv-day-img { display: block; width: 100%; padding: 0; border: 0; cursor: pointer; }
-/* Calendar (Holm 2026-11-29): days with shots sit on a dark box so they stand out from empty days */
-.qp-rv-day.has { background: var(--qp-surface); border-radius: 6px; padding: 4px; }
-.qp-rv-day.has .qp-rv-count { right: 6px; bottom: 4px; color: var(--qp-text); }
-.qp-rv-day:not(.has) { padding: 4px; }
+/* Calendar (Holm 2026-11-29): the shot count sits on a small dark box over the day's picture so it reads on any image */
+.qp-rv-day.has .qp-rv-count { right: 4px; bottom: 4px; min-width: 18px; padding: 1px 5px; border-radius: 4px; text-align: center;
+  background: var(--qp-ground); color: var(--qp-text); pointer-events: none; }
