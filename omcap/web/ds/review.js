@@ -62,8 +62,12 @@ const STATES = [
   ["downloaded", "Downloaded", "a complete local copy is confirmed (not a Lightroom import)"],
 ];
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const monthLabel = (ym) => { const [y, m] = String(ym).split("-").map(Number); return m ? `${MONTHS[m - 1]} ${y}` : ""; };
+
 /** mountReviewStudy(host, {shots, connection}) -> {render, destroy}. A study of the Review surface and its states. */
 export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) {
+  const months = () => [...new Set(shots.map((s) => (s.date || "").slice(0, 7)).filter(Boolean))];
   const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null };
   const root = el("div", "qp-rv");
   const bar = el("div", "qp-rv-bar");
@@ -78,7 +82,11 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
   filter.setAttribute("aria-label", "Filter");
   filter.appendChild(icon("filter"));
   const level = el("span", "qp-rv-level");
-  bar.append(gridBtn, level, el("span", "qp-rv-spacer"), info, select, filter);
+  // Single Frame has no Index symbol: a typographic "Index" (and Esc, and pinching in) goes back
+  const backBtn = el("button", "qp-rv-text", "Index");
+  backBtn.type = "button";
+  backBtn.addEventListener("click", () => closeSingle());
+  bar.append(gridBtn, backBtn, level, el("span", "qp-rv-spacer"), info, select, filter);
   const body = el("div", "qp-rv-body");
   const actions = el("div", "qp-rv-actions");
   const legend = el("div", "qp-rv-legend");
@@ -117,6 +125,7 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     const { sc, anchor } = g;
     g = null;
     setT(1);
+    if (st.single) { if (sc < 0.8) closeSingle(); return; }   // Single Frame: pinching in goes back to the Index
     const target = pinchTarget(st.grid, sc);
     if (target !== st.grid) setGrid(target, anchor);
   }
@@ -238,6 +247,8 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
 
   function render() {
     const back = !!st.single;
+    gridBtn.hidden = back;
+    backBtn.hidden = !back;
     gridBtn.replaceChildren(icon(GRID_ICON[st.grid]));
     gridBtn.setAttribute("aria-label", back ? `Back to ${GRID_LABEL[st.grid]}` : `${GRID_LABEL[st.grid]}: next level`);
     level.textContent = back ? `${shots.findIndex((s) => s.id === st.single) + 1} / ${shots.length}` : GRID_LABEL[st.grid];
@@ -251,20 +262,50 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     body.textContent = "";
     if (back) body.appendChild(single());
     else if (st.grid === "calendar") {
-      const cal = el("div", "qp-rv-cal");
-      for (let d = 1; d <= 28; d++) {
-        const c = el("div", "qp-rv-day");
-        const n = shots.filter((s) => s.day === d).length;
-        c.append(el("span", "qp-rv-date qp-num", String(d)));
-        if (n) { const p = el("div", "qp-rv-img"); p.style.setProperty("--qp-rv-tone", 30 + d); c.append(p, el("span", "qp-rv-count qp-num", String(n))); }
-        cal.appendChild(c);
+      // All months with shots, one below the other: scroll through the months (Monday first). A tap on the date opens that
+      // day in the Index, a tap on its picture opens the Single Frame.
+      for (const ym of months()) {
+        body.appendChild(el("h3", "qp-rv-month", monthLabel(ym)));
+        const cal = el("div", "qp-rv-cal");
+        const [y, m] = ym.split("-").map(Number);
+        const first = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+        for (let k = 0; k < first; k++) cal.appendChild(el("div", "qp-rv-day qp-rv-day-pad"));
+        const days = new Date(y, m, 0).getDate();
+        for (let d = 1; d <= days; d++) {
+          const date = `${ym}-${String(d).padStart(2, "0")}`;
+          const dayShots = shots.filter((s) => s.date === date);
+          const c = el("div", `qp-rv-day${dayShots.length ? " has" : ""}`);
+          const db = el("button", "qp-rv-date qp-num", String(d));
+          db.type = "button";
+          if (dayShots.length) {
+            db.setAttribute("aria-label", `${d} ${monthLabel(ym)}, ${dayShots.length} shots: open the day`);
+            db.addEventListener("click", () => setGrid(25, dayShots[0].id));
+            const p = el("button", "qp-rv-img qp-rv-day-img");
+            p.type = "button";
+            p.style.setProperty("--qp-rv-tone", dayShots[0].tone ?? 40);
+            p.setAttribute("aria-label", `Open ${dayShots[0].name}`);
+            p.addEventListener("click", () => openSingle(dayShots[0].id));
+            c.append(db, p, el("span", "qp-rv-count qp-num", String(dayShots.length)));
+          } else { db.disabled = true; c.append(db); }
+          cal.appendChild(c);
+        }
+        body.appendChild(cal);
       }
-      body.appendChild(cal);
     } else {
-      const grid = el("div", "qp-rv-grid-cells");
-      grid.style.setProperty("--qp-rv-cols", Math.sqrt(st.grid));
-      for (const s of shots) grid.appendChild(tile(s));
-      body.appendChild(grid);
+      // Index grouped by day under month headings; scrolling runs through all months
+      let lastMonth = null;
+      let grid = null;
+      for (const s of shots) {
+        const ym = (s.date || "").slice(0, 7);
+        if (ym !== lastMonth) {
+          lastMonth = ym;
+          body.appendChild(el("h3", "qp-rv-month", monthLabel(ym)));
+          grid = el("div", "qp-rv-grid-cells");
+          grid.style.setProperty("--qp-rv-cols", Math.sqrt(st.grid));
+          body.appendChild(grid);
+        }
+        grid.appendChild(tile(s));
+      }
     }
     // Common action bar: Share, Protect (status only), Rating, Delete, Download / Transfer; what the connection cannot do is hidden
     actions.textContent = "";

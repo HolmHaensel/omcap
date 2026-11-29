@@ -471,9 +471,12 @@ const status = document.createElement("span");
 status.appendChild(connectionBadge({ kind: conn, label: "E-M1 · USB" }));
 const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 }, status });
 // Review state study (Review & Playback V0.3): sample shots, no camera; protect only where "readback" is set in the sample
-const REVIEW_SHOTS = Array.from({ length: 12 }, (_, i) => ({ id: `P${1290 + i}`, name: `P${String(1290 + i).padStart(7, "0")}`.slice(0, 8), day: [3, 3, 5, 5, 5, 9, 12, 12, 17, 21, 21, 26][i],
-  types: i % 4 === 3 ? ["JPG"] : i % 5 === 4 ? ["ORF"] : ["ORF", "JPG"], rating: [0, 3, 0, 5, 0, 1, 0, 0, 4, 0, 2, 0][i],
-  protect: i === 2 || i === 8 ? true : undefined, aspect: i === 6 ? "16:9" : "4:3", tone: 28 + i * 4 }));
+const REVIEW_DATES = ["2026-09-06", "2026-09-06", "2026-09-14", "2026-09-21", "2026-09-21", "2026-10-03", "2026-10-03", "2026-10-03", "2026-10-11",
+  "2026-10-18", "2026-10-25", "2026-10-25", "2026-11-03", "2026-11-03", "2026-11-05", "2026-11-05", "2026-11-05", "2026-11-09", "2026-11-12", "2026-11-12",
+  "2026-11-17", "2026-11-21", "2026-11-21", "2026-11-26", "2026-11-29"];
+const REVIEW_SHOTS = REVIEW_DATES.map((date, i) => ({ id: `P${1270 + i}`, name: `P${String(1270 + i).padStart(7, "0")}`, date,
+  types: i % 4 === 3 ? ["JPG"] : i % 5 === 4 ? ["ORF"] : ["ORF", "JPG"], rating: [0, 3, 0, 5, 0, 1, 0, 0, 4, 0, 2, 0][i % 12],
+  protect: i === 2 || i === 8 || i === 19 ? true : undefined, aspect: i === 6 || i === 21 ? "16:9" : "4:3", tone: 26 + (i * 7) % 50 }));
 const review = mountReviewStudy(shell.reviewHost, { shots: REVIEW_SHOTS, connection: conn });
 const back = document.createElement("button");
 back.className = "qp-overlay qp-return g-chip";
