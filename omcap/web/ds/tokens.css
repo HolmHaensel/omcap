@@ -64,8 +64,7 @@
   --qp-capture-fill: var(--qp-text);
   --qp-seg-s: 60%; --qp-seg-l: 40%;  /* darker swatches for contrast on the light ground (V9.1) */
   color-scheme: light;
-  /* Review image marks (Codex Review V0.3 §15, Figma Review/Selection Fill VariableID:165:5181 / Check 165:5182): Selected and
-     Rated share one colour, kept apart from the UI accent (Daylight keeps the Dark amber); shape and fill carry the state too */
+  /* Review image marks: Daylight keeps the Dark values (inherited from :root) */
 }
 
 [data-qp-theme="astro"] {
@@ -145,6 +144,7 @@
 
   /* Shape */
   --qp-radius-panel: 12px;
+  --qp-radius-pill: 999px;
 
   /* Precision Scale / Center Lock (Control / Precision Scale / Center Lock); Scale Layout V2.2 */
   --qp-label-gap: 8px;        /* minimum free space between two scale labels (measured text widths) */

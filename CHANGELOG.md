@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Design system: Review round 2 review fixes (peer-reviewer + qa-checker): no zoom on video shots, the watch ignores the filter, Rating chip says local, focus stays on filter chips and chevrons, stale swipe after a pinch, zoomed image re-clamped, criteria a connection cannot confirm dropped on switch, chevrons at the image sides, `--qp-radius-pill`, filter pruning tested (REQ-D06).
 - Design system: Review filter panel (Format RAW / JPEG / Video, Rated, Not downloaded, Protected and Share Order only where the connection can confirm them; selection never keeps hidden shots) (REQ-D06).
 - Design system: Review Single Frame zoom (pinch, double tap, +/-/0, pan by drag / wheel / arrows, 1x to 14x as in close-up playback) and previous / next chevrons at the image sides next to swipe and arrow keys; two proposal chevron icons (REQ-D06).
 - Design system: Review selection sweep (drag across tiles in Select, range in Index order, edge auto-scroll; touch sideways only) and desktop modifiers (Shift range, Cmd / Ctrl toggle), "n selected" in the bar (REQ-D06).

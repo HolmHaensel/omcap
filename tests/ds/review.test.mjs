@@ -1,7 +1,7 @@
 // Review state study (Review & Playback V0.3): marks, grid cycle and format text (REQ-D06)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel, sweepRange, clampPan, zoomAt, ZOOM_MAX, EMPTY_FILTER, filterShots, filterCount } from "../../omcap/web/ds/review.js";
+import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel, sweepRange, clampPan, zoomAt, ZOOM_MAX, EMPTY_FILTER, filterShots, filterCount, pruneToVisible } from "../../omcap/web/ds/review.js";
 
 test("grid cycle: Calendar -> 5x5 -> 3x3 -> 2x2 -> Calendar", () => {
   assert.deepEqual(GRID_CYCLE, ["calendar", 25, 9, 4]);
@@ -109,4 +109,15 @@ test("filter: formats OR, status criteria AND, flags nobody can confirm are igno
   assert.deepEqual(ids(filterShots(list, f({ shareOrder: true }), { shareOrder: true })), ["b"]);
   assert.equal(filterCount(f({ formats: ["RAW", "JPEG"], rated: true, protectedOnly: true })), 3);   // protectedOnly does not count without readback
   assert.equal(filterCount(f({ protectedOnly: true }), { protectReadback: true }), 1);
+});
+
+test("filter pruning: selection, range anchor and the open Single Frame only keep visible shots", () => {
+  const st = { selected: new Set(["a", "b", "c"]), lastSel: "c", single: "b" };
+  const k = pruneToVisible(st, ["a", "b"]);
+  assert.deepEqual([...k.selected].sort(), ["a", "b"]);
+  assert.equal(k.lastSel, null);
+  assert.equal(k.single, "b");
+  assert.equal(pruneToVisible(st, ["a"]).single, null);                 // the filter hides the open shot: back to the Index
+  assert.deepEqual([...pruneToVisible({ selected: new Set(), lastSel: null, single: null }, []).selected], []);
+  assert.equal(st.selected.size, 3);                                    // input untouched
 });

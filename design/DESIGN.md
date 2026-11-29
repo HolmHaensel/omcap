@@ -738,23 +738,23 @@ Selection sweep and desktop modifiers (P0, Soll-Ist §6; `sweepRange`): in Selec
 range in Index order from that tile to the one under the pointer, all with the opposite of the first tile's state (sweeping back
 shrinks it); mouse / pen after 6 px, touch only when the first move is sideways (vertical scrolls, the body is `pan-y` while
 selecting; a second finger hands over to the pinch); near the top / bottom edge the surface scrolls along; the release does not
-toggle again. Shift + click selects the range from the last touched tile, Cmd / Ctrl + click toggles one; either starts Select.
+toggle again. Shift + click selects the range from the last touched tile, Cmd + click (Ctrl + click off macOS, where Ctrl + click is the context menu) toggles one; either starts Select.
 While selecting the bar shows "n selected".
 Single Frame navigation and zoom (Holm 2026-11-29: shot to shot by swipe or chevrons at the sides): a sideways swipe at Fit, the
 arrow keys and the chevrons at the left / right edge of the image (previous / next, disabled at the first / last shot; PROPOSAL
 icons `chevron-left` / `chevron-right`, no Figma master yet; none on the watch, swipe only) go to the neighbour and reset the zoom.
-Zoom follows the camera's close-up playback (E-M1 manual p.32 / p.63: 2× to 14×, arrow pad scrolls): the app zooms steplessly
+Zoom is modelled on the camera's close-up playback (E-M1 manual p.32 / p.63: still images only, 2× to 14× in steps, arrow pad scrolls) but is the app's view zoom: a video shot has no zoom; the app zooms steplessly
 from Fit to 14× (`zoomAt`, `clampPan`, the image always covers the frame): pinch (touch, or trackpad pinch) around the point between
 the fingers, double tap / double click Fit <-> 2×, `+` / `-` / `0` keys; zoomed, one finger / mouse drag, the wheel and the arrow
 keys pan, the chevrons hide, the bar shows "n / N · z×"; Esc leaves the zoom first, then the Single Frame; pinching in at Fit
-(below 0.8) goes back to the Index, a lighter pinch below Fit springs back. No zoom on the watch. Sample only, no camera.
+(below 0.8) goes back to the Index, a lighter pinch below Fit springs back. No zoom on the watch. Sample only, no camera. When wired the source is a thumbnail or screennail, not the camera's full-resolution file: load the full image on the first zoom, or cap the zoom at the source and mark it "From preview" like the histogram.
 Filter panel (P1, Soll-Ist §6; `filterShots`, client side, sends nothing): the Filter button in the Review bar opens chips under it
 and shows how many criteria are active. Format RAW / JPEG / Video (any of them; a RAW + JPEG shot matches both), Status: Rated
 (app-local rating, tooltip says so), Not downloaded (no confirmed local copy; unknown counts as not downloaded), Protected (only
-where Protect readback is proven, so not yet) and Share Order (only where the connection reports it per shot; Wi-Fi in the gallery
+where Protect readback is proven; the gallery sample shows it over USB, real wiring stays off until the read-only USB ObjectInfo test passes) and Share Order (only where the connection reports it per shot; Wi-Fi in the gallery
 sample). A criterion the connection cannot confirm is not offered and never filters. Index, Calendar and the Single Frame
 neighbours follow the filter; a selection never keeps shots the filter hides (actions cannot reach them); no match shows
-"No shots match the filter."; "n of N shots" and Clear sit at the bottom; the watch has no filter. Share Order stays a camera
+"No shots match the filter."; "n of N shots" and Clear sit at the bottom; the watch has no filter and ignores one set elsewhere (switching to the watch clears it). Delete (USB only), when built, names shots and files in its confirm bar ("3 shots, 5 files") even with a format filter active, because it removes the JPG and the ORF of a shot together. Share Order stays a camera
 mode on the Wi-Fi page (list, Reset); this filter only narrows the view.
 Not yet: Calendar details, light box.
 
@@ -807,6 +807,7 @@ The list below describes the page as built (0.8.1 / main) until the redesign rep
 | Rating (UI) | none: app-local 0-5, not a camera function (decision 3) | – |
 | Histogram "From preview" in Review | not a camera function (computed from the preview image) | – |
 | Image only / Simplified display / Overall display | INFO button cycle during playback | p.62 |
+| Single Frame zoom (Review) | app view zoom, not the camera's close-up playback (still images, 2×–14× in steps, arrow pad scrolls, p.32 / p.63) | p.32, p.63 |
 | View zoom 1×–4× (smooth; buttons 1×/2×/4×) | not a camera function (the camera's own is Magnify / Zoom frame AF, ×3–×14); label it as the app's view zoom | – |
 | White balance presets: Auto, Sunny, Shade, Cloudy, Tungsten, Fluorescent, Underwater, Flash, One-touch WB 1–4, Custom WB (CWB 2000–14000 K) | same; CWB = custom white balance in Kelvin | p.58 |
 | Color Creator (hue, saturation) | Color Creator, front dial hue, rear dial saturation | p.60 |

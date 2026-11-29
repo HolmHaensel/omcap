@@ -109,6 +109,12 @@ export function filterCount(f, { protectReadback = false, shareOrder = false } =
   return f.formats.length + (f.rated ? 1 : 0) + (f.notDownloaded ? 1 : 0) + (f.protectedOnly && protectReadback ? 1 : 0) + (f.shareOrder && shareOrder ? 1 : 0);
 }
 
+/** Keep selection, range anchor and the open Single Frame to the shots the filter shows (pure). */
+export function pruneToVisible({ selected, lastSel, single }, ids) {
+  const vis = new Set(ids);
+  return { selected: new Set([...selected].filter((id) => vis.has(id))), lastSel: vis.has(lastSel) ? lastSel : null, single: vis.has(single) ? single : null };
+}
+
 const STATES = [
   ["status-pending", "Pending", "sent, waiting for the readback (never shown as confirmed)"],
   ["status-failed", "Failed", "not taken; the last confirmed value stays"],
@@ -181,7 +187,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     if (!st.single) return;
     const zoomed = st.zoom.z > 1, f = frameBox();
     if (e.key === "Escape") { e.preventDefault(); if (zoomed) setZoom(FIT); else closeSingle(); }
-    else if (!st.compact && f && (e.key === "+" || e.key === "=" || e.key === "-")) { e.preventDefault(); setZoom(zoomAt(st.zoom, e.key === "-" ? 1 / 1.5 : 1.5, 0, 0, f.width, f.height)); }
+    else if (zooming() && f && (e.key === "+" || e.key === "=" || e.key === "-")) { e.preventDefault(); setZoom(zoomAt(st.zoom, e.key === "-" ? 1 / 1.5 : 1.5, 0, 0, f.width, f.height)); }
     else if (e.key === "0" && zoomed) { e.preventDefault(); setZoom(FIT); }
     else if (zoomed && PAN[e.key] && f) { e.preventDefault(); const [dx, dy] = PAN[e.key]; setZoom(clampPan(st.zoom.z, st.zoom.x + dx * f.width * 0.1, st.zoom.y + dy * f.height * 0.1, f.width, f.height)); }
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); step(e.key === "ArrowRight" ? 1 : -1); }
@@ -204,10 +210,14 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   function openSingle(id) { st.single = id; st.zoom = FIT; render(); root.querySelector(".qp-rv-single")?.focus(); }
   // The watch has no Index (Single Frame only): Esc, "Index" and pinching in keep the place there
   function closeSingle() { if (st.compact) return; const id = st.single; st.single = null; st.zoom = FIT; setGrid(st.grid, id); }
-  function step(d) {
+  /** Go to the neighbour; from a chevron the focus stays on that chevron (while it can still be used), else on the Single Frame. */
+  function step(d, fromNav = false) {
     const i = shots.findIndex((s) => s.id === st.single);
     const n = shots[i + d];
-    if (n) { st.single = n.id; st.zoom = FIT; render(); root.querySelector(".qp-rv-single")?.focus(); }
+    if (!n) return;
+    st.single = n.id; st.zoom = FIT; render();
+    const nav = fromNav && root.querySelector(`.qp-rv-nav-${d < 0 ? "prev" : "next"}`);
+    (nav && !nav.disabled ? nav : root.querySelector(".qp-rv-single"))?.focus();
   }
 
   // Pinch on the grid, synchronous with the grid cycle: the content scales with the fingers (or the trackpad pinch) around
@@ -218,7 +228,9 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   const setT = (sc) => { body.style.transform = sc === 1 ? "" : `scale(${sc})`; };
   // Single Frame (not the watch): the pinch zooms the image around the point between the fingers and pans with them;
   // pinching in at Fit (below 0.8) goes back to the Index, anything else below Fit springs back to Fit.
-  const zooming = () => st.single && !st.compact;
+  // Close-up playback is for still images (E-M1 manual p.32 / p.63): a video shot has no zoom; the watch has none either
+  const isStill = () => { const sh = shots.find((x) => x.id === st.single); return !!sh && formatText(sh.types) !== "Video"; };
+  const zooming = () => !!st.single && !st.compact && isStill();
   function rel(x, y) { const f = frameBox(); return f ? { px: x - (f.left + f.width / 2), py: y - (f.top + f.height / 2), w: f.width, h: f.height } : null; }
   function begin(x, y) {
     if (zooming()) { const p = rel(x, y); g = { sc: 1, single: true, z0: { ...st.zoom }, m0: p }; return; }
@@ -248,8 +260,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     begin((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
     g.d0 = dist(t);
   }, { passive: true });
-  function pinchSingle(f, x, y) {
-    const m = rel(x, y);
+  function pinchSingle(f, m) {            // m: the pinch point relative to the frame centre, with the frame size
     if (!g.m0 || !m) return;
     const v = zoomAt(g.z0, f, g.m0.px, g.m0.py, m.w, m.h, { min: g.z0.z === 1 ? 0.6 : 1 });
     setZoom(clampPan(v.z, v.x + (m.px - g.m0.px), v.y + (m.py - g.m0.py), m.w, m.h));
@@ -257,7 +268,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   body.addEventListener("touchmove", (e) => {
     if (!g || e.touches.length !== 2) return;
     e.preventDefault();
-    if (g.single) { const t = e.touches; pinchSingle(dist(t) / g.d0, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2); return; }
+    if (g.single) { const t = e.touches; pinchSingle(dist(t) / g.d0, rel((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2)); return; }
     g.sc = Math.max(0.35, Math.min(2.8, dist(e.touches) / g.d0));
     if (!calm.matches) setT(g.sc);
   }, { passive: false });
@@ -273,10 +284,12 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
       return;
     }
     e.preventDefault();
+    if (st.compact) return;                           // the watch has no zoom and no grid
     if (!g) begin(e.clientX, e.clientY);
     if (g.single) {
       g.f = (g.f ?? 1) * Math.exp(-e.deltaY * 0.01);
-      pinchSingle(g.f, g.m0 ? g.m0.px + frameBox().left + frameBox().width / 2 : e.clientX, g.m0 ? g.m0.py + frameBox().top + frameBox().height / 2 : e.clientY);
+      const fb = frameBox();                       // the wheel pinch has no pan: the point stays where it started
+      if (fb && g.m0) pinchSingle(g.f, { px: g.m0.px, py: g.m0.py, w: fb.width, h: fb.height });
       clearTimeout(wheelEnd);
       wheelEnd = setTimeout(finish, 180);
       return;
@@ -431,13 +444,15 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
         nb.title = lab;
         nb.disabled = !shots[i + d];
         nb.appendChild(icon(ic));
-        nb.addEventListener("click", () => step(d));
+        nb.addEventListener("click", () => step(d, true));
         stage.appendChild(nb);
       }
     }
     box.appendChild(stage);
     // One finger / mouse: at Fit a sideways swipe goes to the neighbour, zoomed it pans the image; a double tap toggles Fit <-> 2×
     // at that point (the camera's first close-up step). The primary pointer only, never during a pinch.
+    // the frame size can change (INFO, resize): keep the zoomed image covering it
+    if (st.zoom.z > 1) requestAnimationFrame(() => { const fb = frameBox(); if (fb && st.zoom.z > 1) setZoom(clampPan(st.zoom.z, st.zoom.x, st.zoom.y, fb.width, fb.height)); });
     if (st.zoom.z > 1) { img.style.transform = `translate(${st.zoom.x}px, ${st.zoom.y}px) scale(${st.zoom.z})`; frame.setAttribute("data-zoomed", ""); }
     let sw = null;
     frame.addEventListener("pointerdown", (e) => {
@@ -445,17 +460,18 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
       if (sw?.pan) try { frame.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     });
     frame.addEventListener("pointermove", (e) => {
-      if (!sw?.pan || e.pointerId !== sw.id || g) return;
+      if (g) { sw = null; return; }                // a pinch took over: forget the swipe / pan
+      if (!sw?.pan || e.pointerId !== sw.id) return;
       const f = frame.getBoundingClientRect();
       setZoom(clampPan(sw.v.z, sw.v.x + e.clientX - sw.x, sw.v.y + e.clientY - sw.y, f.width, f.height));
     });
     frame.addEventListener("pointerup", (e) => {
-      if (!sw || e.pointerId !== sw.id || g) { sw = null; return; }
+      if (!sw || e.pointerId !== sw.id || g) { sw = null; return; }   // (also after a pinch)
       const dx = e.clientX - sw.x, moved = Math.hypot(dx, e.clientY - sw.y);
       const pan = sw.pan;
       sw = null;
       if (!pan && Math.abs(dx) > 40) { step(dx < 0 ? 1 : -1); return; }
-      if (moved < 10 && !st.compact) {
+      if (moved < 10 && zooming()) {
         const now = e.timeStamp, last = lastTap;
         lastTap = { t: now, x: e.clientX, y: e.clientY };
         if (last && now - last.t < 320 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) {
@@ -491,10 +507,9 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   function applyFilter() {
     shots = filterShots(all, st.filter, caps());
     ids = shots.map((s) => s.id);
-    const vis = new Set(ids);
-    for (const id of [...st.selected]) if (!vis.has(id)) st.selected.delete(id);
-    if (st.lastSel && !vis.has(st.lastSel)) st.lastSel = null;
-    if (st.single && !vis.has(st.single)) { st.single = null; st.zoom = FIT; }
+    const keep = pruneToVisible(st, ids);
+    if (st.single && !keep.single) st.zoom = FIT;
+    Object.assign(st, keep);
   }
   function setFilter(patch) { st.filter = { ...st.filter, ...patch }; applyFilter(); render(); }
   filter.addEventListener("click", () => { st.filterOpen = !st.filterOpen; render(); });
@@ -503,7 +518,8 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     b.type = "button";
     b.setAttribute("aria-pressed", String(on));
     if (note) b.title = note;
-    b.addEventListener("click", onClick);
+    b.dataset.key = label;
+    b.addEventListener("click", () => { onClick(); fpanel.querySelector(`[data-key="${CSS.escape(label)}"]`)?.focus(); });   // the panel is rebuilt: keep the focus
     return b;
   }
   function renderFilters() {
@@ -518,7 +534,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     const row = (title, chips) => { const r = el("div", "qp-rv-frow"); r.append(el("span", "qp-rv-flabel", title), ...chips); fpanel.appendChild(r); };
     row("Format", ["RAW", "JPEG", "Video"].map((k) => chip(k, f.formats.includes(k), () => setFilter({ formats: f.formats.includes(k) ? f.formats.filter((x) => x !== k) : [...f.formats, k] }))));
     const status = [
-      chip("Rated", f.rated, () => setFilter({ rated: !f.rated }), "Rating is local to the app, not a camera setting"),
+      chip("Rated (local)", f.rated, () => setFilter({ rated: !f.rated }), "Rating is local to the app, not a camera setting"),
       chip("Not downloaded", f.notDownloaded, () => setFilter({ notDownloaded: !f.notDownloaded }), "No confirmed local copy (not a Lightroom import)"),
     ];
     if (c.protectReadback) status.push(chip("Protected", f.protectedOnly, () => setFilter({ protectedOnly: !f.protectedOnly })));
@@ -528,7 +544,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     const clear = el("button", "qp-rv-text", "Clear");
     clear.type = "button";
     clear.disabled = n === 0;
-    clear.addEventListener("click", () => setFilter({ ...EMPTY_FILTER, formats: [] }));
+    clear.addEventListener("click", () => setFilter(EMPTY_FILTER));
     foot.append(el("span", "qp-rv-flabel qp-num", `${shots.length} of ${all.length} shots`), clear);
     fpanel.appendChild(foot);
   }
@@ -553,7 +569,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     select.textContent = st.selecting ? "Done" : "Select";
     root.dataset.grid = st.grid;
     body.textContent = "";
-    if (!shots.length) body.appendChild(el("p", "qp-rv-empty", "No shots match the filter."));
+    if (!shots.length) body.appendChild(el("p", "qp-rv-empty", all.length ? "No shots match the filter." : "No shots."));
     else if (back) body.appendChild(single());
     else if (st.grid === "calendar") {
       // All months with shots, one below the other: scroll through the months (Monday first). A tap on the date opens that
@@ -619,9 +635,19 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   render();
   return {
     el: root, render,
-    setConnection(c) { st.connection = c; applyFilter(); render(); },
+    setConnection(c) {
+      st.connection = c;
+      const k = caps();   // criteria this connection cannot confirm are dropped, not parked until it comes back
+      st.filter = { ...st.filter, protectedOnly: st.filter.protectedOnly && k.protectReadback, shareOrder: st.filter.shareOrder && k.shareOrder };
+      applyFilter(); render();
+    },
     /** Watch: Single Frame only with minimal details; leaving it restores the Index. */
-    setCompact(on) { st.compact = !!on; st.zoom = FIT; if (!on) st.single = null; render(); },
+    setCompact(on) {
+      st.compact = !!on; st.zoom = FIT;
+      if (on) { st.filter = EMPTY_FILTER; st.filterOpen = false; applyFilter(); }   // the watch has no filter: never narrow it invisibly
+      else st.single = null;
+      render();
+    },
     get state() { return { ...st, selected: new Set(st.selected) }; },
     destroy() { clearTimeout(wheelEnd); endSweep(); root.remove(); },
   };
