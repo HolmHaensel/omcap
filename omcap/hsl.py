@@ -137,11 +137,12 @@ def load_profile(path_or_name):
                 raise ValueError("slot out of range")
             return slots[idx]
         return validate_profile(data)
-    for p in load_presets():
+    presets = load_presets()
+    for p in presets:
         if p["name"].lower() == ref.lower():
             return p
     raise ValueError("no such preset or file: %s (presets: %s)"
-                     % (ref, ", ".join(p["name"] for p in load_presets())))
+                     % (ref, ", ".join(p["name"] for p in presets)))
 
 
 # ---------- Colour space ----------

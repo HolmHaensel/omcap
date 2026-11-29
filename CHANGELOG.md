@@ -2,7 +2,24 @@
 
 ## Unreleased
 
-- Looks and HSL colour wheel editor, stage 1 (REQ-I01, REQ-I04): look cards with live thumbnails, intensity blend (`0–100%`), 12-sector OM-style colour wheel (H/S/L `−7…+7`, All mode, Undo/Redo, A/B compare, Pick colour eyedropper), `COLOR1–3` slots and user looks ("My looks") persisted on the server (`POST /api/hsl/looks`, `POST /api/hsl/slots`), fast downscaled server preview (`POST /api/hsl/preview`), and RAW "Brightness like camera JPG" option (`auto_bright`). Offline-tested (647 tests).
+- Looks and HSL colour wheel editor, stage 1 (REQ-I01, REQ-I04): look cards with server thumbnails, intensity blend (`0–100%`), 12-sector OM-style colour wheel (H/S/L `−7…+7`, All mode, Undo/Redo, Pick colour eyedropper), `COLOR1–3` slots and user looks ("My looks") stored on the computer (`POST /api/hsl/looks`, `POST /api/hsl/slots`), fast downscaled server preview (`POST /api/hsl/preview`), and RAW "Brightness like camera JPG" option (`auto_bright`). Offline-tested; editor camera test pending.
+- Wi-Fi: **Electric Zoom** for power zoom lenses (hold W − / T +, release to stop; W| / |T to an end), with a server safety stop (10 s, retried; the page warns if it fails); a tap-focus frame is released before zooming; hidden after repeated refusals; no USB command on the E-M1 Mark I (REQ-F22).
+- USB: current focal length read via PTP `GetDevicePropValue` (`0x1015`) on `d04a` (throttled so the live view loop is not slowed) and shown in the header and Star AF hyperfocal readout alongside Wi-Fi (display only, no USB zoom; own PTP backend, REQ-F08). Offline-tested; live ring movement during a running USB session not camera-tested yet.
+- USB: white balance shows AUTO instead of "1" in Picture Mode Color Creator, where the camera offers only this value (REQ-F74). USB camera-tested 2026-11-28.
+- Colour rings over USB for the modded firmware: **Color Creator** hue (`d0b4`, 0–29) and saturation (`d0b5`, −4…+3) in Picture Mode Color Creator, **Partial Color** hue (`d0b3`, 18 colours) with Partial Color, live read-back (`0x1015`), clamped writes and MCP support; hidden on stock bodies (REQ-F74, REQ-F42). USB camera-tested 2026-11-28 on the modded body (`E1099999_pc.BIN`); stock body not tested.
+- Star AF by ear: **HFR tone** (smaller star = higher tone, two beeps at the best value) and the words Sharper / Softer – turn back / At best while you turn the focus ring (USB and Wi-Fi, REQ-F24). USB camera-tested 2026-11-26, Wi-Fi not tested.
+
+## 0.8.1 – 2026-11-26
+
+- Tests tidied: duplicates dropped, USB/Wi-Fi flag table, 6 source-text checks now run the code; suite 15.5 → 13.9 s (REQ-F24, REQ-F35, REQ-F53, REQ-Q10). No behaviour change.
+- Partial Color: press and drag around the colour ring, the camera follows live (Wi-Fi about 0.1 s per colour, measured 2026-11-24); only the newest colour is sent (REQ-F42). Browser-tested without camera.
+- MCP actions show on the page: the control the MCP used looks pressed for a moment and the value changes, as if an invisible user worked the app; a message "MCP: …" and a list of the last 10 actions, failures in red (REQ-F35). Offline- and browser-tested, not camera-tested.
+- Wi-Fi zoom stays sharp while focusing: with Auto the sharp live view size (1024/1280) falls back only when the picture nearly stands (under 4 fps), not at the usual 8–15 fps of 1280×960 (REQ-F55). Offline-tested.
+- Settings changed by the MCP server look tapped on the page for 1.5 s, so you see what changed (REQ-F35). Wi-Fi camera-tested (ISO and exposure compensation).
+- MCP `camera_settings`: in P, A and other modes where the camera picks the time, `shutspeedvalue` carries `shutter_live` (time in use from the Wi-Fi live view) and a note; without a fresh live view (USB, live view off) `shutter_live` is null with a note (REQ-F35). Offline-tested.
+- Settings changed by the MCP server (or another page) appear on the open page within about 2 s: `/api/state` carries `props_rev`; not while busy or a setting list is open (REQ-F35). Wi-Fi camera-tested.
+- Wi-Fi: outer AF grid fields focus where tapped instead of 1–2 fields further in; the camera accepts points outside its touch area (REQ-F04). Wi-Fi camera-tested (corners at 800×600 and 1280×960, Take picture at an outer field).
+- HSL over USB tested: HSL button (JPG 2.1 s, ORF + 16-bit TIFF 2.6 s) and the automatic copy on save (REQ-I01, I04).
 
 ## 0.8.0 – 2026-11-24
 

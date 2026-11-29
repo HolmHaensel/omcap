@@ -33,6 +33,8 @@ READ_CGIS = {
 }
 RESIZE_SIZES = ("1024", "1600", "1920", "2048")  # as in the command list
 SHUTTER_STEPS = {"1stpush", "2ndpush", "1st2ndpush", "2nd1strelease", "2ndrelease", "1strelease"}
+ZOOM_MOVES = {"widemove", "telemove", "off", "wideterm", "teleterm"}  # exec_takemisc ctrlzoom (REQ-F22)
+ZOOM_TERM_TIMEOUT = 15  # wideterm/teleterm only reply on arrival (~3 s on 14-42 EZ; longer lenses may need more)
 
 
 class WriteBlocked(Exception):
@@ -128,7 +130,8 @@ class Camera:
         self._lock = threading.Lock()
         self._commands = None
         self._touch = None  # (lvqty, touch_frame()); the camera only changes it together with lvqty
-        self.af_point = None  # last tapped AF point "XXXXxYYYY" (touch frame grid), used by shoot()
+        self.af_point = None  # last tapped AF point "XXXXxYYYY" (base_w x base_h grid), used by shoot()
+        self._af_framed = False  # a tap focus left an AF frame assigned: the camera then refuses to zoom
 
     # --- Transport -------------------------------------------------------
     def _open(self, cgi, query=None, data=None, timeout=None):
@@ -151,13 +154,13 @@ class Camera:
         with self._lock, self._open(name + ".cgi", query, timeout=timeout) as r:
             return r.read()
 
-    def write(self, cgi, data=None, **query):
+    def write(self, cgi, data=None, timeout=None, **query):
         name = cgi[:-4] if cgi.endswith(".cgi") else cgi
         if not self.allow_write:
             raise WriteBlocked("Writing not enabled (--allow-write)")
         if not self.supports(name):
             raise CameraError("%s is not in the camera's command list" % name)
-        with self._lock, self._open(name + ".cgi", query, data) as r:
+        with self._lock, self._open(name + ".cgi", query, data, timeout=timeout) as r:
             return r.read()
 
     def fetch_file(self, path, dest, chunk=1 << 16):
@@ -304,6 +307,7 @@ class Camera:
         q = {"mode": mode}
         if mode == "rec":
             self._touch = None  # re-read once after every mode switch
+            self._af_framed = False
             if lvqty and lvqty != self.lvqty:
                 self.af_point = None  # the touch grid depends on the live view size
             self.lvqty = lvqty or self.lvqty
@@ -332,6 +336,25 @@ class Camera:
     def stop_liveview(self):
         return self.write("exec_takemisc", com="stopliveview")
 
+    def zoom(self, move, timeout=None):
+        """Electronic zoom for power zoom lenses (Wi-Fi only, REQ-F22).
+
+        widemove / telemove start moving (~0.03 s reply) until zoom("off") is sent;
+        wideterm / teleterm drive to the wide or tele end and only reply on arrival (~3 s on 14-42 EZ).
+        Note: wideterm / teleterm hold self._lock until the lens arrives, so they cannot be stopped
+        mid-move and other Wi-Fi commands wait or are refused (UDP live view keeps running).
+        """
+        if move not in ZOOM_MOVES:
+            raise CameraError("Unknown zoom move: %r" % move)
+        if move != "off" and self._af_framed:
+            # after a tap focus the camera refuses ctrlzoom until the frame is released (camera test 2026-11-29)
+            self.write("exec_takemotion", com="releaseafframe")
+            self._af_framed = False
+            self.af_point = None  # the framing changes: a later shot must not focus at the old point
+        if move in ("wideterm", "teleterm"):
+            timeout = max(self.timeout, ZOOM_TERM_TIMEOUT)
+        return self.write("exec_takemisc", timeout=timeout, com="ctrlzoom", move=move)
+
     def af_focus(self, fx, fy):
         """Touch AF. fx, fy: position in the live image as a fraction 0..1.
 
@@ -341,10 +364,12 @@ class Camera:
         """
         f = self.touch_frame()
         x, y = round(float(fx) * f["base_w"]), round(float(fy) * f["base_h"])
-        if not (f["x"] <= x <= f["x"] + f["w"] and f["y"] <= y <= f["y"] + f["h"]):
-            raise CameraError("AF point is outside the active area")
+        # touchactiveframe is narrower than the AF grid; the camera also takes points outside it (tested 2026-11-24)
+        if not (0 <= x <= f["base_w"] and 0 <= y <= f["base_h"]):
+            raise CameraError("AF point is outside the picture")
         point = "%04dx%04d" % (x, y)
         self.af_point = point
+        self._af_framed = True
         reply = self.write("exec_takemotion", com="assignafframe", point=point)
         self.write("exec_takemotion", com="takeready", point=point)
         try:

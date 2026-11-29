@@ -11,25 +11,27 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Live view with zoom, Displayed Grid and overlay | ✅ | ✅ | |
 | Zoom (USB): 1× and ×3–×14 are the camera's own Zoom AF and replace the screen zoom; click = focus, drag = move, wheel/pinch = smooth zoom that snaps to the camera's ratios at rest and turns sharp (Wi-Fi has its own screen zoom, next row) | – | 🟡 | no Wi-Fi command (`exec_takemisc ctrlzoom` is the lens power zoom); AF in the zoomed view uses the screen centre, and the camera has no AF with Four Thirds lenses while zoomed (manual p.56, untested); USB both layers; camera-checked by hand 2026-11-16 (on/off, ratios, arrows); smooth zoom (drag, wheel, overview map, pinch on the phone) tried with the camera 2026-11-18; click focus (half press 1, release 5) not camera-tested (REQ-F54) |
 | Zoom (Wi-Fi): smooth screen zoom 1×–4× in the app (wheel, trackpad, pinch about the pointer; drag pans; 1×/2×/4× buttons; overview map; click = AF target, also zoomed) | ✅ | – | picture zoom only, no camera command (the live view is at most 1280×960); on the phone, and on the computer (also with a size picked by hand: that size is the 1× size, "Auto" next to Size only adds the adaptive size at 1×), the live view size goes up while zoomed (1024×768 up to 2.5×, 1280×960 above) and back at 1× (if too slow: sharp only while focusing); tried over Wi-Fi with the camera 2026-11-18 (wheel, drag, overview map, phone pinch); read-only USB not tested; a focus action while zoomed above 1.5× brings 1280×960 for 5 s, the Size select shows the size in use with Auto; tried over Wi-Fi 2026-11-22 (2×/4×, explicit size, tap AF, Halfway): a tap AF is refused ("Release Press halfway first") while Halfway is held, and Halfway does not change the size; on the computer the Size select is hidden while Auto is ticked (untick Auto to pick a size) |
+| Electric Zoom (power zoom lenses, e.g. M.Zuiko 14–42 EZ): hold W − / T + to zoom, release to stop, W\| / \|T to drive to the wide or tele end, with lost-release protection and server-side 10 s safety stop | 🟡 | – | Wi-Fi only (`exec_takemisc com=ctrlzoom`, needs `--allow-write` and live view; the E-M1 Mark I has no USB zoom operation `0x948D`); `W\|` / `\|T` end moves hold the camera request lock until the lens arrives (~3 s on 14–42 EZ), so they cannot be stopped mid-move and other Wi-Fi commands wait or are refused (UDP live view keeps running); hidden for prime lenses (`min == max`), shown for zoom lenses because the camera has no power-zoom flag (hides itself after repeated refusals until live view restarts or the focal range changes); script camera-tested 2026-11-28 on 14–42 EZ, app controls offline-tested only (REQ-F22) |
 | Live view size (up to 1280×960) | ✅ | ✅ | USB: with the app's own USB layer (macOS default); with libgphoto2 see [Larger USB live view](README.md#larger-usb-live-view-libgphoto2) |
 | Histogram, Highlight&Shadow, Peaking | ✅ | ✅ | Peaking follows the focus best at a live view size of 640×480 or more |
 | Frames per second shown next to the live view size (and "libgphoto2" when USB uses the slower fallback) | ✅ | 🟡 | same page code; not yet looked at over USB |
 | Level gauge (horizon line and tilt dot, "Level ✓", optional sound, "Hold angle") | – | ✅ | the camera sends no tilt over Wi-Fi; USB: own USB layer only, not with libgphoto2 |
 | Free card space in the header | ✅ | ✅ | |
 | Battery level in the header | – | 🟡 | USB: only a rough level of the body battery (the camera reports coarse steps, 100 or 50; with an HLD-7 grip in use the grip's charge is not reported); Wi-Fi: the value the camera sends is not the battery level, so it is not shown |
-| Current focal length; ISO with ISO Auto ("now 800"); shutter speed and aperture the camera uses in auto modes | ✅ | – | sent with the Wi-Fi live view; no live USB value found |
+| Current focal length in header and hyperfocal readout | ✅ | 🟡 | Wi-Fi: sent with every live view frame (ID 18); USB: display only via PTP `GetDevicePropValue` (`0x1015`) on `d04a` (own USB layer, throttled so live view is not slowed; live ring movement during a running USB session untested, REQ-F08) |
+| ISO with ISO Auto ("now 800"); shutter speed and aperture the camera uses in auto modes | ✅ | – | sent with the Wi-Fi live view; no live USB value found |
 
 ### Focus
 
 | Feature | Wi-Fi | USB | Note |
 |---|---|---|---|
-| Tap the 9×9 AF grid to focus, AF target in green | ✅ | ✅ | grid in the camera's real size (read 2026-11-22); Wi-Fi: outer fields focus at the edge of the camera's touch area |
+| Tap the 9×9 AF grid to focus, AF target in green | ✅ | ✅ | grid in the camera's real size (read 2026-11-22); Wi-Fi: outer fields focus where tapped (the camera takes points outside its touch area) |
 | AF frame on tap (white focusing, green in focus, red no focus) | ✅ | ✅ | |
 | Focus tone in the app after a tap focus (high = in focus, low = no focus; switch "Focus tone", off by default) | ✅ | – | over USB the camera beeps itself on the half press (menu "Beep"), so no app tone; over Wi-Fi a tap sets the AF frame without a camera beep, a half press would need mode "shutter" and pause the live view; tried over Wi-Fi 2026-11-22 (user: works) (REQ-F59) |
 | "In focus" / "No focus" chip | ✅ | ✅ | Wi-Fi after a tap; USB also after Press halfway and Take picture. With S-AF the camera only releases in focus |
 | AF Area (All Targets, Single Target, Small Target, Group Target) | – | ✅ | no Wi-Fi command |
 | Focus ring (MF): Near/Far in three step sizes | – | ✅ | AF mode MF or S-AF+MF; no Wi-Fi command |
-| Star AF (manual): live star-size (HFR) focus aid, clipping/bright warning and hyperfocal readout (photo modes) | 🟡 | ✅ | browser-side live view measurement on computer and phone; while Star AF is on, tapping the live view picks the star instead of an AF target; 9×9 grid and AF Area hidden while Star AF is on and in MF (also over Wi-Fi); USB camera-tested 2026-11-23, Wi-Fi not tried (REQ-F24) |
+| Star AF (manual): live star-size (HFR) focus aid, clipping/bright warning and hyperfocal readout, HFR tone and Sharper/Softer words while turning the ring (photo modes) | 🟡 | ✅ | browser-side live view measurement on computer and phone; while Star AF is on, tapping the live view picks the star instead of an AF target; 9×9 grid and AF Area hidden while Star AF is on and in MF (also over Wi-Fi); USB camera-tested 2026-11-23 (tone and words 2026-11-26), Wi-Fi not tried (REQ-F24) |
 | Star AF (automatic) & Focus Lock: auto-switches to MF, tap a star or click Auto Star AF (Speed/Accuracy, ×10 zoom, temporary Live View Boost), auto-locks focus when sharp | – | ✅ | needs photo mode and `--allow-write` (no Wi-Fi focus drive command); triggerable from a phone over `--lan`; click `Focus locked` to unlock; USB-tested 2026-11-23; Four Thirds lenses at ×10 untested (REQ-F24) |
 | Focus Stacking On/Off (8 frames, merged in the camera, P/A/S/M) | – | ✅ | no Wi-Fi command; USB sets Bracketing, Focus BKT and stacking together; needs a card, hidden without one |
 
@@ -53,7 +55,8 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 |---|---|---|---|
 | LV super control panel: shutter speed, aperture, exposure compensation, ISO, WB, drive, Picture Mode | ✅ | ✅ | |
 | Art filter | ✅ | 🟡 | USB: not tested in ART mode |
-| Partial Color colour ring (ART and Picture Mode Partial Color; 18 colours, laid out like the camera's ring) | ✅ | – | USB: the camera offers no value for the colour, only selecting Partial Color |
+| Partial Color colour ring (ART and Picture Mode Partial Color; 18 colours, laid out like the camera's ring; press and drag, the camera follows live) | ✅ | 🟡 | USB: only on bodies whose firmware exposes `d0b3` (enum 0–17 = step0–17), hidden on stock firmware (where `d0b3` is PixelSet2); clamped 0–17, live read-back (`0x1015`), camera-tested 2026-11-28 in P (Picture Mode; ART dial not tested); with Focus Stacking On the camera offers no art filters (REQ-F42, REQ-F74) |
+| Color Creator colour ring and saturation (Picture Mode Color Creator in P/A/S/M; 30 hues 0–29 + saturation −4…+3, press and drag) | – | 🟡 | Wi-Fi: no camera command known (`colorphase` is Partial Color); USB: only on bodies whose firmware exposes `d0b4` (range 0–29) and `d0b5` (enum −4…+3), hidden on stock firmware; clamped, live read-back (`0x1015`), camera-tested 2026-11-28 on the modded body, stock body not tested (REQ-F74) |
 | Shooting mode | ✅ | – | USB: set by the mode dial; the app follows the dial and reloads the values (tested; iAUTO, ART, SCN, PHOTO STORY show as P; turn shown in 0.1–0.7 s without reconnect, USB-tested 2026-11-23) |
 | AF mode, Metering, Flash mode, Record mode, Aspect ratio, Image stabilizer, Face priority | – | ✅ | no Wi-Fi command |
 | Live View Boost (Off / On1 / On2, Others row: P/A/S) | – | ✅ | no Wi-Fi command; M / Bulb / Live Composite rows pending camera mapping; P/A/S and restore USB-tested 2026-11-23 (REQ-F24) |
@@ -70,7 +73,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Shooting data (Overall display), line on thumbnails | ✅ | ✅ | |
 | Pinch zoom and swipe between pictures (phone, trackpad, Magic Mouse, Shift + wheel) | ✅ | 🟡 | same page code; not tried separately over USB |
 | Open in OM Workspace (macOS, if installed) | 🟡 | ✅ | |
-| Looks & HSL colour wheel editor (look cards, intensity, 12-sector wheel, `COLOR1–3` slots, own looks, before/after, auto-copy on save; Stage 1 offline-tested, editor camera-test pending) | ✅ | ✅ | |
+| Looks & HSL colour wheel editor, stage 1 (look cards, intensity, 12-sector wheel, `COLOR1–3` slots, own looks, before/after, auto-copy on save) | 🟡 | 🟡 | old HSL tested on both (USB 2026-11-24); wheel editor offline only; runs on the computer (`COLOR1–3` slots and looks are stored by the app on the computer, not in the camera – the E-M1 has no per-colour HSL, REQ-I01, REQ-I04, REQ-I08) |
 | Share Order: show, save all, reset | ✅ | – | no USB counterpart known |
 | Erase selected pictures from the card (Select → Erase, JPG and ORF together, asks first) | – | ✅ | no Wi-Fi command; protected pictures are refused by the camera and kept; tested with the own USB layer, libgphoto2 not tested |
 | Fast last-shot picture right after the release (REQ-F60) | ✅ | ✅ | Wi-Fi: `getrecview`/`getlastjpg`. USB: PTP 0x9485 OMD_GetImage, shown before the card lists the file; camera-tested once without a card: JPEG 0.9 s after the release; with card, RAW-only, held button pending; own USB layer only (libgphoto2 keeps the card path); independent of the Rec View setting (E-M1 manual p.91); not for self-timer, Focus Stacking, Bulb/Time/Live Composite, movie |
@@ -99,7 +102,9 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Quit E-M1 Capture button | ✅ | 🟡 | USB tested from the start screen, not while connected |
 
 **Not possible with the E-M1 Mark I:** the level gauge over Wi-Fi (no tilt data); AF Area, the movie record mode, Focus Stacking and the
-focus ring over Wi-Fi; setting the shooting mode over USB – the camera offers no command for it.
+focus ring over Wi-Fi; setting the shooting mode and Electric Zoom (`0x948D` absent; current focal length display only via PTP `0x1015`) over USB – the camera offers no command for it. Color Creator hue/saturation over Wi-Fi:
+no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only when the firmware exposes
+their properties; stock bodies hide them.
 
 **Planned:** Mac app with a menu bar icon, Windows over Wi-Fi, movie settings and Focus BKT over USB,
 subject detection in the live view on the computer (face/eye, later animals and birds) with "Focus on subject",

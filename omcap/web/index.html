@@ -72,6 +72,9 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 .mode-off{display:none!important} /* not selectable in the current shooting mode (principle 7) */
 #longSeg button{width:auto;padding:0 10px;min-height:var(--touch)}
 #longSeg button.on{background:var(--accent);color:var(--accent-ink)}
+#powerZoom button{width:auto;min-width:38px;padding:0 10px;touch-action:none;user-select:none;-webkit-user-select:none}
+#powerZoom button.on{background:var(--accent);color:var(--accent-ink)}
+#pzFocal{display:inline-flex;align-items:center;padding:0 8px;font-family:var(--font-value);font-size:13px;color:var(--muted);border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--surface);white-space:nowrap}
 .tog{display:inline-flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--line);border-radius:19px;background:transparent;cursor:pointer;user-select:none;font-weight:500;white-space:nowrap}
 .tog input{position:absolute;opacity:0;width:1px;height:1px}
 .tog:has(input:checked){border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent)}
@@ -88,6 +91,12 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 #starAuto.rec{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:600}
 #statusLine{display:flex;gap:var(--s4);flex-wrap:wrap;font-size:13px;color:var(--muted)}
 #statusLine #msg{margin:0;min-height:0}
+#mcpBox{font-size:13px;color:var(--muted);margin-top:var(--s1)}
+/* MCP actions: the control it used looks active for a moment, as if an invisible user pressed it (user 2026-11-24) */
+button.remote,.seg button.remote{background:var(--surface-raised);border-color:var(--accent)}
+#mcpBox summary{cursor:pointer;width:max-content}
+#mcpLog{margin:var(--s1) 0 0;padding-left:var(--s5);font-family:var(--font-value);overflow-wrap:anywhere}
+#mcpLog .warn{color:var(--rec-text)}
 #lvSize{font-family:var(--font-value)}
 section{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s3)}
 #panels{display:flex;flex-direction:column;gap:10px}
@@ -151,13 +160,18 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #props{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
 #props label{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-label);color:var(--muted);min-width:0;padding:8px 10px;background:var(--ground);border:1px solid var(--line);border-radius:var(--r-md);transition:background var(--t-fast),border-color var(--t-fast)}
 #props label:focus-within{background:var(--surface-raised);border-color:var(--accent)}
+/* a setting changed by another client (MCP) looks tapped for a moment, so you see where */
+#props label.remote{background:var(--surface-raised);border-color:var(--accent)} /* changed by MCP: looks as if tapped (user 2026-11-24: normal is enough) */
+#modeBox.remote{outline:1px solid var(--accent);outline-offset:2px;border-radius:var(--r-md)}
+@media(prefers-reduced-motion:no-preference){#props label,#modeBox{transition:background .6s,border-color .6s,outline-color .6s}}
 #props select{width:100%;padding:0;border:0;background:transparent;color:var(--text);font-family:var(--font-value);font-size:18px;font-weight:500;appearance:none;-webkit-appearance:none;cursor:pointer}
 #props select option{font-size:14px}
 #props select:disabled{color:var(--disabled);cursor:not-allowed}
 #props label.ro strong{font-family:var(--font-value);font-size:18px;font-weight:500;color:var(--text)}
 #props label.ro{grid-column:1/-1;border-style:dashed;border-color:var(--line-strong)}
 #props label.wide{grid-column:1/-1}
-.cring{display:block;width:min(200px,100%);margin:6px auto 2px} /* Partial Color: colour ring like on the camera (REQ-F42) */
+.cring{display:block;width:min(200px,100%);margin:6px auto 2px} /* Partial Color / Color Creator: colour ring like on the camera (REQ-F42, REQ-F74) */
+.csat{width:100%;margin:4px 0 2px;accent-color:var(--accent);cursor:pointer}
 .cring .seg{stroke:var(--ground);stroke-width:1;cursor:pointer}
 .cring .seg:hover{opacity:.8}
 .cring .seg.on{stroke:#fff;stroke-width:3}
@@ -220,8 +234,6 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 .hsl-layout{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
 @media(min-width:860px){.hsl-layout{grid-template-columns:minmax(380px,1fr) 420px}.hsl-left{position:sticky;top:0}}
 .hsl-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0 10px;border-bottom:1px solid var(--line);margin-bottom:10px}
-.hsl-seg{display:flex;border:1px solid var(--line-strong);border-radius:var(--r-sm);overflow:hidden}
-.hsl-seg button{border:0;border-radius:0;min-width:44px}
 #hslBox{position:relative;width:100%;line-height:0;background:#000;border-radius:var(--r-sm);overflow:hidden}
 #hslBox img{width:100%;max-height:62vh;object-fit:contain;display:block}
 #hslBox{cursor:ew-resize;touch-action:none;user-select:none}
@@ -471,6 +483,13 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <span data-feat="loupe"><span id="zoomUsb" class="seg" role="group" hidden data-i18n-aria="lv.zoomUsbGroup" aria-label="Zoom (camera Zoom AF)" data-i18n-title="lv.loupeTitle">
       <button class="w" data-lz="1">1×</button><button class="w" data-lz="3">×3</button><button class="w" data-lz="5">×5</button><button class="w" data-lz="7">×7</button><button class="w" data-lz="10">×10</button><button class="w" data-lz="14">×14</button>
     </span></span>
+    <span data-feat="power_zoom"><span id="powerZoom" class="seg" role="group" hidden data-i18n-aria="lv.pzGroup" aria-label="Electric Zoom (power zoom lens)" data-i18n-title="lv.pzTitle">
+      <button class="w" id="pzWideTerm" data-i18n-aria="lv.pzWideTerm" aria-label="Zoom to wide end" data-i18n-title="lv.pzWideTerm">W|</button>
+      <button class="w" id="pzWide" data-i18n-aria="lv.pzWide" aria-label="Zoom out (wide, hold)" data-i18n-title="lv.pzWide">W −</button>
+      <span id="pzFocal" aria-live="polite"></span>
+      <button class="w" id="pzTele" data-i18n-aria="lv.pzTele" aria-label="Zoom in (tele, hold)" data-i18n-title="lv.pzTele">T +</button>
+      <button class="w" id="pzTeleTerm" data-i18n-aria="lv.pzTeleTerm" aria-label="Zoom to tele end" data-i18n-title="lv.pzTeleTerm">|T</button>
+    </span></span>
     <label class="lab" data-feat="lvsize"><span data-i18n="lv.size">Size</span> <select id="lvqty">
       <option>0320x0240</option><option>0640x0480</option><option selected>0800x0600</option><option>1024x0768</option><option>1280x0960</option>
     </select></label>
@@ -512,6 +531,8 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <label class="tog" id="starLockLab" data-feat="mf_drive"><input type="checkbox" id="starLock"> <span id="starLockTxt" data-i18n="star.lock">Lock focus</span></label>
     <span id="starHfr" class="chip" role="status" data-i18n-title="star.hfrTitle" title="Star size (HFR): smaller is sharper"></span>
     <span id="starBest" class="mut"></span>
+    <label class="tog" data-i18n-title="star.toneHint" title="Beeps while Star AF sees a star: the smaller the star, the higher the tone; two beeps at the best value"><input type="checkbox" id="starTone"> <span data-i18n="star.tone">HFR tone</span></label>
+    <span id="starTrend" class="mut" aria-live="polite"></span>
     <span id="starHyp" class="mut"></span>
     <button id="starReset" class="mini" data-i18n="star.reset">Reset</button>
     <span id="starMsg" class="mut"></span>
@@ -521,6 +542,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <button id="ovlOff" data-i18n="lv.overlayRemove">Remove</button>
   </div>
   <div id="statusLine"><span id="lvSize" class="mut"></span><p id="msg" class="mut" data-i18n="msg.ready">Ready.</p></div>
+  <details id="mcpBox" hidden><summary data-i18n="mcp.title">MCP activity</summary><ol id="mcpLog"></ol></details>
 </div>
 <div id="panels">
   <section data-id="scp" data-label="LV super control panel" data-i18n-label="panel.scp">
@@ -689,10 +711,6 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <div class="hsl-top" role="toolbar" data-i18n-aria="hsl.toolbar" aria-label="Preview tools">
         <button type="button" id="hslUndo" data-i18n-aria="hsl.undo" aria-label="Undo" disabled>&#8630;</button>
         <button type="button" id="hslRedo" data-i18n-aria="hsl.redo" aria-label="Redo" disabled>&#8631;</button>
-        <div class="hsl-seg" role="group" data-i18n-aria="hsl.ab" aria-label="Compare A/B">
-          <button type="button" id="hslAb0" aria-pressed="true">A</button>
-          <button type="button" id="hslAb1" aria-pressed="false">B</button>
-        </div>
         <button type="button" id="hslEye" aria-pressed="false" data-i18n="hsl.pick">Pick colour</button>
         <label id="hslBrightWrap" class="mut" hidden><input type="checkbox" id="hslBright"> <span data-i18n="hsl.bright">Brightness like camera JPG</span></label>
       </div>
@@ -756,11 +774,6 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
           <button type="button" id="hslToSlot" data-i18n="hsl.toSlot">Save to slot</button>
           <button type="button" id="hslFromSlot" data-i18n="hsl.fromSlot">Load slot</button>
         </div>
-        <div class="hsl-row">
-          <button type="button" id="hslExp" data-i18n="hsl.exportJson">Export JSON</button>
-          <button type="button" id="hslImp" data-i18n="hsl.importJson">Import JSON</button>
-          <input type="file" id="hslFile" accept=".json" hidden>
-        </div>
       </div>
       <div class="hsl-foot">
         <label id="hslTiffWrap" class="mut" hidden><input type="checkbox" id="hslTiff"> <span data-i18n="hsl.tiff">Also 16-bit TIFF (RAW)</span></label>
@@ -794,6 +807,16 @@ const $=s=>document.querySelector(s);
       Server messages are English; with a key 'srv.<message>' they can be translated.
       Language: localStorage 'omcap.lang', else browser language, else en. */
 const I18N={en:{
+  "mcp.title": "MCP activity",
+  "mcp.did": "MCP: {what}",
+  "mcp.failed": "MCP failed: {what} – {e}",
+  "mcp.liveStart": "Live view started",
+  "mcp.liveStop": "Live view stopped",
+  "mcp.playEnter": "Playback opened",
+  "mcp.playLeave": "Playback closed",
+  "mcp.afField": "AF target row {r}, column {c}",
+  "mcp.starStop": "Star AF stopped",
+  "mcp.shoot": "Take picture",
   "exif.prog.1": "M",
   "exif.prog.2": "P",
   "exif.prog.3": "A",
@@ -966,6 +989,11 @@ const I18N={en:{
   "star.hfr": "HFR {v} px",
   "star.hfrClip": "HFR {v} px · clipped",
   "star.best": "Best {v} px",
+  "star.tone": "HFR tone",
+  "star.toneHint": "Beeps while Star AF sees a star: the smaller the star, the higher the tone; two beeps at the best value",
+  "star.sharper": "Sharper",
+  "star.softer": "Softer – turn back",
+  "star.atBest": "At best",
   "star.hyp": "Hyperfocal {h} m ({n} m–∞)",
   "star.noStar": "No star",
   "star.tooBright": "Too bright",
@@ -983,6 +1011,12 @@ const I18N={en:{
   "lv.delta": "Δ Horizon {a}° · Δ Tilt {b}° to the held angle",
   "lv.loupeTitle": "The camera's own magnified live view (USB only; Zoom frame AF/zoom AF in the manual). Click = focus, drag = move, wheel or pinch = zoom smoothly; at rest it snaps to the camera's ratios and turns sharp. Starts at the AF target. No AF with Four Thirds lenses while zoomed (manual p.56).",
   "lv.zoomUsbGroup": "Zoom (camera Zoom AF)", "lv.loupeLabel": "Zoom AF ×{n}", "lv.loupeMove": "Move the zoom frame", "lv.zoomMap": "Zoom overview: click or drag to move the zoom frame",
+  "lv.pzGroup": "Electric Zoom (power zoom lens)",
+  "lv.pzTitle": "Electric Zoom for power zoom lenses (Wi-Fi only, e.g. M.Zuiko EZ). Hold W − / T + to zoom, release to stop; W| / |T drives to the wide or tele end. Needs a power zoom lens; with other zoom lenses nothing may happen.",
+  "lv.pzWide": "Zoom out (wide, hold)", "lv.pzTele": "Zoom in (tele, hold)",
+  "lv.pzWideTerm": "Zoom to wide end", "lv.pzTeleTerm": "Zoom to tele end",
+  "msg.pzRefused": "The camera refused Electric Zoom",
+  "msg.pzStuck": "Electric Zoom could not be stopped: the lens may still be moving",
   "lv.left": "Left", "lv.up": "Up", "lv.down": "Down", "lv.right": "Right",
   "msg.loupeMove": "Zoom frame moved", "msg.zoomStuck": "The camera zoom did not answer in time; showing what the camera does",
   "lv.hold": "Hold angle", "lv.clear": "Clear angle", "lv.sound": "Sound", "lv.focusTone": "Focus tone",
@@ -1082,6 +1116,8 @@ const I18N={en:{
   "msg.stackOne": "Only one picture. The camera did not stack.",
   "prop.colortone": "Picture Mode",
   "prop.artfilter": "Art filter",
+  "prop.colorcreatorhue": "Color Creator hue",
+  "prop.colorcreatorsat": "Color Creator saturation",
   "prop.colorphase": "Partial Color",
   // Partial Color steps by the colour on the camera ring (step0 yellow at the top, clockwise 20° each; checked 2026-11-15)
   "val.colorphase.step0": "Yellow",
@@ -1190,7 +1226,6 @@ const I18N={en:{
   "hsl.toolbar": "Preview tools",
   "hsl.undo": "Undo",
   "hsl.redo": "Redo",
-  "hsl.ab": "Compare A/B",
   "hsl.pick": "Pick colour",
   "hsl.bright": "Brightness like camera JPG",
   "hsl.tabLooks": "Looks",
@@ -1209,8 +1244,6 @@ const I18N={en:{
   "hsl.slot": "Slot",
   "hsl.toSlot": "Save to slot",
   "hsl.fromSlot": "Load slot",
-  "hsl.exportJson": "Export JSON",
-  "hsl.importJson": "Import JSON",
   "hsl.hue": "Hue",
   "hsl.sat": "Saturation",
   "hsl.light": "Lightness",
@@ -1225,10 +1258,6 @@ const I18N={en:{
   "hsl.picked": "Picked {sector}",
   "hsl.savedSlot": "Saved to COLOR{n}",
   "hsl.loadedSlot": "Loaded COLOR{n}",
-  "hsl.imported": "Imported {name}",
-  "hsl.importedName": "Imported",
-  "hsl.invalidJson": "Not a valid profile file",
-  "hsl.abSwitched": "Compare {slot}: {name}",
   "hsl.autoSaveFirst": "Save as my look first to use it for auto-save",
   "hsl.sector.yellow": "yellow",
   "hsl.sector.orange": "orange",
@@ -1320,6 +1349,9 @@ $('#popPhoto').onclick=()=>popup('photo');
 /* State */
 let leavingPlay=false, wasIndexing=false;
 let fastSeen; // USB: last fast picture number shown
+let propsRev; // last state.props_rev seen: another client (MCP) changed settings, the page reloads them
+let mcpN; // last state.mcp_n seen: the page shows each new MCP action once
+const remoteUntil={}; // setting -> time its tile stops looking changed (renderProps rebuilds the tiles meanwhile)
 let modeAt; // USB: last mode dial turn seen (state.mode_at); undefined until the first tick
 /* USB reports iAUTO, ART, SCN and PHOTO STORY as P (d006 = 2, tested 2026-11-12); they are shown as P
    (maintainer decision). Only the EXIF of the newest shot tells iAUTO apart (ExposureProgram 5) */
@@ -1362,16 +1394,19 @@ function prepareAutoLiveSize(){
   autoLvLabel(size);
   return true;
 }
-function lvSlowNow(){ // too few frames, too many lost, or stalled
-  const perf=st.lvperf||{}, stale=st.lv_age!=null&&st.lv_age>1.5;
+function lvSlowNow(zoomed){ // too few frames, too many lost, or stalled
+  // zoomed (sharp size): sharpness for focusing beats frame rate; 1280x960 over Wi-Fi gives only about 8-15 fps,
+  // so fall back only when the picture nearly stands (user 2026-11-24: Auto kept the zoom blurry while focusing)
+  const perf=st.lvperf||{}, stale=st.lv_age!=null&&st.lv_age>(zoomed?3:1.5);
+  if(zoomed) return stale||(perf.sample_seconds>=4&&perf.fps!=null&&perf.fps<4);
   return stale||(perf.sample_seconds>=4&&((perf.fps!=null&&perf.fps<12)||(perf.drop_ratio!=null&&perf.drop_ratio>.18)));
 }
 async function reduceAutoLiveSize(){
   if(autoLvBusy||!wzSizingEnabled()||(!autoLvEnabled()&&!wzSharp())||Date.now()-autoLvLastChange<8000||(wzSharp()&&(!wzSharpOn||wzFocusOnly))) return; // an explicit size is never stepped down, only the sharp zoom size falls back // zoomed: no step down for slowness (REQ-F55); the sharp size falls back below
-  if(st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)) return;
+  if(st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||pzActive||pzTermBusy||!!st.power_zoom) return;
   const current=st.lvqty||$('#lvqty').value, i=AUTO_LV_SIZES.indexOf(current);
   if(i<=0) return;
-  if(!lvSlowNow()){autoLvSlowSince=0;return}
+  if(!lvSlowNow(wzSharp())){autoLvSlowSince=0;return}
   if(!autoLvSlowSince){autoLvSlowSince=Date.now();return}
   if(Date.now()-autoLvSlowSince<AUTO_LV_SLOW_MS) return;
   autoLvSlowSince=0;
@@ -1386,6 +1421,77 @@ function modeSeen(at){ // USB: mode dial turned (state tick or X-Mode-At of a li
   if(modeAt===undefined) modeAt=at||null; // first look after loading: no message for an old turn
   else if(at&&at!==modeAt){modeAt=at;usbShotMode=null;props();msg(tr('msg.modeDial'))}
 }
+function propsRevSeen(rev){ // camera busy or a setting list open: the value stays unseen and is looked at again on the next tick
+  if(rev===undefined) return;
+  if(propsRev===undefined){propsRev=rev;return} // first look after loading: the page loads the settings itself
+  const busy=st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||st.play;
+  const editing=ringDrag||document.activeElement&&document.activeElement.matches('#props select,#props input'); // a rebuild would close the open list or end a ring/slider edit
+  if(rev!==propsRev&&!busy&&!editing){propsRev=rev;setTimeout(()=>{const old=lastProps;props().then(()=>flashChanged(old));loadAf()},800)} // Wi-Fi: after a takemode change the camera needs a moment for the new values
+}
+function mcpText(e){ // one MCP action in words, with the page's own names
+  const b=e.body||{}, p=e.path.replace('/api/','');
+  if(p==='set') return tr('prop.'+b.prop,null,b.prop)+' → '+valName(b.prop,String(b.value));
+  if(p==='liveview') return tr(b.action==='start'?'mcp.liveStart':'mcp.liveStop');
+  if(p==='playback') return tr(b.action==='enter'?'mcp.playEnter':'mcp.playLeave');
+  if(p==='afarea'&&b.field){const [r,c]=fieldRC(b.field); return tr('mcp.afField',{r:r+1,c:c+1})}
+  if(p==='afarea'&&b.mode) return tr('panel.af',null,'AF')+' → '+tr('af.'+b.mode,null,b.mode);
+  if(p==='mfdrive') return tr('mf.title')+' → '+tr('mf.'+b.direction+(b.step||1),null,b.direction+' '+(b.step||1));
+  if(p==='staraf') return tr(b.action==='stop'?'mcp.starStop':'star.auto');
+  if(p==='shoot'||(p==='take'&&b.action==='start')) return tr('mcp.shoot');
+  return p+(Object.keys(b).length?' '+Object.entries(b).map(([k,v])=>k+'='+v).join(' '):'');
+}
+function mcpControl(e){ // the control a user would have pressed for this action
+  const b=e.body||{}, p=e.path.replace('/api/',''), q=x=>document.querySelector(x);
+  if(p==='set') return b.prop==='takemode'?q('#modeBox [data-mode="'+b.value+'"]')||$('#modeBox'):q('#props label[data-id="'+b.prop+'"]');
+  if(p==='liveview') return $(b.action==='start'?'#lvStart':'#lvStop');
+  if(p==='playback') return $('#hdrPlay');
+  if(p==='afarea'&&b.mode) return q('[data-af="'+b.mode+'"]');
+  if(p==='mfdrive') return q('[data-mf="'+b.direction+':'+(b.step||1)+'"]');
+  if(p==='staraf') return $('#starAuto');
+  if(p==='shoot'||(p==='take'&&b.action==='start')) return $('#shoot');
+  return null; // an AF field shows in the grid itself (the page reloads the AF area)
+}
+function markRemote(k,ms){remoteUntil[k]=Date.now()+ms; setTimeout(reRemote,ms+20); reRemote()}
+function reRemote(){ // (re)apply the highlight to the current tiles; called after every rebuild
+  const now=Date.now();
+  for(const [k,t] of Object.entries(remoteUntil)){
+    const el=k==='takemode'?$('#modeBox'):document.querySelector('#props label[data-id="'+k+'"]');
+    if(t<=now) delete remoteUntil[k];
+    if(el) el.classList.toggle('remote',t>now);
+  }
+}
+function mcpActive(e){
+  if(e.path==='/api/set'&&e.body.prop){markRemote(e.body.prop,2000);if(e.body.prop!=='takemode')return}
+  const el=mcpControl(e);
+  if(!el||!el.getClientRects().length) return; // hidden control: the message and the list still tell
+  el.classList.add('remote'); setTimeout(()=>el.classList.remove('remote'),2000);
+}
+function mcpSeen(n,log){ // REQ-F35: the user follows on the page what the MCP does to the camera
+  if(n===undefined) return;
+  const ol=$('#mcpLog'), line=e=>{const li=document.createElement('li'), what=mcpText(e);
+    li.textContent=new Date(e.t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})+'  '+what+(e.error?' – '+tr('srv.'+e.error,null,e.error):'');
+    if(e.error) li.className='warn'; ol.prepend(li); return what};
+  if(mcpN===undefined){mcpN=n; (log||[]).forEach(line); $('#mcpBox').hidden=!ol.children.length; return} // after loading: the list, no messages
+  if(n===mcpN) return;
+  const fresh=(log||[]).filter(e=>e.n>mcpN); mcpN=n;
+  for(const e of fresh){
+    const what=line(e);
+    msg(e.error?tr('mcp.failed',{what,e:tr('srv.'+e.error,null,e.error)}):tr('mcp.did',{what}),!!e.error);
+    if(!e.error&&e.path==='/api/set'&&lastProps&&lastProps[e.body.prop]&&!ringDrag&&!(st.stage>0||st.busy||st.play)){ // show the new value at once;
+      lastProps[e.body.prop].value=String(e.body.value); renderProps(); // the props_rev reload confirms it a moment later
+    }
+    if(!e.error) mcpActive(e);
+  }
+  while(ol.children.length>10) ol.lastChild.remove();
+  $('#mcpBox').hidden=false;
+}
+function flashChanged(old){ // settings another client changed look tapped for 1.5 s (the page's own changes are already in lastProps)
+  if(!old||!lastProps||lastProps===old) return;
+  for(const k of Object.keys(lastProps)){
+    if(!old[k]||old[k].value===lastProps[k].value) continue;
+    markRemote(k,1500);
+  }
+}
 async function tick(){
   if(view||!connected||quitting) return;
   const liOld=JSON.stringify(st&&st.lvinfo);
@@ -1394,6 +1500,8 @@ async function tick(){
   if(JSON.stringify(st.lvinfo)!==liOld) showStatus();
   if(!st.live&&lvl){lvl=null;lvlShown=null;drawLevel()} // live view stopped: clear the level gauge
   modeSeen(st.mode_at);
+  propsRevSeen(st.props_rev);
+  mcpSeen(st.mcp_n,st.mcp_log);
   if(fastSeen===undefined) fastSeen=st.fast_n||0; // first tick after loading: an old shot is not new
   else if(isUsb&&st.fast_n&&st.fast_n!==fastSeen){fastSeen=st.fast_n;showFast()} // REQ-F60: JPEG of the shot before the card lists it
   $('#half').classList.toggle('on',st.stage>=1); $('#half').setAttribute('aria-pressed',st.stage>=1?'true':'false');
@@ -1432,6 +1540,8 @@ async function tick(){
     $('#zoomUsb').hidden=zBlock; $('#loupeTools').style.display=zBlock?'none':''; $('#zoomMap').style.visibility=zBlock?'hidden':''; // busy camera: the map would not react
     loupePoll(ans0);
   }
+  pzCheckGaveUp();
+  updatePowerZoomUi();
   updateStarAfUi();
   $('#reset').hidden=!(features.has('stages')&&(st.stage>0||propsFailed));
   applyContext();
@@ -1458,6 +1568,8 @@ const inMode=(...m)=>p=>m.includes(p.takemode.value);
 const inMovie=(...m)=>p=>p.takemode.value==='movie'&&m.includes(p.exposemovie&&p.exposemovie.value);
 const either=(a,b)=>p=>a(p)||b(p);
 const ART_NAMES={popart:'Pop Art',fantasic_focus:'Soft Focus',daydream:'Pale&Light Color',light_tone:'Light Tone',rough_monochrome:'Grainy Film',toy_photo:'Pin Hole',miniature:'Diorama',cross_process:'Cross Process',gentle_sepia:'Gentle Sepia',dramatic_tone:'Dramatic Tone',ligne_clair:'Key Line',pastel:'Watercolor',vintage:'Vintage',partcolor:'Partial Color'};
+const isPartColor=v=>v==='partcolor'||v==='34318';
+const isColorCreator=v=>v==='colorcreator'||v==='34049';
 const FEATURES={
   takemode:{names:{movie:'Movie',B:'B',iAuto:'iAUTO',P:'P Program',A:'A Aperture priority',S:'S Shutter priority',M:'M Manual',ART:'ART Art filter'}},
   // Show rules follow the manual's per-mode logic (design principle 7; p.38-41, 51, 71, 85)
@@ -1482,7 +1594,9 @@ const FEATURES={
   focusstacking:{show:p=>inMode('P','A','S','M')(p)&&!trNoCard}, // the camera merges on the card (refused without one)
   // Live View Boost (USB d0ea = Others row: P/A/S; E-M1 manual p.176/179; M/Bulb/LiveComp d0e7-d0e9 unmapped; no Wi-Fi CGI)
   lvboost:{show:inMode('P','A','S')},
-  colorphase:{show:p=>p.takemode.value==='ART'?p.artfilter.value==='partcolor':['P','A','S','M'].includes(p.takemode.value)&&p.colortone.value==='partcolor'},
+  colorcreatorhue:{show:p=>['P','A','S','M'].includes(p.takemode.value)&&isColorCreator(p.colortone&&p.colortone.value)},
+  colorcreatorsat:{show:p=>['P','A','S','M'].includes(p.takemode.value)&&isColorCreator(p.colortone&&p.colortone.value)},
+  colorphase:{show:p=>p.takemode.value==='ART'?isPartColor(p.artfilter&&p.artfilter.value):['P','A','S','M'].includes(p.takemode.value)&&isPartColor(p.colortone&&p.colortone.value)},
 };
 let lastProps=null,propsFailed=false;
 /* Lens: from the EXIF of the newest shot, a lens change is only noticed with the next photo */
@@ -1605,40 +1719,107 @@ function renderModeBox(p){
   const seg=document.createElement('div'); seg.className='seg'; seg.setAttribute('role','group'); seg.setAttribute('aria-label',tr('prop.takemode'));
   for(const o of v.enum){
     const b=document.createElement('button'); b.type='button'; b.textContent=MODE_SHORT[o]||valName('takemode',o); b.title=valName('takemode',o);
-    b.classList.toggle('on',o===v.value); b.disabled=!canWrite;
+    b.classList.toggle('on',o===v.value); b.disabled=!canWrite; b.dataset.mode=o;
     b.onclick=()=>api('/api/set',{prop:'takemode',value:o}).then(()=>{v.value=o;msg(tr('prop.takemode')+': '+valName('takemode',o));renderProps();setTimeout(props,800)})
       .catch(e=>msg(tr('prop.takemode')+': '+e.message,true));
     seg.append(b);
   }
   box.append(seg);
 }
-/* Partial Color: the 18 colour steps as a ring to click, laid out like the camera's colour ring (manual p.45,
-   REQ-F42): yellow at the top, red right, blue at the bottom, green left (photos of the camera ring 2026-11-15).
-   Wi-Fi only (colorphase; not over USB, probe 2026-11-15). Camera-checked over Wi-Fi 2026-11-15: step0 at the top
-   (yellow), steps clockwise by 20°, step15 green at 10 o'clock. */
-function colorRing(value,opts,sel){
+/* Partial Color (18 steps, Wi-Fi colorphase + modded USB d0b3, manual p.45, REQ-F42/REQ-F74) and Color Creator hue
+   (30 steps, modded USB d0b4, manual p.60, REQ-F74): yellow at the top, red right, blue at the bottom, green left. */
+let ringDrag=false; // a finger or the mouse is on a colour ring or saturation slider: no tile rebuild meanwhile
+function colorSatRange(value,opts,sel){
+  const nums=opts.map(Number).filter(Number.isFinite), lo=Math.min(...nums), hi=Math.max(...nums);
+  const clamp=v=>String(Math.max(lo,Math.min(hi,Math.round(Number(v)||0))));
+  const inp=document.createElement('input'); inp.type='range'; inp.className='csat';
+  inp.min=String(lo); inp.max=String(hi); inp.step='1'; inp.value=clamp(value); inp.disabled=!canWrite;
+  inp.setAttribute('aria-label',tr('prop.colorcreatorsat'));
+  if(!canWrite) return inp;
+  let sent=clamp(value), confirmed=sent, want=null, busy=false, dragging=false, hadErr=false;
+  const pump=async()=>{
+    if(busy) return; busy=true; hadErr=false;
+    while(want!==null&&want!==sent){const o=want; try{const r=await api('/api/set',{prop:'colorcreatorsat',value:o}); sent=o; confirmed=r&&r.value!=null?clamp(r.value):o; hadErr=false}catch(e){hadErr=true; msg(tr('prop.colorcreatorsat')+': '+e.message,true); want=null}}
+    busy=false; want=null;
+    if(!dragging) done();
+  };
+  const done=()=>{
+    if(lastProps&&lastProps.colorcreatorsat) lastProps.colorcreatorsat.value=confirmed;
+    sel.value=confirmed; inp.value=confirmed;
+    if(!hadErr) msg(tr('prop.colorcreatorsat')+': '+valName('colorcreatorsat',confirmed));
+    hadErr=false;
+  };
+  const end=()=>{
+    if(!dragging) return;
+    dragging=false; ringDrag=false;
+    window.removeEventListener('pointerup',end); window.removeEventListener('pointercancel',end);
+    if(!busy) done();
+  };
+  inp.addEventListener('pointerdown',e=>{
+    if(e.button!==0) return;
+    dragging=true; ringDrag=true;
+    window.addEventListener('pointerup',end); window.addEventListener('pointercancel',end);
+  });
+  inp.addEventListener('pointerup',end); inp.addEventListener('pointercancel',end); inp.addEventListener('lostpointercapture',end); inp.addEventListener('change',end);
+  inp.addEventListener('input',()=>{const o=clamp(inp.value); if(!opts.includes(o)) return; sel.value=o; want=o; pump()});
+  return inp;
+}
+function colorRing(value,opts,sel,prop='colorphase'){
   const NS='http://www.w3.org/2000/svg',N=opts.length,svg=document.createElementNS(NS,'svg');
   svg.setAttribute('viewBox','-50 -50 100 100'); svg.setAttribute('class','cring');
-  svg.setAttribute('role','radiogroup'); svg.setAttribute('aria-label',tr('prop.colorphase'));
+  svg.setAttribute('role','radiogroup'); svg.setAttribute('aria-label',tr('prop.'+prop));
   const pt=(r,a)=>(r*Math.cos(a)).toFixed(2)+' '+(r*Math.sin(a)).toFixed(2), R=47, r=31;
-  let on=null;
+  const segs={}, stepOf=(o,i)=>{const n=parseInt(String(o).replace(/\D/g,''),10); return Math.max(0,Math.min(N-1,isNaN(n)?i:n))};
   opts.forEach((o,i)=>{
-    const n=parseInt(String(o).replace(/\D/g,''),10), k=isNaN(n)?i:n; // segment centred on its step angle: step0 yellow at 0° (top), step9 blue at 180°
-    const a0=(k-.5)/N*2*Math.PI-Math.PI/2, a1=(k+.5)/N*2*Math.PI-Math.PI/2;
-    const step=k, seg=document.createElementNS(NS,'path');
+    const k=stepOf(o,i); // segment centred on its step angle: step0 yellow at 0° (top), step9/15 blue at 180°
+    const a0=(k-.5)/N*2*Math.PI-Math.PI/2, a1=(k+.5)/N*2*Math.PI-Math.PI/2, seg=document.createElementNS(NS,'path');
     seg.setAttribute('d',`M${pt(R,a0)}A${R} ${R} 0 0 1 ${pt(R,a1)}L${pt(r,a1)}A${r} ${r} 0 0 0 ${pt(r,a0)}Z`);
-    seg.setAttribute('fill',`hsl(${(60-step*360/N+720)%360} 85% 55%)`); // clockwise from yellow, like the camera
-    seg.setAttribute('class','seg'+(o===value?' on':'')); seg.setAttribute('role','radio');
-    seg.setAttribute('aria-checked',String(o===value)); seg.setAttribute('aria-label',sel.options[i]?sel.options[i].text:String(step));
-    if(canWrite) seg.onclick=e=>{e.preventDefault();e.stopPropagation();sel.value=o;sel.onchange()}; // not the label's own click (it would focus the list)
-    if(o===value) on=seg;
+    seg.setAttribute('fill',`hsl(${(60-k*360/N+720)%360} 85% 55%)`); // clockwise from yellow, like the camera
+    seg.setAttribute('class','seg'); seg.setAttribute('role','radio');
+    seg.setAttribute('aria-label',sel.options[i]?sel.options[i].text:String(k));
+    segs[k]={o,seg,name:sel.options[i]?sel.options[i].text:String(k)};
     svg.append(seg);
   });
-  if(on) svg.append(on); // selected segment on top so its outline is not covered
-  svg.addEventListener('click',e=>e.preventDefault()); // a click between segments must not activate the label either
-  const t=document.createElementNS(NS,'text'), words=(sel.options[sel.selectedIndex]?sel.options[sel.selectedIndex].text:'').split(/[\s-]+/);
-  words.forEach((w,j)=>{const l=document.createElementNS(NS,'tspan');l.setAttribute('x','0');l.setAttribute('y',String((j-(words.length-1)/2)*8.5+2.5));l.textContent=w;t.append(l)});
-  svg.append(t);
+  const t=document.createElementNS(NS,'text'); svg.append(t);
+  const show=o=>{ // mark the colour and write its name in the centre, without rebuilding the ring
+    for(const {o:x,seg} of Object.values(segs)){const on=x===o; seg.classList.toggle('on',on); seg.setAttribute('aria-checked',String(on)); if(on) svg.insertBefore(seg,t)}
+    const s=Object.values(segs).find(x=>x.o===o); t.textContent='';
+    (s?s.name:'').split(/[\s-]+/).forEach((w,j,ws)=>{const l=document.createElementNS(NS,'tspan');l.setAttribute('x','0');l.setAttribute('y',String((j-(ws.length-1)/2)*8.5+2.5));l.textContent=w;t.append(l)});
+  };
+  show(value);
+  svg.addEventListener('click',e=>{e.preventDefault(); // a click on the ring must not activate the label (it would focus the list)
+    const s=Object.values(segs).find(x=>x.seg===e.target);
+    if(canWrite&&s&&opts.includes(s.o)&&e.detail===0){show(s.o); want=s.o; pump()} // a screen reader activates a segment (no pointer): set it
+  });
+  if(!canWrite) return svg;
+  // press and drag around the ring: the camera follows (Wi-Fi: about 0.1 s per colour, 12 per second, measured 2026-11-24);
+  // only the newest colour is sent and one request at a time, so nothing piles up and the colour is right when you let go
+  let sent=value, confirmed=value, want=null, busy=false, hadErr=false;
+  const pump=async()=>{
+    if(busy) return; busy=true; hadErr=false;
+    while(want!==null&&want!==sent){const o=want; try{const res=await api('/api/set',{prop,value:o}); sent=o; confirmed=res&&res.value!=null?String(res.value):o; hadErr=false}catch(e){hadErr=true; msg(tr('prop.'+prop)+': '+e.message,true); want=null}}
+    busy=false; want=null;
+    if(!ringDrag) done();
+  };
+  const done=()=>{ // after the drag: keep the page's value (confirmed via 0x1015 on USB) and say what it is now
+    if(lastProps&&lastProps[prop]) lastProps[prop].value=confirmed;
+    sel.value=confirmed; const s=Object.values(segs).find(x=>x.o===confirmed); if(s&&!hadErr) msg(tr('prop.'+prop)+': '+s.name);
+    hadErr=false; show(confirmed);
+  };
+  const pick=e=>{
+    const b=svg.getBoundingClientRect(), x=e.clientX-b.left-b.width/2, y=e.clientY-b.top-b.height/2;
+    const k=Math.max(0,Math.min(N-1,((Math.round((Math.atan2(y,x)+Math.PI/2)/(2*Math.PI)*N)%N)+N)%N)), s=segs[k];
+    if(!s||!opts.includes(s.o)) return; show(s.o); want=s.o; pump();
+  };
+  svg.style.touchAction='none'; // the finger turns the ring, it does not scroll the page
+  svg.addEventListener('pointerdown',e=>{
+    const b=svg.getBoundingClientRect(), d=Math.hypot(e.clientX-b.left-b.width/2,e.clientY-b.top-b.height/2)/(b.width/2)*50;
+    if(e.button!==0||d<r*.8||d>R+3) return; // main button only; the centre (colour name) is no handle
+    e.preventDefault(); ringDrag=true; svg.setPointerCapture(e.pointerId); pick(e);
+  });
+  svg.addEventListener('pointermove',e=>{if(ringDrag&&svg.hasPointerCapture(e.pointerId)) pick(e)});
+  const end=()=>{if(!ringDrag) return; ringDrag=false; if(!busy) done()};
+  svg.addEventListener('pointerup',end); svg.addEventListener('pointercancel',end); svg.addEventListener('lostpointercapture',end); // also when a rebuild detaches the ring
   return svg;
 }
 function renderProps(){
@@ -1661,16 +1842,20 @@ function renderProps(){
     if(!opts.includes(v.value)) opts.unshift(v.value);
     for(const o of opts) sel.add(new Option(name(o),o));
     sel.value=v.value;
-    sel.onchange=()=>api('/api/set',{prop:k,value:sel.value}).then(()=>{
-      v.value=sel.value; msg(tr('prop.'+k)+': '+name(sel.value)); renderProps();
+    sel.onchange=()=>api('/api/set',{prop:k,value:sel.value}).then(r=>{
+      const confirmed=r&&r.value!=null?String(r.value):sel.value;
+      v.value=confirmed; msg(tr('prop.'+k)+': '+name(confirmed)); renderProps();
       if(k==='takemode') setTimeout(props,800);
+      else if(isUsb&&(k==='colortone'||k==='artfilter')) props();
     }).catch(e=>{msg(tr('prop.'+k)+': '+e.message,true);sel.value=v.value});
     if(['drivemode','colortone','artfilter','exposemovie'].includes(k)) l.classList.add('wide');
     l.append(sel); box.append(l);
-    if(k==='colorphase'){l.classList.add('wide');l.insertBefore(colorRing(v.value,opts,sel),sel)}
+    if(k==='colorphase'||k==='colorcreatorhue'){l.classList.add('wide');l.insertBefore(colorRing(v.value,opts,sel,k),sel)}
+    if(k==='colorcreatorsat'){l.classList.add('wide');l.insertBefore(colorSatRange(v.value,opts,sel),sel)}
     if(k==='isospeedvalue'){const a=document.createElement('span');a.id='isoAuto';a.className='isoAuto';l.append(a);updateIsoAuto()}
   }
   applyLayout();
+  reRemote();
   applyContext();
 }
 /* Show and hide shooting options depending on the mode (manual p.41, 85) */
@@ -2387,7 +2572,7 @@ let hslData={looks:[],my_looks:[],slots:[hslNeutral(),hslNeutral(),hslNeutral()]
 let hslAutoCfg={enabled:false,preset:'Neutral',intensity:1,auto_bright:false};
 let hslFile=null,hslIsRaw=false,hslSel=0,hslAll=false,hslEye=false;
 let hslSt={id:'Neutral',name:'Neutral',sectors:hslNeutral(),k:1};
-let hslHist=[],hslHi=-1,hslAb=[null,null],hslAbCur=0;
+let hslHist=[],hslHi=-1;
 let hslPrevCtrl=null,hslPrevTimer=null,hslThumbCtrl=null,hslBefUrl=null,hslAftUrl=null,hslThumbUrls=[];
 
 function hslFillAutoSelect(){
@@ -2416,7 +2601,6 @@ function hslCommit(){
   const s=hslSnap();
   if(hslHist[hslHi]===s)return;
   hslHist=hslHist.slice(0,hslHi+1);hslHist.push(s);hslHi=hslHist.length-1;
-  hslAb[hslAbCur]=s;
   hslUpdateHistBtns();
 }
 function hslUpdateHistBtns(){
@@ -2491,15 +2675,6 @@ $('#hslIntensity').onchange=hslCommit;
 
 $('#hslUndo').onclick=()=>{if(hslHi>0){hslHi--;hslSt=JSON.parse(hslHist[hslHi]);hslRefresh(true)}};
 $('#hslRedo').onclick=()=>{if(hslHi<hslHist.length-1){hslHi++;hslSt=JSON.parse(hslHist[hslHi]);hslRefresh(true)}};
-[0,1].forEach(i=>$('#hslAb'+i).onclick=()=>{
-  hslCommit();
-  hslAb[hslAbCur]=hslSnap();hslAbCur=i;if(!hslAb[i])hslAb[i]=hslSnap();
-  hslSt=JSON.parse(hslAb[i]);
-  hslCommit();
-  $('#hslAb0').setAttribute('aria-pressed',i===0);$('#hslAb1').setAttribute('aria-pressed',i===1);
-  hslRefresh(true);
-  $('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.abSwitched',{slot:'AB'[i],name:hslSt.name});
-});
 
 $('#hslEye').onclick=()=>{hslEye=!hslEye;$('#hslEye').setAttribute('aria-pressed',hslEye);$('#hslBox').classList.toggle('pick',hslEye)};
 function hslRgbToHueSat(r,g,b){
@@ -2645,23 +2820,6 @@ $('#hslFromSlot').onclick=()=>{
   hslCommit();hslRefresh(true);
   $('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.loadedSlot',{n:idx+1});
 };
-$('#hslExp').onclick=()=>{
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([JSON.stringify({name:hslSt.name,sectors:hslSt.sectors},null,2)],{type:'application/json'}));
-  a.download=(hslSt.name||'look')+'.json';a.click();
-};
-$('#hslImp').onclick=()=>$('#hslFile').click();
-$('#hslFile').onchange=async e=>{
-  try{
-    const f=e.target.files[0];if(!f)return;
-    const j=JSON.parse(await f.text());
-    if(!j||typeof j!=='object'||!j.sectors)throw new Error(tr('hsl.invalidJson'));
-    hslSt={id:'imp',name:j.name||tr('hsl.importedName'),sectors:hslNormSectors(j.sectors),k:hslSt.k};
-    hslCommit();hslRefresh(true);
-    $('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.imported',{name:hslSt.name});
-  }catch(err){$('#hslMsg').className='warn';$('#hslMsg').textContent=err.message||tr('hsl.invalidJson')}
-  e.target.value='';
-};
 
 async function hslOpen(name){
   hslFile=name;hslIsRaw=/\.(orf|dng|raw)$/i.test(name);
@@ -2678,8 +2836,7 @@ async function hslOpen(name){
     let savedName=null;try{savedName=localStorage.getItem('omcap.hslPreset')}catch{}
     const found=hslAllLooks().find(l=>l.name===savedName)||hslData.looks[0]||{id:'Neutral',name:'Neutral',sectors:hslNeutral()};
     hslSt={id:found.id,name:found.name,sectors:hslClone(found.sectors),k:1};
-    hslHist=[];hslHi=-1;hslAb=[null,null];hslAbCur=0;
-    $('#hslAb0').setAttribute('aria-pressed',true);$('#hslAb1').setAttribute('aria-pressed',false);
+    hslHist=[];hslHi=-1;
     hslCommit();
     await hslLoadBefore();
     hslRenderThumbs();
@@ -2825,7 +2982,7 @@ async function wzSizeCheck(){
   // never during a gesture, a shot, a job, a movie or a card read (as reduceAutoLiveSize); try again later.
   // Never while half-pressed either: the size change is a mode switch play -> rec and would release the press.
   if(!st.live) return; // live view off: starting it or the next zoom change looks again
-  if(wzPtr.size||wzMapId!==null||autoLvBusy||st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||now-autoLvLastChange<WZ_SIZE_GAP_MS){wzSizeSoon(1000); return}
+  if(wzPtr.size||wzMapId!==null||autoLvBusy||st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||pzActive||pzTermBusy||!!st.power_zoom||now-autoLvLastChange<WZ_SIZE_GAP_MS){wzSizeSoon(1000); return}
   if(sharp&&!wzSharpOn) wzBase=wzPick||cur; wzPick=null; // remember the size to return to (a picked one is never replaced by the adaptive one)
   wzSharpOn=!!sharp; if(!target) wzFocusOnly=false;
   autoLvBusy=true; autoLvLastChange=now; autoLvSlowSince=0;
@@ -3378,7 +3535,7 @@ let lvlTarget=(()=>{try{return JSON.parse(localStorage.getItem(LVL_KEY))}catch{r
 let lvlWasOk=false,lvlBeepAt=0,lvlAudio=null;
 const lvlFmt=v=>(v>0?'+':'')+v.toFixed(1);
 function lvlAudioInit(){  // create and unlock audio on a click (browsers block sound started from timers)
-  try{lvlAudio=lvlAudio||new (window.AudioContext||window.webkitAudioContext)();if(lvlAudio.state==='suspended')lvlAudio.resume()}catch{}
+  try{lvlAudio=lvlAudio||new (window.AudioContext||window.webkitAudioContext)();if(lvlAudio.state!=='running')lvlAudio.resume()}catch{}
 }
 function lvlBeep(freq=1320,len=.08,wave='sine'){
   try{lvlAudioInit();
@@ -3489,7 +3646,7 @@ function pickField(e){
     const b=layer.getBoundingClientRect();
     if(b.width>0&&b.height>0){
       starPt={x:Math.max(.05,Math.min(.95,(e.clientX-b.left)/b.width)),y:Math.max(.05,Math.min(.95,(e.clientY-b.top)/b.height))};
-      starBestHfr=null; $('#starBest').textContent=''; aidTick();
+      starBestHfr=null; $('#starBest').textContent=''; starAidReset(); aidTick();
       // Over USB with write enabled and MF/S-AF+MF: tapping a star immediately runs Auto Star AF on it (user 2026-11-23)
       if(canWrite&&features.has('mf_drive')&&isStarMfReady()&&!(st&&st.star_af&&st.star_af.running)&&!zBlock) runStarAuto();
     }
@@ -3811,7 +3968,43 @@ async function runStarAuto(){
     tick();
   }catch(e){msg(e.message,true)}
 }
-$('#starReset').onclick=()=>{starBestHfr=null;starPt=null;$('#starBest').textContent=''};
+$('#starReset').onclick=()=>{starBestHfr=null;starPt=null;$('#starBest').textContent='';starAidReset()};
+$('#starTone').onchange=()=>{if($('#starTone').checked) lvlAudioInit()}; // browsers allow sound only after a click
+// Manual Star AF by ear (REQ-F24): while the focus ring turns, tone and words say whether the star gets smaller
+let starHist=[],starPassed=false,starSmBest=null,starMiss=0,starSeen='',starCalm=0,starBeepAt=0,starWord='';
+const median=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
+function starFreq(hfr){return Math.round(Math.max(220,Math.min(1760,1760/Math.pow(Math.max(hfr,1),.9))))} // smaller star, higher tone
+function starTrendOf(hist,best,passed){ // hist: the last HFR samples, newest last; passed: it got softer again after the best; '' while nothing clearly changes
+  if(hist.length<6) return '';
+  const now=median(hist.slice(-3)), before=median(hist.slice(-6,-3));
+  if(passed&&now<=best*1.08) return 'atBest'; // only after going past it: while approaching, every value is the best so far
+  if(now<before*.9) return 'sharper'; // 10 %: stars flicker by a few percent at rest
+  if(now>before*1.1) return 'softer';
+  return '';
+}
+function starAidReset(){starHist=[];starPassed=false;starSmBest=null;starMiss=0;starSeen='';starCalm=0;starWord='';$('#starTrend').textContent=''}
+function starStep(hfr){ // state only: one sample (or null: no usable star in this frame)
+  if(hfr===null){if(++starMiss>=3) starAidReset(); return} // a single flicker or clipped frame keeps the history
+  starMiss=0; starHist.push(hfr); if(starHist.length>6) starHist.shift();
+  if(starHist.length<3) return;
+  const now=median(starHist.slice(-3)); // smoothed: one lucky sample must not become the unreachable "best"
+  if(starSmBest===null||now<starSmBest*.92){starSmBest=now; starPassed=false} // a clearly better value: that peak is still ahead
+  else{starSmBest=Math.min(starSmBest,now); if(now>starSmBest*1.2) starPassed=true}
+  const w=starTrendOf(starHist,starSmBest,starPassed);
+  if(w&&w===starSeen){starWord=w; starCalm=0} // a word needs two samples in a row
+  else if(!w&&++starCalm>=8) starWord=''; // 2 s without a clear change: say nothing
+  if(starWord==='atBest'&&now>starSmBest*1.15) starWord='';
+  starSeen=w;
+}
+function starAid(hfr){ // 4 times per second from the live view
+  if(st&&st.star_af&&st.star_af.running){starAidReset();return}
+  starStep(hfr);
+  $('#starTrend').textContent=starWord?tr('star.'+starWord):'';
+  if(hfr===null||!starHist.length||!$('#starTone').checked||Date.now()-starBeepAt<450) return;
+  starBeepAt=Date.now();
+  const f=starFreq(median(starHist.slice(-3))); lvlBeep(f,.09);
+  if(starWord==='atBest') setTimeout(()=>lvlBeep(f,.09),140);
+}
 $('#starAuto').onclick=runStarAuto;
 $('#starLock').onchange=updateStarAfUi;
 $('#starAfOn').addEventListener('change',async()=>{
@@ -3826,6 +4019,7 @@ function aidTick(){
   const hc=$('#histCv'),oc=$('#aidCv'),img=$('#live'),nw=img.naturalWidth,nh=img.naturalHeight;
   hc.hidden=!(wantH&&st.live);
   updateStarAfUi();
+  if((!wantS||!st.live)&&starHist.length) starAidReset();
   if(!st.live||document.hidden||!(wantH||wantC||wantP||wantS)||!nw||!nh){
     if(oc.width) oc.getContext('2d').clearRect(0,0,oc.width,oc.height);
     return;
@@ -3864,8 +4058,9 @@ function aidTick(){
       $('#starBest').textContent=tr('star.best',{v:starBestHfr.toFixed(2)});
       og.strokeStyle=res.saturated?'#FFB020':'#3DDC84'; og.lineWidth=1.5;
       og.beginPath(); og.arc(res.x,res.y,Math.max(8,res.hfr*2.5),0,Math.PI*2); og.stroke();
+      starAid(res.saturated?null:res.hfr); // a clipped star says nothing about focus
     }else{
-      chip.textContent=tr(res&&res.bright?'star.tooBright':'star.noStar'); chip.classList.remove('ok');
+      chip.textContent=tr(res&&res.bright?'star.tooBright':'star.noStar'); chip.classList.remove('ok'); starAid(null);
     }
   }
 }
@@ -3943,7 +4138,98 @@ $('#lvAuto').onchange=()=>{
   else{wzSharpOn=wzFocusOnly=false;autoLvLabel();wzSizeSoon()} // the size stays as it is now
 };
 MOBILE_LIVE.addEventListener('change',()=>{if(autoLvEnabled())prepareAutoLiveSize();else autoLvLabel();if(!$('#galOv').hidden&&gv.mode==='cal')renderGal()});
-$('#lvStop').onclick=()=>act(tr('msg.lvStopped'),'/api/liveview',{action:'stop'});
+$('#lvStop').onclick=()=>{pzStop();act(tr('msg.lvStopped'),'/api/liveview',{action:'stop'})};
+/* Electronic zoom for power zoom lenses (Wi-Fi only, REQ-F22).
+   Hold W - / T + = widemove/telemove, release = off; W| / |T = wideterm/teleterm.
+   A lost release must never leave the lens running: stop on pointercancel, lostpointercapture,
+   blur, hidden page, pagehide, disconnect, and live view stop (server also caps hold time). */
+let pzActive=null,pzPtrId=null,pzTermBusy=false,pzUnsupported=false,pzFailMove=null,pzFailCount=0,pzFocalRange=null,pzWasLive=false,pzGaveUp=null,pzChain=Promise.resolve();
+function pzResetRefusal(){pzUnsupported=false;pzFailMove=null;pzFailCount=0}
+function pzClearUi(){
+  pzActive=null; pzPtrId=null;
+  $('#pzWide')?.classList.remove('on'); $('#pzTele')?.classList.remove('on');
+}
+function pzSetDisabled(dis){
+  for(const id of ['#pzWideTerm','#pzWide','#pzTele','#pzTeleTerm']){const el=$(id); if(el) el.disabled=dis}
+}
+function pzCheckGaveUp(){ // the server's safety stop failed for good
+  const n=st&&st.power_zoom_gave_up;
+  if(n==null) return;
+  if(pzGaveUp!==null&&n>pzGaveUp) msg(tr('msg.pzStuck'),true);
+  pzGaveUp=n;
+}
+function updatePowerZoomUi(){
+  const box=$('#powerZoom');
+  if(!box) return;
+  const liveNow=!!(st&&st.live);
+  if(liveNow&&!pzWasLive) pzResetRefusal(); // live view restarted: try again
+  pzWasLive=liveNow;
+  const f=st&&st.lvinfo&&st.lvinfo.focal;
+  const rng=f?f[0]+'-'+f[1]:null;
+  if(rng&&rng!==pzFocalRange){pzFocalRange=rng;pzResetRefusal()} // different lens / focal range
+  const isZoomLens=!!(f&&f[0]<f[1]);
+  const show=features.has('power_zoom')&&canWrite&&liveNow&&!zBlock&&isZoomLens&&!pzUnsupported;
+  box.hidden=!show;
+  if(show) $('#pzFocal').textContent=f[2]+' mm';
+  if(!show&&pzActive) pzStop();
+}
+function pzHandleErr(e,move){
+  const m=String(e&&e.message||e||'');
+  if(/\b(520|400)\b/.test(m)){
+    pzFailCount=(pzFailMove===move)?pzFailCount+1:1;
+    pzFailMove=move;
+    if(pzFailCount>=2){pzUnsupported=true;updatePowerZoomUi()}
+    msg(tr('msg.pzRefused'),true);
+  }else msg(m,true);
+}
+function pzStart(move,btn,ptrId){
+  if(!canWrite||pzTermBusy||pzUnsupported||pzActive===move) return;
+  pzClearUi();
+  pzActive=move; pzPtrId=ptrId;
+  btn.classList.add('on');
+  pzChain=pzChain.then(async()=>{
+    if(pzActive!==move) return; // already released before start ran
+    try{await api('/api/powerzoom',{move});pzFailMove=null;pzFailCount=0}
+    catch(e){pzClearUi();pzHandleErr(e,move)}
+  });
+}
+function pzStop(keepalive){
+  if(!pzActive) return;
+  pzClearUi();
+  if(keepalive){
+    fetch('/api/powerzoom',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({move:'off'}),keepalive:true})
+      .then(r=>{if(!r.ok)return r.json().catch(()=>({})).then(j=>{throw new Error(j.error||'HTTP '+r.status)})})
+      .catch(e=>{if(!document.hidden)msg(e.message||String(e),true)});
+    return;
+  }
+  pzChain=pzChain.then(()=>api('/api/powerzoom',{move:'off'}).catch(e=>msg(e.message||String(e),true)));
+}
+function pzTerm(move,btn){
+  if(!canWrite||pzTermBusy||pzUnsupported||pzActive) return;
+  pzTermBusy=true; pzSetDisabled(true); btn.classList.add('on');
+  pzChain=pzChain.then(async()=>{
+    try{await api('/api/powerzoom',{move});pzFailMove=null;pzFailCount=0}
+    catch(e){pzHandleErr(e,move)}
+    finally{pzTermBusy=false;pzSetDisabled(false);btn.classList.remove('on')}
+  });
+}
+for(const [id,move] of [['#pzWide','widemove'],['#pzTele','telemove']]){
+  const btn=$(id); if(!btn) continue;
+  btn.onpointerdown=e=>{if(e.button>0)return;e.preventDefault();try{btn.setPointerCapture(e.pointerId)}catch{}pzStart(move,btn,e.pointerId)};
+  btn.onpointerup=e=>{if(pzPtrId===e.pointerId)pzStop()};
+  btn.onpointercancel=e=>{if(pzPtrId===e.pointerId)pzStop()};
+  btn.onlostpointercapture=e=>{if(pzPtrId===e.pointerId)pzStop()};
+  btn.oncontextmenu=e=>e.preventDefault();
+  btn.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();pzStart(move,btn,'key')}};
+  btn.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();pzStop()}};
+  btn.onblur=()=>{if(pzPtrId==='key')pzStop()};
+}
+for(const [id,move] of [['#pzWideTerm','wideterm'],['#pzTeleTerm','teleterm']]){
+  const btn=$(id); if(btn) btn.onclick=()=>pzTerm(move,btn);
+}
+window.addEventListener('blur',()=>pzStop(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pzStop(true)});
+window.addEventListener('pagehide',()=>pzStop(true));
 /* Shooting: the whole sequence. If Halfway is just holding focus, press through from there and release,
       as on the real shutter button. All the way and release are merged into it. */
 /* Self-timer: purely client-side countdown, then the normal take-picture path */
@@ -4243,7 +4529,7 @@ async function connectTo(kind){
 document.querySelectorAll('.ctile').forEach(t=>t.onclick=()=>connectTo(t.dataset.conn));
 $('#startGo').onclick=()=>{if(selected)connectTo(selected)};
 document.addEventListener('keydown',e=>{if(!$('#start').hidden&&e.key==='Enter'&&selected&&e.target.tagName!=='BUTTON')connectTo(selected)});
-$('#poweroff').onclick=async()=>{if(!armed($('#poweroff'),tr('app.poweroffConfirm'),t=>msg(t,!!t)))return;try{await api('/api/poweroff',{})}catch(e){msg(e.message||String(e),true);return}location.reload()};
+$('#poweroff').onclick=async()=>{if(!armed($('#poweroff'),tr('app.poweroffConfirm'),t=>msg(t,!!t)))return;pzStop();try{await api('/api/poweroff',{})}catch(e){msg(e.message||String(e),true);return}location.reload()};
 /* Quit: the server answers, then stops; the page stops polling and shows a notice */
 function showStopped(){
   quitting=true; connected=false; clearInterval(pollTimer);
@@ -4262,7 +4548,7 @@ $('#phoneBtn').onclick=$('#startPhone').onclick=async()=>{
   try{const l=await api('/api/lanlink');$('#phoneQr').innerHTML=l.svg;$('#phoneUrl').textContent=l.url;$('#phoneDlg').showModal()}
   catch(e){msg(e.message,true)}
 };
-$('#discon').onclick=async()=>{try{sessionStorage.setItem(AUTO_OFF,'1')}catch{}try{await api('/api/disconnect',{})}catch{}location.reload()};
+$('#discon').onclick=async()=>{pzStop();try{sessionStorage.setItem(AUTO_OFF,'1')}catch{}try{await api('/api/disconnect',{})}catch{}location.reload()};
 function init(){
   $('#start').hidden=false;
   pollConn();
@@ -4278,7 +4564,7 @@ async function enterApp(){
     // Phone link (--lan, REQ-F47): only offered on the computer itself, the phone already has it
     $('#phoneBtn').hidden=!(s.lan&&isLocalPage());
     $('#vWs').hidden=!(s.om_workspace&&isLocalPage()); // installed on the computer, and only from the computer itself
-    features=new Set(s.features); isUsb=s.type==='usb'; usbBackend=s.usb_backend;
+    features=new Set(s.features); isUsb=s.type==='usb'; usbBackend=s.usb_backend; pzResetRefusal(); pzFocalRange=null; pzWasLive=false;
     applyFeatures();
     $('#lvAutoLab').hidden=isUsb||!features.has('lvsize'); // Wi-Fi only; the phone has no choice
     statusBase={model:s.model,conn:s.type==='usb'?'USB':'Wi-Fi',rights:canWrite?tr('app.write'):tr('app.readOnly')};
@@ -4306,7 +4592,19 @@ async function enterApp(){
 // the poll skips while the last one still waits (a slow /api/state must not pile up); explicit tick() calls still run
 let tickBusy=false;
 function tickPoll(){if(tickBusy) return; tickBusy=true; tick().finally(()=>{tickBusy=false})}
-if(!view){init();setInterval(tickPoll,1500)}
+async function mcpWait(){ // the server answers the moment the MCP acts: the page follows at once, like a magic surface
+  const pause=ms=>new Promise(f=>setTimeout(f,ms));
+  let seen=-1;
+  for(;;){
+    try{
+      const r=await fetch('/api/mcpwait?after='+seen); if(!r.ok){await pause(3000);continue}
+      const n=(await r.json()).mcp_n;
+      if(n!==seen&&seen!==-1&&connected) tickPoll(); // tick shows the action (mcpSeen) and its value
+      seen=n;
+    }catch{await pause(3000)} // server gone: try again later
+  }
+}
+if(!view){init();setInterval(tickPoll,1500);mcpWait()}
 </script>
 </body>
 </html>

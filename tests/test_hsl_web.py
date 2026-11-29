@@ -132,6 +132,19 @@ class HslWebTests(unittest.TestCase):
         self.assertEqual(data["my_looks"], [])
         self.assertEqual(len(data["slots"]), 3)
 
+    def test_mcp_legacy_payload_and_clamp01(self):
+        # MCP playback tool posts only {name, profile, tiff} without intensity/auto_bright
+        code, b = self.call("/api/hsl", {"name": "a.jpg", "profile": "Teal & orange", "tiff": False})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["name"], "a_JPG_hsl.jpg")
+        # /api/hslauto clamps intensity into [0, 1] and defaults None to 1.0
+        code, b = self.call("/api/hslauto", {"enabled": True, "preset": "Neutral", "intensity": 2.5})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["auto"]["intensity"], 1.0)
+        code, b = self.call("/api/hslauto", {"enabled": False, "preset": "Neutral", "intensity": -0.4})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["auto"]["intensity"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
