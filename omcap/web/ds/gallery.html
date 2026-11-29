@@ -372,7 +372,7 @@ const ucp = mountControlPanel(panelHost, {
   timer: driveTimer, modes: MODES, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
   onModeApply: (v) => applyMode(v),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel, modeNote: MODE_NOTE[conn],
-  tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: { left: "RAW + JPEG", right: "842 frames" },
+  tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: { left: "RAW + JPEG", right: "842 shots" },
   onPanel: (p) => shell.setPanel(p),
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
@@ -549,7 +549,7 @@ $("#writeOk").addEventListener("change", (e) => { ucp.setWritable(e.target.check
       const api = mountControlPanel(box, { connection: { kind: "usb", label: "E-M1 · USB" }, mode: "M", settable: caps.modes.M,
         timer: createDriveTimer(new ValueState(caps.drive.groups.flatMap((g) => g.values.map((v) => v.value)), "normal"), caps.drive.groups, "normal"), modes: MODES,
         values: qa, wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor("usb"), panel, writable,
-        footer: { left: "RAW + JPEG", right: "842 frames" }, feedback: fb,
+        footer: { left: "RAW + JPEG", right: "842 shots" }, feedback: fb,
         onFullView: () => log("theme QA: Full View (reference panel, no layout change)"),
         onRequest: (k, v) => log(`theme QA: wish ${k} = ${v} (reference panel, not sent)`),
         onAction: (a) => log(`theme QA: action "${a}" (reference panel, not sent)`) });
