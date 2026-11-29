@@ -376,6 +376,11 @@
 .qp-shell[data-device="watch"] .qp-fullctl-row { gap: 6px; bottom: 10px; }
 .qp-shell[data-device="watch"] .qp-fullctl-timer-s { position: static; font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
 .qp-shell[data-device="watch"] .qp-fullctl-timer:has(.qp-fullctl-timer-s:not(:empty)) .qp-icon { display: none; }
+/* Watch setting screen (Holm 2026-11-29): frameless and full screen so the scale shows at once with as little scrolling as
+   possible: no app header (brand and connection), no side padding, no panel frame or radius */
+.qp-app[data-device="watch"] .qp-apphead { display: none; }
+.qp-shell[data-device="watch"] .qp-side { padding: 0; }
+.qp-shell[data-device="watch"] .qp-ucp { border: 0; border-radius: 0; padding: 4px 8px 0; }
 /* Watch panel rail: Timer | Capture | Voice grouped at the centre (not spread), no labels; a set timer shows "2 s" /
    "12 s" (or the countdown) in place of its glyph, left of the shutter */
 .qp-ucp[data-density="watch"] .qp-rail { grid-template-columns: repeat(3, auto); justify-content: center; gap: 6px; }
