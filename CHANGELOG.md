@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Playback **Overall display**: focus distance and depth of field of the shot, read from the Olympus MakerNote FocusInfo (`0x2050`, tag `0x0305`, centimetres; infinity shown as ∞, then the near limit is the hyperfocal distance; values under 1 m in cm) with the shot's focal length and aperture (circle of confusion 0.015 mm, as ExifTool). Read-only, same on USB and Wi-Fi; not shown when the lens records no distance (REQ-F75).
 - Wi-Fi: **Electric Zoom** for power zoom lenses (hold W − / T +, release to stop; W| / |T to an end), with a server safety stop (10 s, retried; the page warns if it fails); a tap-focus frame is released before zooming; hidden after repeated refusals; no USB command on the E-M1 Mark I (REQ-F22).
 - USB: current focal length read via PTP `GetDevicePropValue` (`0x1015`) on `d04a` (throttled so the live view loop is not slowed) and shown in the header and Star AF hyperfocal readout alongside Wi-Fi (display only, no USB zoom; own PTP backend, REQ-F08). Offline-tested; live ring movement during a running USB session not camera-tested yet.
 - USB: white balance shows AUTO instead of "1" in Picture Mode Color Creator, where the camera offers only this value (REQ-F74). USB camera-tested 2026-11-28.

@@ -33,8 +33,11 @@ def build_ifd(entries, base_off):
     return bytes(ifd) + bytes(data)
 
 
-def synthetic_jpeg(with_note=True, fields=True):
-    """Little-endian EXIF with the common tags and an Olympus MakerNote holding the Picture Mode."""
+def synthetic_jpeg(with_note=True, fields=True, focus=None):
+    """Little-endian EXIF with the common tags and an Olympus MakerNote holding the Picture Mode.
+
+    focus: None, or (numerator, denominator) of the FocusInfo distance tag 0x0305 (centimetres).
+    """
     rat = lambda n, d: struct.pack("<II", n, d)
     srat = lambda n, d: struct.pack("<ii", n, d)
     short = lambda v: struct.pack("<H", v)
@@ -42,11 +45,20 @@ def synthetic_jpeg(with_note=True, fields=True):
     # MakerNote (offsets from its own start): header 12 bytes, IFD with 0x2020 -> CameraSettings IFD
     mn_ifd_off = 12
     cs = build_ifd([(0x0520, 3, 2, struct.pack("<HH", 2, 0))], 0)  # Natural
-    mn_top_len = 2 + 12 + 4
+    top_entries = [(0x2020, 13, 1, 0)]
+    if focus:
+        top_entries.append((0x2050, 13, 1, 0))
+    mn_top_len = 2 + 12 * len(top_entries) + 4
     cs_off = mn_ifd_off + mn_top_len
-    top = build_ifd([(0x2020, 13, 1, cs_off)], mn_ifd_off)
+    fi_off = cs_off + len(cs)
+    top_entries[0] = (0x2020, 13, 1, cs_off)
+    if focus:
+        top_entries[1] = (0x2050, 13, 1, fi_off)
+    top = build_ifd(top_entries, mn_ifd_off)
     note = b"OLYMPUS\0II\x03\0" + top
     note += cs  # CameraSettings IFD right behind the top IFD
+    if focus:
+        note += build_ifd([(0x0305, 5, 1, rat(*focus))], fi_off)
     assert len(top) == mn_top_len
     exif_entries = []
     if fields:
@@ -95,6 +107,42 @@ class PictureInfo(unittest.TestCase):
         self.assertNotIn("picture_mode", info)
         info2 = exif.picture_info(_only_iso())
         self.assertEqual(info2, {"iso": 400})
+
+    def test_focus_distance_and_dof(self):
+        # 335/10 = 33.5 cm; 25 mm f/4.0 as in the fixture
+        info = exif.picture_info(synthetic_jpeg(focus=(335, 10)))
+        self.assertEqual(info["focus_distance"], 0.335)
+        self.assertLess(info["dof_near"], 0.335)
+        self.assertGreater(info["dof_far"], 0.335)
+        self.assertNotIn("focus_infinity", info)
+
+    def test_focus_infinity_and_not_recorded(self):
+        info = exif.picture_info(synthetic_jpeg(focus=(0xFFFFFFFF, 10)))
+        self.assertIs(info["focus_infinity"], True)
+        self.assertNotIn("focus_distance", info)
+        # 25 mm f/4.0: hyperfocal distance 10.442 m is the near limit, the far limit is infinity
+        self.assertEqual(info["dof_near"], 10.442)
+        self.assertNotIn("dof_far", info)
+        info0 = exif.picture_info(synthetic_jpeg(focus=(0, 10)))
+        self.assertNotIn("focus_distance", info0)
+        self.assertNotIn("focus_infinity", info0)
+        self.assertNotIn("focus_distance", exif.picture_info(synthetic_jpeg()))
+        self.assertNotIn("focus_distance", exif.picture_info(synthetic_jpeg(focus=(335, 0))))  # denominator 0
+
+    def test_truncated_focus_info_never_raises(self):
+        full = synthetic_jpeg(focus=(335, 10))
+        for n in range(60, len(full), 7):
+            exif.picture_info(full[:n])  # None or partial, but no exception
+
+    def test_depth_of_field_formula(self):
+        # 14 mm f/3.5 at 0.335 m (values read from a real shot): about 0.308 .. 0.367 m
+        self.assertEqual(exif.depth_of_field(0.335, 14.0, 3.5), (0.308, 0.367))
+        # beyond the hyperfocal distance the far limit is infinity
+        near, far = exif.depth_of_field(20.0, 14.0, 8.0)
+        self.assertIsNone(far)
+        self.assertGreater(near, 1.0)
+        self.assertIsNone(exif.depth_of_field(0, 14.0, 3.5))
+        self.assertIsNone(exif.depth_of_field(1.0, None, 3.5))
 
     def test_long_shutter(self):
         self.assertEqual(exif._shutter(2.0), "2 s")

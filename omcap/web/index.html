@@ -770,6 +770,8 @@ const I18N={en:{
   "exif.flash": "Flash",
   "exif.focal": "Focal length",
   "exif.lens": "Lens",
+  "exif.focusdist": "Focus distance",
+  "exif.dof": "Depth of field",
   "exif.picture": "Picture Mode",
   "exif.colorspace": "Color space",
   "exif.pixels": "Pixel count",
@@ -2251,7 +2253,11 @@ function exifRows(s,x){
   add('comp',x.compensation!=null?(x.compensation>0?'+':'')+x.compensation.toFixed(1)+' EV':null);
   add('iso',x.iso); add('wb',exTr('wb',x.white_balance)); add('metering',exTr('meter',x.metering));
   add('flash',x.flash!=null?tr(x.flash?'exif.flashOn':'exif.flashOff'):null);
-  add('focal',x.focal!=null?x.focal+' mm':null); add('lens',x.lens); add('picture',exTr('pm',x.picture_mode));
+  add('focal',x.focal!=null?x.focal+' mm':null); add('lens',x.lens);
+  const m=v=>v<1?(v*100).toFixed(v<0.1?1:0)+' cm':v.toFixed(2)+' m';
+  add('focusdist',x.focus_infinity?'∞':(x.focus_distance!=null?m(x.focus_distance):null));
+  add('dof',x.dof_near!=null?m(x.dof_near)+' – '+(x.dof_far!=null?m(x.dof_far):'∞'):null);
+  add('picture',exTr('pm',x.picture_mode));
   add('colorspace',x.color_space); add('pixels',x.pixels?x.pixels.replace('x','×'):null);
   add('datetime',x.datetime); add('file',s.name);
   return rows;
