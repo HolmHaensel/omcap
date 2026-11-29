@@ -184,7 +184,8 @@
 <script type="module">
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
-import { mountControlPanel, mountFullControls, createAppTimer, driveGridFor } from "/ds/panel.js";
+import { mountControlPanel, mountFullControls, createAppTimer } from "/ds/panel.js";
+import { settable as propsSettable, shutterStops, driveModel } from "/ds/adapter.js";
 import { auditLayout, summarize } from "/ds/audit.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
@@ -258,6 +259,11 @@ for (const n of ICONS) {
 
 // Camera capability data (the camera's own lists) and a simulated camera (page only)
 const caps = await (await fetch("/ds/fixtures/em1-capabilities-sample.json")).json();
+// What the server's /api/props would answer per connection (Wi-Fi strings from camera/desclist.xml, USB codes + names from the app's
+// own tables): the design reads capabilities through ds/adapter.js, not from hand-written lists
+const PROPS = { wifi: (await (await fetch("/ds/fixtures/props-wifi.json")).json()).props, usb: (await (await fetch("/ds/fixtures/props-usb.json")).json()).props };
+// Over USB the camera reports iAUTO and ART as P (d006 knows only M, P, A, S, Movie): the sample follows that
+const propsFor = (c, m) => ({ ...PROPS[c], takemode: { value: c === "usb" && (m === "iAuto" || m === "ART") ? "P" : m, writable: false, enum: [] } });
 const P = caps.props;
 const WB = caps.wb;
 const states = {
@@ -310,6 +316,7 @@ function simulateCamera(key) { gates[key].wish().then(refresh); refresh(); }
 window.__qp = { states, cameraWrites, fb, gates, refresh };
 
 const scaleApis = [];
+let shutterScale = null;
 for (const p of QCP_PARAMS) {
   const box = document.createElement("div");
   const st = states[p.key];
@@ -318,6 +325,7 @@ for (const p of QCP_PARAMS) {
   const api = mountScale(box, { state: st, label: p.label, kind: p.kind, format: p.scaleFmt, feedback: fb, onRequest: () => simulateCamera(p.key) });
   box.addEventListener("pointerdown", () => { crownFocus = api; }); box.addEventListener("focusin", () => { crownFocus = api; });
   scaleApis.push(api);
+  if (p.key === "shutter") shutterScale = api;
   views.add(api.render);
 }
 
@@ -337,16 +345,31 @@ function selectorTile(key, list, state, extra = {}) {
   return { key, icon: list.icon, label: list.label.toUpperCase(), state, fmt: (s) => (list.values.find((v) => v.value === s.value) || {}).short || s.label,
     instrument: { kind: "selector", state, options: selOptions(list), display: (op) => ({ big: op.short || op.label, sub: op.short && op.short !== op.label ? op.label : "" }) }, ...extra };
 }
-const driveOptions = caps.drive.groups.flatMap((g) => g.values).map((v) => ({ value: v.value, label: v.label, short: v.short, icon: v.icon, caption: v.short }));
-const driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]));
-// Drive grid (Holm 2026-11-29): columns Normal | Anti-Shock | Silent in every group, one row per base mode; a variant
-// the E-M1 does not have (Anti-Shock Sequential H) stays an empty cell
-const driveGrid = driveGridFor(caps.drive.groups);
+// The drive model comes from the connection's own list (Wi-Fi strings, USB codes), never from a hand-written grid
+let driveM, driveOptions, driveShort, driveGrid;
+function setDriveModel(c) {
+  driveM = driveModel(PROPS[c].drivemode);
+  driveOptions = driveM.options.map((o) => ({ value: o.value, label: o.label, short: o.short, icon: o.icon, caption: o.short }));
+  driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]));
+  driveGrid = driveM.groups.map((g) => g.values);
+  states.drive.setStops(driveM.options.map((o) => o.value));
+  states.drive.confirm(driveM.options.find((o) => o.kind === "single" && o.style === "normal")?.value ?? null);
+  driveTimer.setTimerValues(driveM.timerValues);
+}
 const pictureVals = caps.picture.groups.flatMap((g) => g.values);
 // App self-timer (as on main): a countdown in the app, then the normal capture; locked while the drive is a camera timer
-const driveTimer = createAppTimer(states.drive, caps.drive.groups);
+const driveTimer = createAppTimer(states.drive, []);
+setDriveModel(conn);
 // No self-timer in movie (main: manual p.42/57): the timer control is hidden there
-const gateTimer = () => { driveTimer.gated = caps.modes.gating.no_drive_in.includes(mode); if (driveTimer.gated) driveTimer.cancel(); ucp.render?.(); fullCtl?.render(); };
+// Shutter list by mode: BULB / LIVE TIME / LIVECOMP only in M (principle 7, page `skip`); the scales are rebuilt when it changes
+function syncShutter() {
+  const stops = stopsFor("shutter", shutterStops(propsFor(conn, mode)));
+  if (stops.length === states.shutter.stops.length) return;
+  states.shutter.setStops(stops);
+  shutterScale?.setStops(stops);
+  ucp.refreshInstrument?.();
+}
+const gateTimer = () => { syncShutter(); driveTimer.gated = caps.modes.gating.no_drive_in.includes(mode); if (driveTimer.gated) driveTimer.cancel(); ucp.render?.(); fullCtl?.render(); };
 const MODES = ["iAuto", "P", "A", "S", "M", "ART", "movie"].map((v) => ({ value: v, label: caps.modes.labels[v], short: { iAuto: "iA", movie: "Mov" }[v] || caps.modes.labels[v] }));
 const modeInfo = () => ({ label: caps.modes.labels[mode], short: MODES.find((m) => m.value === mode).short, state: conn === "wifi" ? "settable" : "readonly" });
 const tilesFor = (c, m = "M") => [
@@ -385,7 +408,7 @@ const recordTile = { key: "record", label: caps.record.label, state: states.reco
     groups: caps.record.groups.map((g) => [...g.values.map((v) => v.value), ...Array(Math.max(0, 4 - g.values.length)).fill(null)]), columns: 4,
     display: (op) => ({ big: op.short, sub: op.label }) } };
 // ART filter over USB: the camera reports ART as P (d006), so the filter is Wi-Fi only in practice; read only here
-const settableFor = (c, m) => (c === "usb" ? caps.modes[m].filter((k) => k !== "art") : caps.modes[m]);
+const settableFor = (c, m) => propsSettable(propsFor(c, m));
 // Over Wi-Fi the camera reports no record mode: a muted read-only "\u2014" (Codex decision 2026-11-29), not hidden
 const recordReadonly = { key: "record", label: caps.record.label, readonly: true };
 const footerFor = (c, m) => ({ record: ["P", "A", "S", "M"].includes(m) ? (c === "usb" ? recordTile : recordReadonly) : null,
@@ -446,10 +469,11 @@ store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
 ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
 
 // Sample controls (QA tools of the page): mode dial, connection, device, labels. None of them sends anything.
-segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], settableFor(conn, m), tilesFor(conn, m)); ucp.setFooter(footerFor(conn, m)); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${caps.modes[m].join(", ") || "nothing"} (gallery only, no camera command)`); });
+segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], settableFor(conn, m), tilesFor(conn, m)); ucp.setFooter(footerFor(conn, m)); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${settableFor(conn, m).join(", ") || "nothing"} (gallery only, no camera command)`); });
 segButtons($("#connSeg"), (c) => {
   conn = c;
   driveTimer.cancel();
+  setDriveModel(c);
   ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), footer: footerFor(c, mode), settable: settableFor(c, mode) });
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);

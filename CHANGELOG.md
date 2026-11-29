@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Design system wiring steps 1-2: `ds/adapter.js` turns the server's `/api/props` shape (Wi-Fi strings, USB codes plus names) into the design's capabilities; visibility rules equal the page's FEATURES (tested against index.html), long exposures only in M, drive grid and camera timers from the connection's own list; the gallery reads them through it (REQ-D06).
 - Design system: Picture Mode selector in the SCP (camera `colortone` list: 10 picture modes and 14 art filters, Figma icons where they exist) (REQ-D06).
 - Design system after Codex' review decisions: selector return (stay open on a new option, tap on the confirmed one or Back closes), timer duration breathing in the shutter, record mode read-only on Wi-Fi, Anti-Shock / Silent timer icons, watch pager (swipe, dots, close), Partial Color ring with 18 steps under the ART filter (REQ-D06, REQ-F42).
 - Design system review fixes: the app timer stops when write permission ends, on a connection change and when the drive turns into a camera self-timer; ART filter Wi-Fi only (USB reports ART as P); record-mode labels in the manual's terms with inferred values marked; Picture Mode tile only in P/A/S/M; footer reading order; Up/Down in fixed grids move by row (REQ-D06).

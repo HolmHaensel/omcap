@@ -456,6 +456,17 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 - Watch (Holm 2026-11-29): the setting screen is frameless and full screen (no app header, no panel frame or side padding), so the value and its scale show at once and the positions row is the only part that scrolls; no Full View toggle (header and Full View); the watch changes its states by its own gesture
   (open, Codex): until it exists the watch cannot leave Full View or reach mode, ISO and WB from the UI (the gallery's view buttons and the audit enter the panel screen through the store); not final for main without it. Rail and Full View: Timer | Capture | Voice grouped at the centre without labels; a set timer shows
   its seconds ("2 s", "12 s", the countdown) in place of the glyph, left of the shutter.
+- **Adapter (wiring steps 1-2, Holm 2026-11-29; `ds/adapter.js`, tests `tests/ds/adapter.test.mjs`):** the design reads
+  capabilities from the server's `/api/props` shape (`key -> {value, writable, enum, names?}`, same on both connections)
+  instead of hand-written lists. USB values are numeric codes with `names`, Wi-Fi values are strings without: the design
+  keys on the LABEL ("Silent Sequential H"), sends the raw code back. `driveModel` builds the Normal | Anti-Shock | Silent
+  grid and the camera timer set from the connection's own drive list (USB sample: the pattern-derived 17 values, not read
+  from a camera), `pictureModel` / `artModel` likewise, `settable(props)` gives the design keys the mode rules and the
+  camera's `writable` flag allow, `shutterStops` drops BULB / LIVE TIME / LIVECOMP outside M (principle 7). `SHOW` is the
+  page's `FEATURES.show` ported; a test evaluates the page's own FEATURES over every mode, movie sub-mode, Focus Stacking,
+  picture mode and card state (about 14,000 comparisons) so the two cannot drift. Colour-ring rules are not compared until the
+  branch is rebased on `main`. Over USB iAUTO and ART read as P (`d006`), so the gallery's USB + iAUTO / ART states follow P.
+  Fixtures: `ds/fixtures/props-wifi.json` (from `camera/desclist.xml`), `props-usb.json` (shape from `usb_camera.py`).
 - Picture Mode (Holm 2026-11-29): the SCP Picture Mode tile (P/A/S/M, hidden in iAUTO / movie, replaced by the ART filter in ART)
   opens a selector with the camera's `colortone` list: i-Enhance, Vivid, Natural, Muted, Portrait, Monotone, Custom,
   e-Portrait, Underwater, Color Creator, then the 14 art filters (ART 1-14, as on main; grid 5 columns, 3 when narrow). Icons:

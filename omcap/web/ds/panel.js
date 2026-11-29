@@ -43,13 +43,15 @@ export const APP_TIMER = ["0", "2", "12"];
  * and a countdown whose drive turned into a camera self-timer is cancelled instead of firing (no double delay).
  */
 export function createAppTimer(driveState, groups = []) {
-  const camTimers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
+  let camTimers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
   let sec = 0;
   let id = null;
   const subs = new Set();
   const emit = () => subs.forEach((f) => f());
   const api = {
     gated: false,
+    /** The camera's own self-timer values (they differ per connection: Wi-Fi strings, USB codes). */
+    setTimerValues(vals) { camTimers = new Set([...vals].map(String)); emit(); },
     remaining: 0,
     get running() { return id !== null; },
     locked: () => !!driveState && camTimers.has(String(driveState.shown)),
@@ -565,6 +567,8 @@ export function mountControlPanel(host, opts) {
       active = k;
       render();
     },
+    /** The open instrument is rebuilt (its value list changed, e.g. the shutter list after a mode change). */
+    refreshInstrument() { shown?.api.destroy(); shown = null; render(); },
     /** SCP: close the instrument, the overview stays. QCP: nothing to close (one position is always open). */
     close() {
       if (o.panel === "qcp") return;
