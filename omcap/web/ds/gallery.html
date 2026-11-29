@@ -184,7 +184,7 @@
 <script type="module">
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
-import { mountControlPanel, mountFullControls, createAppTimer } from "/ds/panel.js";
+import { mountControlPanel, mountFullControls, createAppTimer, driveGridFor } from "/ds/panel.js";
 import { auditLayout, summarize } from "/ds/audit.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
@@ -339,12 +339,7 @@ const driveOptions = caps.drive.groups.flatMap((g) => g.values).map((v) => ({ va
 const driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]));
 // Drive grid (Holm 2026-11-29): columns Normal | Anti-Shock | Silent in every group, one row per base mode; a variant
 // the E-M1 does not have (Anti-Shock Sequential H) stays an empty cell
-const driveGrid = caps.drive.groups.map((g) => {
-  const vs = g.values.map((v) => v.value);
-  const base = (v) => v.replace(/^(lowvib|silent)-/, "");
-  const col = (v) => (v.startsWith("lowvib-") ? 1 : v.startsWith("silent-") ? 2 : 0);
-  return [...new Set(vs.map(base))].flatMap((b) => [0, 1, 2].map((c) => vs.find((v) => base(v) === b && col(v) === c) ?? null));
-});
+const driveGrid = driveGridFor(caps.drive.groups);
 // App self-timer (as on main): a countdown in the app, then the normal capture; locked while the drive is a camera timer
 const driveTimer = createAppTimer(states.drive, caps.drive.groups);
 // No self-timer in movie (main: manual p.42/57): the timer control is hidden there
@@ -381,15 +376,17 @@ const recVals = caps.record.groups.flatMap((g) => g.values);
 const recordTile = { key: "record", label: caps.record.label, state: states.record, available: true,
   fmt: (st) => recVals.find((v) => v.value === st.shown)?.short ?? "\u2014",
   instrument: { kind: "selector", state: states.record, options: recVals.map((v) => ({ value: v.value, label: v.label, short: v.short })),
-    groups: caps.record.groups.map((g) => [...g.values.map((v) => v.value), null, null, null].slice(0, 4)), columns: 4,
+    groups: caps.record.groups.map((g) => [...g.values.map((v) => v.value), ...Array(Math.max(0, 4 - g.values.length)).fill(null)]), columns: 4,
     display: (op) => ({ big: op.short, sub: op.label }) } };
+// ART filter over USB: the camera reports ART as P (d006), so the filter is Wi-Fi only in practice; read only here
+const settableFor = (c, m) => (c === "usb" ? caps.modes[m].filter((k) => k !== "art") : caps.modes[m]);
 const footerFor = (c, m) => ({ record: c === "usb" && ["P", "A", "S", "M"].includes(m) ? recordTile : null,
   right: m === "movie" ? "24:13 left" : "842 shots" });
 const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : null }); // Wi-Fi: no Kelvin property
 
 const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
-  connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: caps.modes[mode], values: valuesFor(conn),
+  connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: settableFor(conn, mode), values: valuesFor(conn),
   timer: driveTimer, modes: MODES, art: { state: states.art, options: caps.art.values }, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
   onModeApply: (v) => applyMode(v),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel,
@@ -409,7 +406,7 @@ function applyMode(v) {
     if (refuse) { $("#simRefuse").checked = false; log(`camera(sim) -> takemode: refused, stays ${mode}`); ucp.modeFailed(); return; }
     mode = v;
     gateTimer();
-    ucp.setMode(caps.modes.labels[v], caps.modes[v], tilesFor(conn, v));
+    ucp.setMode(caps.modes.labels[v], settableFor(conn, v), tilesFor(conn, v));
     ucp.setFooter(footerFor(conn, v));
     fullCtl.setMode(modeInfo());
     log(`camera(sim) -> takemode = ${v}  (confirmed readback; positions recomputed)`);
@@ -441,10 +438,11 @@ store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
 ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
 
 // Sample controls (QA tools of the page): mode dial, connection, device, labels. None of them sends anything.
-segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], caps.modes[m], tilesFor(conn, m)); ucp.setFooter(footerFor(conn, m)); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${caps.modes[m].join(", ") || "nothing"} (gallery only, no camera command)`); });
+segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], settableFor(conn, m), tilesFor(conn, m)); ucp.setFooter(footerFor(conn, m)); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${caps.modes[m].join(", ") || "nothing"} (gallery only, no camera command)`); });
 segButtons($("#connSeg"), (c) => {
   conn = c;
-  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), footer: footerFor(c, mode) });
+  driveTimer.cancel();
+  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), footer: footerFor(c, mode), settable: settableFor(c, mode) });
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);
   fullCtl.setMode(modeInfo());

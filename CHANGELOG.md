@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Design system review fixes: the app timer stops when write permission ends, on a connection change and when the drive turns into a camera self-timer; ART filter Wi-Fi only (USB reports ART as P); record-mode labels in the manual's terms with inferred values marked; Picture Mode tile only in P/A/S/M; footer reading order; Up/Down in fixed grids move by row (REQ-D06).
 - Design system: watch without Full View toggle; timer seconds left of the shutter, Timer and Voice grouped close to it (REQ-D06).
 - Design system: ART mode with the ART filter selector (15 camera filters incl. ART BKT, Figma icons) in QCP position 1 and as the SCP tile (REQ-D06).
 - Design system: rail / Full View Timer is the app countdown of main (Off, 2 s, 12 s; no camera write, locked while the drive is a camera self-timer); drive selector as one grid Normal | Anti-Shock | Silent; Record mode selector in the SCP footer over USB in P/A/S/M (REQ-D06).

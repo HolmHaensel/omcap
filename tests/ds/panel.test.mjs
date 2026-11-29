@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, stopsFor } from "../../omcap/web/ds/precision.js";
-import { qcpSlots, valueRole, createAppTimer, densityFor } from "../../omcap/web/ds/panel.js";
+import { qcpSlots, valueRole, createAppTimer, driveGridFor, densityFor } from "../../omcap/web/ds/panel.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
 
@@ -116,4 +116,29 @@ test("shooting mode selector: a tap on the current mode sends nothing; send/conf
   // refused: the current mode stays
   s.request("S"); s.send(); s.fail("refused");
   assert.equal(s.shown, "A");
+});
+
+test("drive grid: Normal | Anti-Shock | Silent per row, the missing Anti-Shock Sequential H is an empty cell, no value invented", () => {
+  const g = driveGridFor(FX.drive.groups);
+  assert.deepEqual(g[1], ["continuous-H", null, "silent-continuous-H", "continuous-L", "lowvib-continuous-L", "silent-continuous-L"]);
+  const all = FX.drive.groups.flatMap((x) => x.values.map((v) => v.value));
+  assert.deepEqual(g.flat().filter(Boolean).sort(), [...all].sort());
+  for (const row of g) assert.equal(row.length % 3, 0);
+});
+
+test("app timer: a countdown whose drive turned into a camera self-timer is cancelled, not fired", (tt) => {
+  tt.mock.timers.enable({ apis: ["setInterval"] });
+  const st = drive("normal");
+  const t = createAppTimer(st, FX.drive.groups);
+  t.cycle();
+  let fired = 0;
+  t.start(() => fired++);
+  st.confirm("selftimer");
+  tt.mock.timers.tick(3000);
+  assert.equal(fired, 0);
+  assert.equal(t.running, false);
+});
+
+test("record mode fixture: every group fits the 4-column grid (no silent cut)", () => {
+  for (const g of FX.record.groups) assert.ok(g.values.length <= 4, g.key);
 });

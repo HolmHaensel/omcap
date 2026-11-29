@@ -779,6 +779,23 @@ export function mountSelector(host, opts) {
     engine.wheel(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, "wheel");
   }, { passive: false });
   row.addEventListener("keydown", (e) => {
+    // A fixed grid (columns): Up / Down go to the option above / below in the same column, gaps skipped
+    if (o.columns && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      const c = btns[engine.index].getBoundingClientRect();
+      const dir = e.key === "ArrowDown" ? 1 : -1;
+      let best = -1, bd = Infinity;
+      btns.forEach((b, i) => {
+        const r = b.getBoundingClientRect();
+        const dy = (r.top - c.top) * dir;
+        if (dy <= 2) return;
+        const d = dy * 4 + Math.abs(r.left - c.left);
+        if (d < bd) { bd = d; best = i; }
+      });
+      if (best >= 0) engine.jump(best, "key");
+      btns[engine.index].focus();
+      return;
+    }
     const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!k) return;
     e.preventDefault();

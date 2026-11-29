@@ -100,19 +100,14 @@
 .qp-scp-tile-value { font: var(--qp-body); text-align: center; overflow-wrap: anywhere; }
 .qp-scp-tile.unavailable { color: var(--qp-disabled); cursor: not-allowed; } /* no frame: disabled token, "—" */
 .qp-scp-tile.selected, .qp-scp-expo-item.selected .qp-scp-expo-value, .qp-scp-expo-item.selected .qp-param-label { color: var(--qp-accent); }
-.qp-scp-foot { display: flex; justify-content: space-between; padding-top: 18px; font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); } /* same type as the header status */
+.qp-scp-foot { display: flex; justify-content: space-between; padding-top: 18px; align-items: center; font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); } /* same type as the header status */
 /* Record mode in the footer (USB, P/A/S/M): opens its selector; the text keeps the footer type, the target is 44 px */
-.qp-scp-foot { align-items: center; }
-.qp-scp-foot-record { order: -1; min-height: var(--qp-touch); padding: 0 8px 0 0; margin: -12px 0; border: 0; background: none;
+.qp-scp-foot-record { min-height: var(--qp-touch); padding: 0 8px 0 0; margin: -12px 0; border: 0; background: none;
   color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; text-align: left; }
 .qp-scp-foot-record.selected { color: var(--qp-accent); }
 .qp-scp-foot-record:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; border-radius: 4px; }
 .qp-ucp[data-writable="false"] .qp-scp-foot-record { cursor: default; }
 .qp-scp-foot > span[hidden], .qp-scp-foot-record[hidden] { display: none; }
-.qp-selector-group[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-/* ART filters: 5 x 3 (ART 1-5, 6-10, 11-14 + ART BKT); 3 columns when narrow */
-.qp-selector-group[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-@container (max-width: 340px) { .qp-selector-group[data-cols="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* Precision Color Controls V9 */
 .qp-color { position: relative; width: 260px; max-width: 100%; aspect-ratio: 1; touch-action: none; user-select: none; color: var(--qp-text); }
@@ -221,8 +216,12 @@
 .qp-selector-group[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @container (max-width: 300px) { .qp-selector-group[data-count="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .qp-selector-group .qp-option-caption { white-space: normal; text-align: center; overflow-wrap: anywhere; }
-/* Fixed columns (drive: Normal | Anti-Shock | Silent): every group the same grid, gaps keep their cell */
+/* Fixed columns (mountSelector columns): every group the same grid, gaps keep their cell. Drive 3 (Normal | Anti-Shock |
+   Silent), record mode 4 (L F | L N | M N | S N), ART filters 5 x 3 (3 columns when narrow) */
 .qp-selector-group[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.qp-selector-group[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.qp-selector-group[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@container (max-width: 340px) { .qp-selector-group[data-cols="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .qp-option-gap { min-height: var(--qp-touch); }
 .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .qp-wb-selector .qp-selector-group[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -356,7 +355,6 @@
   color: var(--qp-text); background: color-mix(in srgb, var(--qp-ground) 62%, transparent); font: var(--qp-label-l); }
 .qp-round:disabled { color: var(--qp-disabled); cursor: default; }
 .qp-round.on { color: var(--qp-accent); }
-.qp-round.qp-state-pending { opacity: .55; }
 .qp-round:focus-visible, .qp-fullctl .qp-capture:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 3px; }
 .qp-fullctl { inset: 0; pointer-events: none; }
 .qp-shell[data-view="full"] .qp-stage { touch-action: none; } /* pinch zoom needs the raw touch events */

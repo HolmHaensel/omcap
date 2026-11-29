@@ -619,7 +619,8 @@
     "aspect",
     "is",
     "face",
-    "stack"
+    "stack",
+    "picture"
    ],
    "no_drive_in": [
     "movie"
@@ -813,7 +814,7 @@
   }
  },
  "record": {
-  "_source": "USB d00d Record mode (E-M1 manual p.72), read and write camera-tested 2026-11-13 (RAW, LF, LN, LN+RAW, MN); SN and LF/MN/SN+RAW inferred (out/research/usb_value_mapping.md). Wi-Fi: no command (HANDOVER parity table). Shown only in P/A/S/M as on main (index.html FEATURES recordmode). The sizes behind M and S are set on the camera (p.72); the app only sees the code.",
+  "_source": "USB d00d Record mode (E-M1 manual p.72), camera-tested 2026-11-13: 32 RAW, 257 LF, 258 LN, 259 MN, 290 LN+RAW; 260 SN, 289 LF+RAW, 291 MN+RAW, 292 SN+RAW are inferred by pattern (out/research/usb_value_mapping.md). Wi-Fi: no command. Shown only in P/A/S/M as on main. Labels use the manual's size/compression letters (L/M/S, F/N) and RAW+JPEG; the sizes behind M and S are set on the camera (p.72).",
   "label": "Record mode",
   "default": "290",
   "groups": [
@@ -824,48 +825,48 @@
      {
       "value": "257",
       "short": "LF",
-      "label": "Large Fine"
+      "label": "L F"
      },
      {
       "value": "258",
       "short": "LN",
-      "label": "Large Normal"
+      "label": "L N"
      },
      {
       "value": "259",
       "short": "MN",
-      "label": "Middle Normal"
+      "label": "M N"
      },
      {
       "value": "260",
       "short": "SN",
-      "label": "Small Normal"
+      "label": "S N (inferred)"
      }
     ]
    },
    {
     "key": "jpeg-raw",
-    "label": "JPEG + RAW",
+    "label": "RAW+JPEG",
     "values": [
      {
       "value": "289",
       "short": "LF+RAW",
-      "label": "Large Fine + RAW"
+      "label": "L F + RAW (inferred)"
      },
      {
       "value": "290",
       "short": "LN+RAW",
-      "label": "Large Normal + RAW"
+      "label": "L N + RAW"
      },
      {
       "value": "291",
       "short": "MN+RAW",
-      "label": "Middle Normal + RAW"
+      "label": "M N + RAW (inferred)"
      },
      {
       "value": "292",
       "short": "SN+RAW",
-      "label": "Small Normal + RAW"
+      "label": "S N + RAW (inferred)"
      }
     ]
    },
@@ -883,7 +884,7 @@
   ]
  },
  "art": {
-  "_source": "Wi-Fi artfilter enum (camera/desclist.xml), getset; names as index.html ART_NAMES (E-M1 manual, Art filters ART 1-14, ART BKT = art bracketing). Parity: Wi-Fi yes; USB prepared (colortone d0cf), untested in ART mode. Icons Figma 24:156-24:208, 24:108.",
+  "_source": "Wi-Fi artfilter enum (camera/desclist.xml), getset; names as index.html ART_NAMES (E-M1 manual p.44: ART 1-14, ART BKT). Over USB the art filters sit in d010 (usb_camera.py), but the camera reports ART as P over USB (d006), so the ART filter is Wi-Fi only in practice (read only on USB in the gallery). Icons Figma 24:156-24:208, 24:108.",
   "label": "Art filter",
   "default": "popart",
   "values": [

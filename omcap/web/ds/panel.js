@@ -19,6 +19,19 @@ const EXPO = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p]));
 // app timer is locked, so two delays never run one after the other.
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Drive selector grid (Holm 2026-11-29): per group one row per base mode, columns Normal | Anti-Shock | Silent; a
+ * variant the camera does not list (E-M1: Anti-Shock Sequential H) is null, an empty cell. Never invents a value.
+ */
+export function driveGridFor(groups) {
+  const base = (v) => v.replace(/^(lowvib|silent)-/, "");
+  const col = (v) => (v.startsWith("lowvib-") ? 1 : v.startsWith("silent-") ? 2 : 0);
+  return groups.map((g) => {
+    const vs = g.values.map((v) => String(v.value));
+    return [...new Set(vs.map(base))].flatMap((b) => [0, 1, 2].map((c) => vs.find((v) => base(v) === b && col(v) === c) ?? null));
+  });
+}
+
 export const APP_TIMER = ["0", "2", "12"];
 /**
  * createAppTimer(driveState, groups): one app timer shared by the rail and the Full View controls.
@@ -26,6 +39,8 @@ export const APP_TIMER = ["0", "2", "12"];
  *   locked()   the camera drive is one of its self-timers (group key "timer"): the app timer is off and disabled
  *   gated      the mode hides it (movie, as on main: no self-timer in Movie mode, manual p.42/57)
  *   start(fire) count down, then fire(); cancel() stops; remaining (s) while running; subscribe(fn) for redraws
+ * The owner cancels it on teardown, disconnect and connection change; the views cancel it when write permission ends,
+ * and a countdown whose drive turned into a camera self-timer is cancelled instead of firing (no double delay).
  */
 export function createAppTimer(driveState, groups = []) {
   const camTimers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
@@ -47,7 +62,10 @@ export function createAppTimer(driveState, groups = []) {
       id = setInterval(() => {
         api.remaining -= 1;
         if (api.remaining > 0) { emit(); return; }
-        clearInterval(id); id = null; api.remaining = 0; emit(); fire();
+        clearInterval(id); id = null; api.remaining = 0;
+        const ok = !api.locked() && !api.gated;
+        emit();
+        if (ok) fire();
       }, 1000);
       emit();
       return true;
@@ -58,9 +76,9 @@ export function createAppTimer(driveState, groups = []) {
   return api;
 }
 /** Capture with the app timer: a running countdown is cancelled by the next tap; otherwise count down or shoot now. */
-function captureTap(timer, onAction) {
+function captureTap(timer, onAction, writable = () => true) {
   if (timer?.running) { timer.cancel(); onAction?.("timer-cancel"); return; }
-  if (timer && !timer.gated && timer.isOn()) { timer.start(() => onAction?.("capture")); onAction?.("timer-start"); return; }
+  if (timer && !timer.gated && timer.isOn()) { timer.start(() => { if (writable()) onAction?.("capture"); }); onAction?.("timer-start"); return; }
   onAction?.("capture");
 }
 const TIMER_LOCKED = "A camera self-timer is set in Sequential shooting/Self-timer";
@@ -215,7 +233,9 @@ export function mountControlPanel(host, opts) {
   recBtn.type = "button";
   recBtn.dataset.key = "record";
   recBtn.addEventListener("click", () => api.open("record"));
-  foot.append(el("span"), el("span", "qp-num"), recBtn);
+  const footLeft = el("span");
+  const footRight = el("span", "qp-num");
+  foot.append(recBtn, footLeft, footRight);
   root.append(head, sub, body, foot, bar); // the capture bar is always last: same place on both levels
 
   let active = null;     // key of the open instrument (QCP: always one; SCP: null = overview only)
@@ -457,9 +477,9 @@ export function mountControlPanel(host, opts) {
     }
     foot.hidden = o.panel !== "scp";
     const rec = o.footer?.record;
-    foot.children[0].hidden = !!rec;
-    foot.children[0].textContent = rec ? "" : o.footer?.left ?? "";
-    foot.children[1].textContent = o.footer?.right ?? "";
+    footLeft.hidden = !!rec;
+    footLeft.textContent = rec ? "" : o.footer?.left ?? "";
+    footRight.textContent = o.footer?.right ?? "";
     recBtn.hidden = !rec;
     if (rec) {
       const text = rec.fmt ? rec.fmt(rec.state) : rec.state?.shown ?? UNKNOWN;
@@ -595,7 +615,7 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
   host?.appendChild(bar);
   let writable = true;
   tBtn.addEventListener("click", () => { if (writable && timer) { feedback?.pulse("tap"); timer.cycle(); } });
-  cap.addEventListener("click", () => { if (writable) captureTap(timer, onAction); });
+  cap.addEventListener("click", () => { if (writable) captureTap(timer, onAction, () => writable); });
   const unsub = timer?.subscribe(() => render());
   vBtn.addEventListener("click", () => onAction?.("voice")); // Photo Coach has its own approval contract; not a camera write
   function render() {
@@ -616,7 +636,7 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
   return {
     el: bar, render,
     /** Without write permission the timer and capture are disabled; Voice stays (it is not a camera write). */
-    setWritable(on) { writable = !!on; render(); },
+    setWritable(on) { writable = !!on; if (!writable) timer?.cancel(); render(); },
     setVoiceLabel(t) { vBtn.querySelector(".qp-rail-label").textContent = t; },
     destroy() { unsub?.(); bar.remove(); },
   };
@@ -706,7 +726,7 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) host.addEventListener(ev, up, sig);
 
   tBtn.addEventListener("click", () => { if (writable && timer) { feedback?.pulse("tap"); timer.cycle(); } });
-  cap.addEventListener("click", () => { if (writable) captureTap(timer, onAction); });
+  cap.addEventListener("click", () => { if (writable) captureTap(timer, onAction, () => writable); });
   const unsub = timer?.subscribe(() => render());
   const tNum = el("span", "qp-fullctl-timer-s qp-num");
   tBtn.appendChild(tNum);
@@ -736,7 +756,7 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
   render();
   return {
     el: root, render,
-    setWritable(on) { writable = !!on; render(); },
+    setWritable(on) { writable = !!on; if (!writable) timer?.cancel(); render(); },
     setConnection(k) { conn = k; render(); },
     setMode(m) { modeInfo = m; render(); },
     destroy() { clearTimeout(chipTimer); unsub?.(); ac.abort(); root.remove(); },
