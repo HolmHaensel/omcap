@@ -335,6 +335,14 @@ function selectorTile(key, list, state, extra = {}) {
 }
 const driveOptions = caps.drive.groups.flatMap((g) => g.values).map((v) => ({ value: v.value, label: v.label, short: v.short, icon: v.icon, caption: v.short }));
 const driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]));
+// Drive grid (Holm 2026-11-29): columns Normal | Anti-Shock | Silent in every group, one row per base mode; a variant
+// the E-M1 does not have (Anti-Shock Sequential H) stays an empty cell
+const driveGrid = caps.drive.groups.map((g) => {
+  const vs = g.values.map((v) => v.value);
+  const base = (v) => v.replace(/^(lowvib|silent)-/, "");
+  const col = (v) => (v.startsWith("lowvib-") ? 1 : v.startsWith("silent-") ? 2 : 0);
+  return [...new Set(vs.map(base))].flatMap((b) => [0, 1, 2].map((c) => vs.find((v) => base(v) === b && col(v) === c) ?? null));
+});
 const driveTimer = createDriveTimer(states.drive, caps.drive.groups, caps.drive.default);
 // The drive setting is hidden in movie (and under Focus Stacking, not in the sample): the timer controls go with it
 const gateTimer = () => { driveTimer.gated = caps.modes.gating.no_drive_in.includes(mode); ucp.render?.(); fullCtl?.render(); };
@@ -347,7 +355,7 @@ const tilesFor = (c, m = "M") => [
   selectorTile("metering", caps.selectors.metering, states.metering),
   { key: "drive", icon: "drive", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", // manual p.57
     state: states.drive, fmt: (s) => driveShort[s.value] || s.label,
-    instrument: { kind: "selector", state: states.drive, options: driveOptions, groups: caps.drive.groups.map((g) => g.values.map((v) => v.value)),
+    instrument: { kind: "selector", state: states.drive, options: driveOptions, groups: driveGrid, columns: 3,
       display: (op) => ({ big: op.short || op.label, sub: op.short && op.short !== op.label ? op.label : "" }) } },
   { key: "flash", icon: "flash", value: "Off", label: "FLASH" },
   { key: "aspect", icon: "aspect", label: "ASPECT RATIO", state: states.aspect, fmt: (s) => s.label,

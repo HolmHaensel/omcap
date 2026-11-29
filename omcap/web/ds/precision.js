@@ -656,6 +656,8 @@ export function mountAxis(host, opts) {
  *               and icon:false where the large value already says what the glyph would (WB AUTO)
  *   groups:     optional [[value, ...], ...]: semantic groups shown as separate rows (WB presets / custom WB);
  *               the detent order stays the camera order
+ *   columns:    optional fixed column count for every group; groups are then laid out cell by cell and null in a
+ *               group is an empty cell (drive: Normal | Anti-Shock | Silent, a missing variant stays a gap)
  * A categorical selector has no scale ticks: the active option is amber with a short underline.
  */
 export function mountSelector(host, opts) {
@@ -675,9 +677,12 @@ export function mountSelector(host, opts) {
   const groupRows = (o.groups || []).map((g) => {
     const r = el("div", "qp-selector-group");
     r.setAttribute("role", "group");
-    r.dataset.count = g.length;
+    if (o.columns) {
+      r.dataset.cols = o.columns;
+      g.forEach((v, k) => { if (v === null) { const gap = el("span", "qp-option-gap"); gap.style.order = k; gap.setAttribute("aria-hidden", "true"); r.appendChild(gap); } });
+    } else r.dataset.count = g.length;
     row.appendChild(r);
-    return { r, values: new Set(g.map(String)) };
+    return { r, values: new Set(g.filter((v) => v !== null).map(String)), at: new Map(g.map((v, k) => [String(v), k])) };
   });
   root.append(head, row);
   host.appendChild(root);
@@ -695,7 +700,9 @@ export function mountSelector(host, opts) {
     else b.appendChild(el("span", "qp-option-text", op.short || op.label));
     if ("caption" in op) b.appendChild(el("span", "qp-option-caption qp-num", op.caption || ""));
     b.appendChild(el("span", "qp-option-mark"));
-    (groupRows.find((g) => g.values.has(String(s.value)))?.r || groupRows[groupRows.length - 1]?.r || row).appendChild(b);
+    const gr = groupRows.find((g) => g.values.has(String(s.value)));
+    if (gr && o.columns) b.style.order = gr.at.get(String(s.value));
+    (gr?.r || groupRows[groupRows.length - 1]?.r || row).appendChild(b);
     return b;
   });
 

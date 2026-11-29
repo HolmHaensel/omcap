@@ -204,6 +204,9 @@
 .qp-selector-group[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @container (max-width: 300px) { .qp-selector-group[data-count="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .qp-selector-group .qp-option-caption { white-space: normal; text-align: center; overflow-wrap: anywhere; }
+/* Fixed columns (drive: Normal | Anti-Shock | Silent): every group the same grid, gaps keep their cell */
+.qp-selector-group[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.qp-option-gap { min-height: var(--qp-touch); }
 .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .qp-wb-selector .qp-selector-group[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @container (max-width: 470px) { .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

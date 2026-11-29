@@ -247,7 +247,7 @@ export function mountControlPanel(host, opts) {
     const t = tile(k);
     const ins = t?.instrument;
     if (ins?.kind === "selector" && t.available) {
-      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, groups: ins.groups, label: t.label.toUpperCase(),
+      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, groups: ins.groups, columns: ins.columns, label: t.label.toUpperCase(),
         feedback: o.feedback, detent: o.detent, display: ins.display || ((op) => ({ big: op.short || op.label, sub: "" })),
         onRequest: req(k) });
       if (ins.note) instHost.appendChild(el("p", "qp-ucp-note", ins.note));

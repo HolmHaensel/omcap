@@ -390,7 +390,7 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   placeholder "—" (e.g. Tone); unsupported on this connection = not shown (USB-only tiles on Wi-Fi). Without write
   permission (`writable: false`, the server without `--allow-write`): READ ONLY in the local header, every value in
   the read-only token, no selection accent, instruments visible but inert, AF and Capture disabled (Full View: timer,
-  capture, zoom too), Review stays. SCP tile labels are strictly on or off (Holm 2026-11-29; was: labels only where
+  capture, zoom too), Review stays. Drive selector grid (Holm 2026-11-29): every group in three columns Normal | Anti-Shock | Silent, one row per base mode (Single; Seq. H, Seq. L; Timer, Custom); Anti-Shock Sequential H does not exist on the E-M1 and stays an empty cell (`mountSelector` option `columns`, null = gap). SCP tile labels are strictly on or off (Holm 2026-11-29; was: labels only where
   the value alone is ambiguous). Open: Flash / Face Priority / Focus Stacking / S-IS all read "Off" and rely on the icon
   when labels are off (qa-checker); test the icons-only reading before 1.0. Astro Red audit in the browser: every computed colour of the frame,
   the panel and the reference states is red-dominant or black (the live image is not tinted). The twelve reference
