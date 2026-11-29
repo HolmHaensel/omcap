@@ -1352,7 +1352,8 @@ def _read_slots_locked():
                 slots.append(hsl.neutral_profile("COLOR%d" % (len(slots) + 1)))
             return slots[:3]
         except (ValueError, OSError, json.JSONDecodeError, TypeError):
-            pass
+            with contextlib.suppress(OSError):
+                os.replace(path, path + ".bad")
     return [hsl.neutral_profile("COLOR%d" % (i + 1)) for i in range(3)]
 
 
@@ -1463,6 +1464,11 @@ def hsl_apply(name, profile, tiff=False, intensity=1.0, auto_bright=False):
     return {"name": out, "tiff": res_tif, "source": os.path.basename(src)}
 
 
+def _hsl_auto_snapshot():
+    with _hsl_store_lock:
+        return dict(hsl_auto)
+
+
 def hsl_out_path(name):
     p = os.path.join(HSL_OUT, os.path.basename(name))
     if not os.path.isfile(p):
@@ -1472,8 +1478,7 @@ def hsl_out_path(name):
 
 def hsl_auto_run(dest):
     """After a save to the computer: extra _hsl.jpg in a background thread (errors go to state)."""
-    with _hsl_store_lock:
-        cfg = dict(hsl_auto)
+    cfg = _hsl_auto_snapshot()
 
     def run():
         try:
@@ -1727,6 +1732,7 @@ def public_state():
         # USB: True card, False none, None unknown (cached, not read on every tick); Wi-Fi: always None
         "card": getattr(cam, "card", None) if conn_type == "usb" else None,
         "transfer_error": state["transfer_error"], "hsl_error": hsl_auto["error"],
+        "hsl_auto": _hsl_auto_snapshot(),
         "take": now - state["take"] if state["take"] else None,
         "movie": now - state["movie"]["since"] if state["movie"] else None,
         # Wi-Fi: values with every live view frame (REQ-F29); USB: current focal length via PTP 0x1015 on d04a (REQ-F08)

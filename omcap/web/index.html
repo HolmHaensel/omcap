@@ -229,6 +229,8 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #gal img:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #hslDlg{width:min(1080px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:16px;overflow:auto}
 #hslDlg button,#hslDlg select{min-height:var(--touch)}
+#hslUndo,#hslRedo{min-width:var(--touch)}
+#hslBrightWrap,#hslTiffWrap{min-height:var(--touch);display:inline-flex;align-items:center;gap:6px}
 #hslDlg button[aria-pressed=true],#hslDlg button.on{background:var(--sel);border-color:var(--sel-line);color:#fff}
 #hslDlg button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .hsl-hdr{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
@@ -649,10 +651,10 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     </div>
     <div id="svInfo" class="mut"></div>
     <div class="row">
-      <label><input type="checkbox" id="hslAuto"> <span data-i18n="hsl.auto">Also save an HSL copy (PEN-F colours)</span></label>
+      <label><input type="checkbox" id="hslAuto"> <span data-i18n="hsl.auto">Also save an HSL copy (PEN-F colors)</span></label>
       <select id="hslAutoPreset"></select>
     </div>
-    <div class="mut hint" data-i18n="hsl.autoHint">HSL is the colour profile of the PEN-F camera. It makes a copy of your photo with other colours. Your original stays as it is. The copy is saved as ..._hsl.jpg in the folder out/hsl.</div>
+    <div class="mut hint" data-i18n="hsl.autoHint">HSL is the color profile of the PEN-F camera. It makes a copy of your photo with other colors. Your original stays as it is. The copy is saved as ..._hsl.jpg in the folder out/hsl.</div>
     <div id="trErr" class="warn"></div>
   </section>
   <section data-id="card" data-label="Playback" data-i18n-label="panel.card" data-feat="playback">
@@ -1440,6 +1442,8 @@ function mcpText(e){ // one MCP action in words, with the page's own names
   if(p==='mfdrive') return tr('mf.title')+' → '+tr('mf.'+b.direction+(b.step||1),null,b.direction+' '+(b.step||1));
   if(p==='staraf') return tr(b.action==='stop'?'mcp.starStop':'star.auto');
   if(p==='shoot'||(p==='take'&&b.action==='start')) return tr('mcp.shoot');
+  if(p==='hslauto') return tr('hsl.btn')+' → '+(b.enabled?(b.preset||'Neutral'):'Off');
+  if(p==='hsl') return tr('hsl.btn')+' → '+(b.profile||'Neutral');
   return p+(Object.keys(b).length?' '+Object.entries(b).map(([k,v])=>k+'='+v).join(' '):'');
 }
 function mcpControl(e){ // the control a user would have pressed for this action
@@ -1451,6 +1455,7 @@ function mcpControl(e){ // the control a user would have pressed for this action
   if(p==='mfdrive') return q('[data-mf="'+b.direction+':'+(b.step||1)+'"]');
   if(p==='staraf') return $('#starAuto');
   if(p==='shoot'||(p==='take'&&b.action==='start')) return $('#shoot');
+  if(p==='hslauto') return $('#hslAutoPreset');
   return null; // an AF field shows in the grid itself (the page reloads the AF area)
 }
 function markRemote(k,ms){remoteUntil[k]=Date.now()+ms; setTimeout(reRemote,ms+20); reRemote()}
@@ -1531,6 +1536,7 @@ async function tick(){
   $('#movStart').hidden=rec||trNoCard; $('#movStop').hidden=!rec; // a movie needs a card (USB without one: hidden)
   $('#movTime').textContent=rec?tr('movie.time',{t:clock(st.movie)}):'';
   $('#trErr').textContent=st.transfer_error||st.hsl_error||'';
+  if(st.hsl_auto) hslSyncAuto(st.hsl_auto);
   $('#recChip').hidden=!rec; $('#viewport').classList.toggle('rec',rec);
   if(rec) $('#recText').textContent=tr('movie.rec',{t:clock(st.movie)});
   const dc=$('#dropChip'); dc.hidden=!stale&&!gone; if(stale||gone) dc.textContent=gone||tr('lv.noSignal',{s:Math.round(st.lv_age)});
@@ -2366,6 +2372,7 @@ async function showShot(){
     }).catch(()=>{});
   }
   $('#vInfo').textContent=info;
+  $('#vHsl').hidden=!(s.files||[]).some(x=>/\.(jpe?g|orf)$/i.test(x.local||x.name));
   $('#vPrev').disabled=vIdx===0; $('#vNext').disabled=vIdx===vList.length-1;
   showInfo(s,token);
   const big=viewerUrl(f);
@@ -2652,11 +2659,11 @@ $('#hslTiles').addEventListener('click',e=>{const b=e.target.closest('button');i
 ['h','s','l'].forEach(c=>{const r=$('#hslR'+c);r.addEventListener('input',()=>{hslSetV(c,+r.value);hslRefresh(true)});r.addEventListener('change',hslCommit)});
 
 {
-  const wheel=$('#hslWheel');let drag=false,moved=false;
+  const wheel=$('#hslWheel');let drag=false,moved=false,sx=0,sy=0;
   const polar=e=>{const r=wheel.getBoundingClientRect(),k=430/r.width,x=(e.clientX-r.left)*k-215,y=(e.clientY-r.top)*k-215;return{d:Math.hypot(x,y),a:(Math.atan2(x,-y)*180/Math.PI+360)%360}};
   const dToS=d=>hslClamp(Math.round((d-HSL_RM)/HSL_RS),-7,7);
-  wheel.addEventListener('pointerdown',e=>{const p=polar(e);if(p.d<HSL_R0-30||p.d>HSL_RM+70)return;hslSel=Math.round(p.a/30)%12;drag=true;moved=false;wheel.setPointerCapture(e.pointerId);hslRefresh(false)});
-  wheel.addEventListener('pointermove',e=>{if(!drag)return;const p=polar(e);if(p.d>HSL_R0-10){moved=true;hslSetV('s',dToS(p.d));hslRefresh(true)}});
+  wheel.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;const p=polar(e);if(p.d<HSL_R0-30||p.d>HSL_RM+70)return;hslSel=Math.round(p.a/30)%12;drag=true;moved=false;sx=e.clientX;sy=e.clientY;wheel.setPointerCapture(e.pointerId);hslRefresh(false)});
+  wheel.addEventListener('pointermove',e=>{if(!drag)return;if(!moved&&Math.hypot(e.clientX-sx,e.clientY-sy)<4)return;const p=polar(e);if(p.d>HSL_R0-10){moved=true;hslSetV('s',dToS(p.d));hslRefresh(true)}});
   wheel.addEventListener('pointerup',wheel.onpointercancel=()=>{if(drag){drag=false;if(moved)hslCommit()}});
   wheel.addEventListener('keydown',e=>{
     const k=e.key;let ch=true,val=true;
@@ -2915,9 +2922,18 @@ $('#vHsl').onclick=async()=>{
   try{files=await api('/api/local')}catch{}
   const have=new Set(files.map(f=>f.name));
   const f=(s.files||[]).find(f=>have.has(f.local||f.name)&&/\.(jpe?g|orf)$/i.test(f.local||f.name));
-  if(f) hslOpen(f.local||f.name); else $('#vInfo').textContent=tr('hsl.notLocal');
+  if(f) hslOpen(f.local||f.name); else vReport(tr('hsl.notLocal'));
 };
 /* Optional: apply the profile on every save to the computer */
+function hslSyncAuto(a){
+  if(!a)return;
+  const changed=a.enabled!==hslAutoCfg.enabled||a.preset!==hslAutoCfg.preset||a.intensity!==hslAutoCfg.intensity||a.auto_bright!==hslAutoCfg.auto_bright;
+  if(!changed)return;
+  hslAutoCfg={enabled:!!a.enabled,preset:a.preset||'Neutral',intensity:typeof a.intensity==='number'?hslClamp(a.intensity,0,1):1,auto_bright:!!a.auto_bright};
+  $('#hslAuto').checked=hslAutoCfg.enabled;
+  $('#hslAutoInDlg').checked=hslAutoCfg.enabled;
+  if([...$('#hslAutoPreset').options].some(o=>o.value===hslAutoCfg.preset))$('#hslAutoPreset').value=hslAutoCfg.preset;
+}
 function hslAutoSend(){
   const o={enabled:$('#hslAuto').checked,preset:$('#hslAutoPreset').value,intensity:hslAutoCfg.intensity,auto_bright:hslAutoCfg.auto_bright};
   hslAutoCfg=o;

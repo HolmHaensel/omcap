@@ -144,6 +144,7 @@ class HslWebTests(unittest.TestCase):
         self.assertEqual(data["my_looks"], [])
         self.assertEqual(len(data["slots"]), 3)
         self.assertTrue(os.path.isfile(os.path.join(server.HSL_OUT, "my_looks.json.bad")))
+        self.assertTrue(os.path.isfile(os.path.join(server.HSL_OUT, "hsl_slots.json.bad")))
 
     def test_duplicate_look_name_reuses_id(self):
         code, b = self.call("/api/hsl/looks", {"action": "save", "look": {"name": "Warm", "sectors": {"red": {"s": 2}}}})
