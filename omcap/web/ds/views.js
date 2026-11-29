@@ -236,7 +236,39 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   stage.appendChild(live);
   side.appendChild(panel);
   root.append(stage, divider, side);
-  app.append(head, root);
+  // Watch (Codex 2026-11-29): two pages, Full and Instrument. A swipe in the gesture zone (top strip) switches them, two dots
+  // show the page, and the Instrument page has a close (x) back to Full. The crown follows `crownTarget` (zoom / value).
+  const pager = document.createElement("div");
+  pager.className = "qp-pager";
+  pager.setAttribute("role", "tablist");
+  pager.setAttribute("aria-label", "Watch pages");
+  const dots = ["full", "panel"].map((v) => {
+    const d = document.createElement("button");
+    d.type = "button";
+    d.className = "qp-pager-dot";
+    d.setAttribute("role", "tab");
+    d.setAttribute("aria-label", v === "full" ? "Full view" : "Instrument");
+    d.addEventListener("click", () => store.dispatch({ type: "view", view: v }));
+    pager.appendChild(d);
+    return d;
+  });
+  const wExit = document.createElement("button");
+  wExit.type = "button";
+  wExit.className = "qp-watch-exit";
+  wExit.setAttribute("aria-label", "Back to Full view");
+  wExit.textContent = "\u00d7";
+  wExit.addEventListener("click", () => store.dispatch({ type: "view", view: "full" }));
+  let swipe = null;
+  pager.addEventListener("pointerdown", (e) => { swipe = { x: e.clientX, y: e.clientY }; try { pager.setPointerCapture(e.pointerId); } catch { /* synthetic */ } });
+  pager.addEventListener("pointerup", (e) => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) < 28 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    store.dispatch({ type: "view", view: dx < 0 ? "panel" : "full" }); // swipe left: next page (Instrument), right: back
+  });
+  pager.addEventListener("pointercancel", () => { swipe = null; });
+  app.append(head, root, pager, wExit);
   // Full View V1.5 (Figma 89:3539): header and panel step aside, the image takes the frame, and the browser is asked
   // for full screen (a user gesture, refused silently where not allowed). The Full View toggle moves to the top right
   // of the image (inward corners); Esc does the same. The panel returns with its size, level and open instrument (all
@@ -290,6 +322,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     root.dataset.display = s.display;
     root.dataset.qpTheme = s.theme;
     root.dataset.overlays = overlaysFor(s.view);
+    dots.forEach((d, i) => { const on = (i === 0) === (s.view !== "panel"); d.classList.toggle("on", on); d.setAttribute("aria-selected", String(on)); });
     // The panel never gets narrower (or lower) than the close line, whatever the stored split and the frame size are
     // (continuous resize, window resize): below that the user closes it to Full View on purpose
     root.style.setProperty("--qp-split", `min(${s.split * 100}%, calc(100% - ${PANEL_SIZES[lay.kind === "split-vertical" ? "vertical" : "horizontal"].close + 12}px))`);

@@ -108,7 +108,7 @@
 .qp-scp-tile.selected, .qp-scp-expo-item.selected .qp-scp-expo-value, .qp-scp-expo-item.selected .qp-param-label { color: var(--qp-accent); }
 .qp-scp-foot { display: flex; justify-content: space-between; padding-top: 18px; align-items: center; font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); } /* same type as the header status */
 /* Record mode in the footer (USB, P/A/S/M): opens its selector; the text keeps the footer type, the target is 44 px */
-.qp-scp-foot-record { min-height: var(--qp-touch); padding: 0 8px 0 0; margin: -12px 0; border: 0; background: none;
+.qp-scp-foot-record { min-width: var(--qp-touch-min); min-height: var(--qp-touch); padding: 0 8px 0 0; margin: -12px 0; border: 0; background: none;
   color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; text-align: left; }
 .qp-scp-foot-record.selected { color: var(--qp-accent); }
 .qp-scp-foot-record.readonly, .qp-scp-foot-record:disabled { color: var(--qp-readonly); cursor: default; }
@@ -431,3 +431,16 @@
   border: 0; background: none; color: var(--qp-muted); font: 400 28px/1 var(--qp-font); cursor: pointer; border-radius: 50%; }
 .qp-ucp-back:hover { color: var(--qp-text); }
 .qp-ucp-back:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
+
+/* Watch pager (Codex 2026-11-29): a swipe zone along the top with two dots; the instrument page closes with an x */
+.qp-pager, .qp-watch-exit { display: none; }
+.qp-app { position: relative; }
+.qp-app[data-device="watch"] .qp-pager { position: absolute; left: 50%; width: calc(2 * var(--qp-touch-min)); transform: translateX(-50%); top: 0; height: var(--qp-touch-min); z-index: 3; display: flex; justify-content: center;
+  align-items: center; touch-action: pan-y; }
+.qp-pager-dot { width: var(--qp-touch-min); height: var(--qp-touch-min); border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
+.qp-pager-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--qp-surface); }
+.qp-pager-dot.on::before { background: var(--qp-accent); }
+.qp-pager-dot:focus-visible { outline: 2px solid var(--qp-accent); border-radius: 50%; }
+.qp-app[data-device="watch"][data-view="panel"] .qp-watch-exit { position: absolute; top: 0; right: 4px; z-index: 4; display: grid; place-items: center;
+  width: var(--qp-touch); height: var(--qp-touch-min); border: 0; background: none; color: var(--qp-muted); font: 400 24px/1 var(--qp-font); cursor: pointer; }
+.qp-app[data-device="watch"] .qp-shell[data-view="panel"] .qp-side { padding-top: 26px; }
