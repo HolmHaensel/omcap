@@ -664,7 +664,7 @@
      {
       "value": "silent-normal",
       "label": "Silent Single",
-      "short": "Silent",
+      "short": "Silent Single",
       "icon": "drive-silent-single"
      }
     ]
@@ -682,7 +682,7 @@
      {
       "value": "silent-continuous-H",
       "label": "Silent Sequential H",
-      "short": "Silent H",
+      "short": "Silent Seq. H",
       "icon": "drive-silent-seq-h"
      },
      {
@@ -700,7 +700,7 @@
      {
       "value": "silent-continuous-L",
       "label": "Silent Sequential L",
-      "short": "Silent L",
+      "short": "Silent Seq. L",
       "icon": "drive-silent-seq-l"
      }
     ]
@@ -724,7 +724,7 @@
      {
       "value": "silent-selftimer",
       "label": "Silent Self-timer",
-      "short": "Sil. Timer",
+      "short": "Silent Timer",
       "icon": "self-timer"
      },
      {
@@ -742,13 +742,13 @@
      {
       "value": "silent-customselftimer",
       "label": "Silent Custom Self-timer",
-      "short": "Sil. Custom",
+      "short": "Silent Cust.",
       "icon": "drive-timer-custom"
      }
     ]
    }
   ],
-  "_abbreviations": "AS = Anti-Shock, Sil. = Silent, Seq. = Sequential. Icons: Figma Drive Mode families (V3.3, 22:138-22:218); the self-timer icons with Anti-Shock / Silent have no Figma master and use the base self-timer glyph with the caption; the plain self-timer uses the generic Self-timer glyph because its delay over Wi-Fi is not read (Figma has 2 s / 12 s / Custom masters). The full camera name is the line under the big value."
+  "_abbreviations": "Silent is always written out (Holm 2026-11-29); the word after it is shortened instead. AS = Anti-Shock, Seq. = Sequential, Cust. = Custom. Icons: Figma Drive Mode families (V3.3, 22:138-22:218); the self-timer icons with Anti-Shock / Silent have no Figma master and use the base self-timer glyph with the caption; the plain self-timer uses the generic Self-timer glyph because its delay over Wi-Fi is not read (Figma has 2 s / 12 s / Custom masters). The full camera name is the line under the big value."
  },
  "selectors": {
   "_source": "Camera-reported lists (USB d004 / d01d); names after the manual. Write-tested 2026-11-13: ESP (32769), S-IS3 (3), S-IS AUTO (4 was the body's own value). Reported by the camera but names inferred from the manual and not write-tested: Center-weighted (2), Spot (4), Spot HI (32785); Spot SH (32786) is left out until verified (out/research/usb_value_mapping.md). Never guess values.",
