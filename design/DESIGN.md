@@ -443,6 +443,11 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   a button over USB in P/A/S/M (as on main) that opens a selector grid JPEG / JPEG + RAW / RAW x LF | LN | MN | SN
   with the camera codes (USB `d00d`, p.72; fixture `record`); over Wi-Fi (no command) and in iAUTO / ART / movie it is
   not shown. The manual lists Self-timer 12 SEC, 2 SEC and Custom (p.57); over USB (d009, kind bits 4 = 12 s, 5 = 2 s, 6 = Custom, rw per the control matrix, no recorded write test) the groups must be built from the camera's own enum, over Wi-Fi the list has only selftimer and customselftimer (no 2 s; the delay of plain selftimer is not read, camera test open). The Wi-Fi list in the fixture is not the USB list. No steps are invented. Rule for the wiring: under Focus Stacking and in movie the drive setting is hidden on the real page, so the timer controls (rail and Full View) are hidden too (kept in place; `gated`); in BULB / LIVE TIME / LIVECOMP the manual limits sequential and self-timer: not handled yet.
+- ART filter (Holm 2026-11-29): in ART the QCP position 1 is the ART filter selector (Figma QCP contract, position 2
+  free, then ISO and WB) and the SCP Picture Mode tile becomes ART FILTER with the chosen filter's icon. 15 options from
+  the camera's Wi-Fi `artfilter` list (ART 1-14 and ART BKT, names as on main), icons Figma 24:156-24:208 and 24:108
+  ("ART" + the camera's number), grid 5 x 3 (3 columns when narrow), the filter name under each icon and as the big
+  value. Over USB the art filters are prepared (colortone `d0cf`) but untested in ART mode.
 - Shooting Mode Selector V1.0 (Figma 92:3832): reduced to the Aspect Ratio pattern (Holm 2026-11-29): the same Precision
   Selector (big mode, seven text options in one row, 4 + 3 when narrow), a tap switches over Wi-Fi (no candidate, no
   Apply / Cancel, no extra note), requested / pending / confirmed like every value; a refused request returns to the

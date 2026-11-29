@@ -137,6 +137,7 @@ const ROLE_NOTE = {
  *   onPanel(panel): a tab was chosen (the view shell resizes and calls setPanel); without it the panel switches itself
  *   chrome:  true (default) shows brand and connection in the panel header; false inside the app frame, whose header
  *            already carries them (the panel header is then the tabs alone)
+ *   art:     {state, options:[{value,label,short,icon}]}: the ART filter selector (QCP position 1 in ART; Wi-Fi artfilter)
  *   timer:   createAppTimer(...) shared with the Full View controls (app countdown, no camera write)
  *   modes:   [{value, label, short}] the camera's shooting modes (Shooting Mode Selector V1.0); onModeApply(value)
  *            over Wi-Fi after the user confirmed; USB: read only
@@ -260,6 +261,16 @@ export function mountControlPanel(host, opts) {
         onRequest: (key, v, src) => { o.onRequest?.(key, v, src); render(); } });
     }
     if (k === "mode") return mountModeInstrument();
+    // ART filter (QCP position 1 in ART, SCP tile "art"): icon + name per filter, ART 1-14 and ART BKT as on the camera
+    if (k === "art" && o.art) {
+      if (!can("art")) {
+        instHost.append(el("div", "qp-active-label", "ART FILTER"), el("p", "qp-ucp-note", ROLE_NOTE[valueRole("art", o.settable, o.art.state)]));
+        return { render() {}, crown: () => 0, destroy() {} };
+      }
+      return mountSelector(instHost, { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)],
+        columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent,
+        display: (op) => ({ big: op.label, sub: op.short }), onRequest: req("art") });
+    }
     const t = tile(k);
     const ins = t?.instrument;
     if (ins?.kind === "selector" && t.available) {
@@ -300,7 +311,7 @@ export function mountControlPanel(host, opts) {
   }
 
   function showInstrument() {
-    const want = active ? `${active}:${(active in EXPO || active === "wb") && !can(active)}` : "";
+    const want = active ? `${active}:${(active in EXPO || active === "wb" || active === "art") && !can(active)}` : "";
     if (shown?.id === want) { shown.api.render(); return; }
     shown?.api.destroy();
     shown = null;
@@ -320,7 +331,7 @@ export function mountControlPanel(host, opts) {
       b.type = "button";
       b.setAttribute("role", "tab");
       b.dataset.key = k;
-      b.append(el("span", "qp-param-label", k === "wb" ? "WB" : EXPO[k].label), el("span", "qp-param-value qp-num"), el("span", "qp-param-bar"));
+      b.append(el("span", "qp-param-label", k === "wb" ? "WB" : k === "art" ? "ART" : EXPO[k].label), el("span", "qp-param-value qp-num"), el("span", "qp-param-bar"));
       b.addEventListener("click", () => api.open(k));
       row.appendChild(b);
     }
@@ -376,9 +387,12 @@ export function mountControlPanel(host, opts) {
     // QCP positions
     for (const b of over.querySelectorAll(".qp-param[data-key]")) {
       const k = b.dataset.key;
-      const st = o.values[k];
+      const st = k === "art" ? o.art?.state : o.values[k];
       const v = b.querySelector(".qp-param-value");
-      if (k === "wb") {
+      if (k === "art") {
+        const op = o.art.options.find((x) => x.value === st?.shown);
+        setValue(v, { prefix: "", text: op?.label ?? UNKNOWN, unit: "", word: (op?.label ?? "").length > 6 });
+      } else if (k === "wb") {
         const op = o.wb.options.find((x) => String(x.value) === String(st?.shown));
         const t = wbShort(op, o.values.kelvin);
         if (t.length > 6) setValue(v, { prefix: "", text: t, unit: "", word: true }); // a long camera word (Underwater) in the word size
@@ -420,6 +434,12 @@ export function mountControlPanel(host, opts) {
         const op = o.wb.options.find((x) => String(x.value) === String(o.values.wb.shown));
         text = wbShort(op, o.values.kelvin);
         phase = o.values.wb.phase;
+      } else if (t.key === "art" && o.art) {
+        const op = o.art.options.find((x) => x.value === o.art.state.shown);
+        text = op?.label ?? UNKNOWN;
+        phase = o.art.state.phase;
+        const u = b.querySelector(".qp-icon use");
+        if (op?.icon && u && !u.getAttribute("href").endsWith(`#i-${op.icon}`)) u.setAttribute("href", u.getAttribute("href").replace(/#i-.*$/, `#i-${op.icon}`));
       } else if (t.state) {
         const s = t.state.stops[t.state.shownIndex];
         text = s ? (t.fmt ? t.fmt(s) : s.label) : UNKNOWN;

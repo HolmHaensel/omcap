@@ -111,6 +111,9 @@
 .qp-ucp[data-writable="false"] .qp-scp-foot-record { cursor: default; }
 .qp-scp-foot > span[hidden], .qp-scp-foot-record[hidden] { display: none; }
 .qp-selector-group[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* ART filters: 5 x 3 (ART 1-5, 6-10, 11-14 + ART BKT); 3 columns when narrow */
+.qp-selector-group[data-cols="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@container (max-width: 340px) { .qp-selector-group[data-cols="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* Precision Color Controls V9 */
 .qp-color { position: relative; width: 260px; max-width: 100%; aspect-ratio: 1; touch-action: none; user-select: none; color: var(--qp-text); }

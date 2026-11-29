@@ -131,13 +131,15 @@ class Tokens(unittest.TestCase):
 class Icons(unittest.TestCase):
     def test_gallery_icons_exist_in_sprite(self):
         ids = set(re.findall(r'<symbol id="i-([a-z0-9-]+)"', read("icons.svg")))
-        self.assertEqual(len(ids), 77)
+        self.assertEqual(len(ids), 92)
         gallery = re.search(r"const ICONS = \[(.*?)\];", read("gallery.html"), re.S).group(1)
         used = set(re.findall(r'"([a-z0-9-]+)"', gallery))
         self.assertEqual(used - ids, set())
         fixture = json.loads(read("fixtures/em1-capabilities-sample.json"))
         drive = {v["icon"] for g in fixture["drive"]["groups"] for v in g["values"]}
         self.assertEqual(drive - ids, set(), "fixture drive icons")
+        art = {v["icon"] for v in fixture["art"]["values"]}
+        self.assertEqual(art - ids, set(), "fixture art filter icons")
         for mod in ("precision.js", "panel.js"):
             js = set(re.findall(r'icon\("([a-z0-9-]+)"', read(mod)))
             self.assertEqual(js - ids, set(), mod)

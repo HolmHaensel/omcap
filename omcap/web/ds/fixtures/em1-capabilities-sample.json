@@ -599,7 +599,7 @@
   "movie": [
    "wb"
   ],
-  "_note": "iAuto/ART/movie from FEATURES (index.html): wbvalue P/A/S/M/ART/movie, isospeedvalue P/A/S/M/ART (movie only in movie M, not verified), expcomp P/A/S/ART. 'art' = the ART filter selector of Figma 92:3832 slot 1; the mapping is not validated (parity table: art filter prepared, untested in ART mode), so the slot stays empty until it is. Movie exposure sub-modes (exposemovie P/A/S/M) add EV (P/A/S), shutter (S/M), aperture (A/M) and ISO (M, not verified) on the real page: not modelled in the sample, which keeps WB only.",
+  "_note": "iAuto/ART/movie from FEATURES (index.html): wbvalue P/A/S/M/ART/movie, isospeedvalue P/A/S/M/ART (movie only in movie M, not verified), expcomp P/A/S/ART. 'art' = the ART filter selector of Figma 92:3832 slot 1; since 2026-11-29 built from the Wi-Fi artfilter list (fixture `art`); USB untested in ART mode. Movie exposure sub-modes (exposemovie P/A/S/M) add EV (P/A/S), shutter (S/M), aperture (A/M) and ISO (M, not verified) on the real page: not modelled in the sample, which keeps WB only.",
   "labels": {
    "iAuto": "iAUTO",
    "P": "P",
@@ -879,6 +879,103 @@
       "label": "RAW"
      }
     ]
+   }
+  ]
+ },
+ "art": {
+  "_source": "Wi-Fi artfilter enum (camera/desclist.xml), getset; names as index.html ART_NAMES (E-M1 manual, Art filters ART 1-14, ART BKT = art bracketing). Parity: Wi-Fi yes; USB prepared (colortone d0cf), untested in ART mode. Icons Figma 24:156-24:208, 24:108.",
+  "label": "Art filter",
+  "default": "popart",
+  "values": [
+   {
+    "value": "popart",
+    "label": "Pop Art",
+    "short": "ART 1",
+    "icon": "art-popart"
+   },
+   {
+    "value": "fantasic_focus",
+    "label": "Soft Focus",
+    "short": "ART 2",
+    "icon": "art-fantasic-focus"
+   },
+   {
+    "value": "daydream",
+    "label": "Pale&Light Color",
+    "short": "ART 3",
+    "icon": "art-daydream"
+   },
+   {
+    "value": "light_tone",
+    "label": "Light Tone",
+    "short": "ART 4",
+    "icon": "art-light-tone"
+   },
+   {
+    "value": "rough_monochrome",
+    "label": "Grainy Film",
+    "short": "ART 5",
+    "icon": "art-rough-monochrome"
+   },
+   {
+    "value": "toy_photo",
+    "label": "Pin Hole",
+    "short": "ART 6",
+    "icon": "art-toy-photo"
+   },
+   {
+    "value": "miniature",
+    "label": "Diorama",
+    "short": "ART 7",
+    "icon": "art-miniature"
+   },
+   {
+    "value": "cross_process",
+    "label": "Cross Process",
+    "short": "ART 8",
+    "icon": "art-cross-process"
+   },
+   {
+    "value": "gentle_sepia",
+    "label": "Gentle Sepia",
+    "short": "ART 9",
+    "icon": "art-gentle-sepia"
+   },
+   {
+    "value": "dramatic_tone",
+    "label": "Dramatic Tone",
+    "short": "ART 10",
+    "icon": "art-dramatic-tone"
+   },
+   {
+    "value": "ligne_clair",
+    "label": "Key Line",
+    "short": "ART 11",
+    "icon": "art-ligne-clair"
+   },
+   {
+    "value": "pastel",
+    "label": "Watercolor",
+    "short": "ART 12",
+    "icon": "art-pastel"
+   },
+   {
+    "value": "vintage",
+    "label": "Vintage",
+    "short": "ART 13",
+    "icon": "art-vintage"
+   },
+   {
+    "value": "partcolor",
+    "label": "Partial Color",
+    "short": "ART 14",
+    "icon": "art-partcolor"
+   },
+   {
+    "value": "program",
+    "label": "ART BKT",
+    "short": "ART BKT",
+    "icon": "art-bkt"
    }
   ]
  }
