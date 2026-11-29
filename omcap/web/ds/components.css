@@ -506,3 +506,4 @@
 .qp-rv .qp-rv-text { font: var(--qp-label-l); letter-spacing: var(--qp-track-label-l); }
 .qp-rv .qp-icon-btn { cursor: pointer; }
 .qp-rv-act { color: var(--qp-text); }
+.qp-rv-body { touch-action: pan-x pan-y; overflow: auto; }   /* one finger scrolls; two fingers pinch the grid (no page zoom) */

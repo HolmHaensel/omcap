@@ -8,6 +8,19 @@ import { el, icon } from "./precision.js";
 /** Grid cycle (Index Zoom & Grid Cycle V1.1): one tap goes to the next level; the icon shows the CURRENT level. */
 export const GRID_CYCLE = ["calendar", 25, 9, 4];
 export const nextGrid = (g) => GRID_CYCLE[(GRID_CYCLE.indexOf(g) + 1) % GRID_CYCLE.length];
+/**
+ * Pinch (from the 0.8.1 page, index.html ~2135): the level a finished pinch settles on. `scale` > 1 = spread (bigger images).
+ * Calendar: spreading goes to 5×5. Index: the columns the fingers asked for, then the nearest of 5 / 3 / 2; pinching in beyond 5×5
+ * opens the Calendar.
+ */
+export function pinchTarget(grid, scale) {
+  if (grid === "calendar") return scale > 1.25 ? 25 : "calendar";
+  const cols = Math.sqrt(grid);
+  const want = cols / scale;
+  if (grid === 25 && want > 6.2) return "calendar";
+  return [25, 9, 4].reduce((a, b) => (Math.abs(Math.sqrt(b) - want) < Math.abs(Math.sqrt(a) - want) ? b : a));
+}
+
 const GRID_ICON = { calendar: "calendar", 25: "index-5", 9: "index-3", 4: "index-2" };
 const GRID_LABEL = { calendar: "Calendar", 25: "Index 5 × 5", 9: "Index 3 × 3", 4: "Index 2 × 2" };
 
@@ -66,7 +79,65 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
   root.append(bar, body, actions, legend);
   host.appendChild(root);
 
-  gridBtn.addEventListener("click", () => { st.grid = nextGrid(st.grid); render(); });
+  gridBtn.addEventListener("click", () => setGrid(nextGrid(st.grid)));
+
+  // Pinch on the grid, synchronous with the grid cycle: the content scales with the fingers (or the trackpad pinch) around
+  // the point between them, settles on the nearest level on release and keeps the image under that point in view.
+  // Touch events, not pointer events (iOS turns two-finger moves in a scroller into scrolling); one finger keeps scrolling.
+  const calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+  let g = null;
+  const setT = (sc) => { body.style.transform = sc === 1 ? "" : `scale(${sc})`; };
+  function begin(x, y) {
+    const r = body.getBoundingClientRect();
+    body.style.transformOrigin = `${x - r.left}px ${y - r.top + body.scrollTop}px`;
+    const hit = document.elementFromPoint?.(x, y)?.closest?.(".qp-rv-tile");
+    g = { sc: 1, anchor: hit?.dataset.id ?? null };
+  }
+  function finish() {
+    if (!g) return;
+    const { sc, anchor } = g;
+    g = null;
+    setT(1);
+    const target = pinchTarget(st.grid, sc);
+    if (target !== st.grid) setGrid(target, anchor);
+  }
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  body.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 2) return;
+    const t = e.touches;
+    begin((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+    g.d0 = dist(t);
+  }, { passive: true });
+  body.addEventListener("touchmove", (e) => {
+    if (!g || e.touches.length !== 2) return;
+    e.preventDefault();
+    g.sc = Math.max(0.35, Math.min(2.8, dist(e.touches) / g.d0));
+    if (!calm.matches) setT(g.sc);
+  }, { passive: false });
+  const touchEnd = (e) => { if (g && !(e.touches && e.touches.length >= 2)) finish(); };
+  body.addEventListener("touchend", touchEnd);
+  body.addEventListener("touchcancel", touchEnd);
+  // Trackpad pinch arrives as wheel events with ctrlKey; the gesture ends after a short pause
+  let wheelEnd = null;
+  body.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;                           // a plain wheel scrolls
+    e.preventDefault();
+    if (!g) begin(e.clientX, e.clientY);
+    g.sc = Math.max(0.35, Math.min(2.8, g.sc * Math.exp(-e.deltaY * 0.01)));
+    if (!calm.matches) setT(g.sc);
+    clearTimeout(wheelEnd);
+    wheelEnd = setTimeout(finish, 180);
+  }, { passive: false });
+
+  /** Change the level, keeping the anchor image (or the first selected) in view; the selection stays. */
+  function setGrid(next, anchor = null) {
+    st.grid = next;
+    render();
+    const id = anchor ?? [...st.selected][0];
+    const el2 = id && body.querySelector(`.qp-rv-tile[data-id="${CSS.escape(id)}"]`);
+    el2?.scrollIntoView?.({ block: "center", behavior: calm.matches ? "auto" : "smooth" });
+    if (!calm.matches && body.animate) body.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
+  }
   info.addEventListener("click", () => { st.details = !st.details; render(); });
   select.addEventListener("click", () => { st.selecting = !st.selecting; if (!st.selecting) st.selected.clear(); render(); });
 

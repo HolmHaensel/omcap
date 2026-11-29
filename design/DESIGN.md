@@ -710,7 +710,10 @@ current level), INFO Full <-> Details (file name and "RAW + JPEG" under the imag
 Select / Done (selection marks only while selecting), marks Protect TL (only a confirmed protect; no readback = nothing, never
 "unlocked"), Selection TR, Rating BR (star + number, only when rated), action bar Share / Rating / Delete (USB only) / Download,
 disabled without a selection, state legend (pending, failed, read-only, unknown, disabled, downloaded, histogram "From preview").
-Sample shots only; nothing reaches a camera. Not yet: pinch, anchor keeping, sweep selection, filter panel, Single Frame, Calendar
+Pinch (from the 0.8.1 page): two fingers (touch events) or a trackpad pinch (ctrl + wheel) scale the grid around the point
+between them and settle on the nearest level (spread = bigger images; pinching in beyond 5×5 opens the Calendar, spreading the
+Calendar opens 5×5; `pinchTarget`), keeping the image under that point in view; the selection stays across levels; Reduce Motion
+skips the live scaling. Sample shots only; nothing reaches a camera. Not yet: sweep selection, filter panel, Single Frame, Calendar
 details, watch Review.
 
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.

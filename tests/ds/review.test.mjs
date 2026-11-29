@@ -1,7 +1,7 @@
 // Review state study (Review & Playback V0.3): marks, grid cycle and format text (REQ-D06)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRID_CYCLE, nextGrid, shotMarks, formatText } from "../../omcap/web/ds/review.js";
+import { GRID_CYCLE, nextGrid, shotMarks, formatText, pinchTarget } from "../../omcap/web/ds/review.js";
 
 test("grid cycle: Calendar -> 5x5 -> 3x3 -> 2x2 -> Calendar", () => {
   assert.deepEqual(GRID_CYCLE, ["calendar", 25, 9, 4]);
@@ -27,4 +27,16 @@ test("format text: one spelling RAW + JPEG", () => {
   assert.equal(formatText(["ORF"]), "RAW");
   assert.equal(formatText(["JPG"]), "JPEG");
   assert.equal(formatText(["MOV"]), "Video");
+});
+
+test("pinch settles like the 0.8.1 page: spread = bigger images, pinch in beyond 5x5 = Calendar, small moves stay", () => {
+  assert.equal(pinchTarget(9, 1.0), 9);
+  assert.equal(pinchTarget(9, 1.1), 9);
+  assert.equal(pinchTarget(9, 1.5), 4);          // 3 / 1.5 = 2 columns
+  assert.equal(pinchTarget(9, 0.6), 25);         // 3 / 0.6 = 5 columns
+  assert.equal(pinchTarget(25, 0.7), "calendar"); // 5 / 0.7 = 7.1 > 6.2
+  assert.equal(pinchTarget(25, 0.9), 25);
+  assert.equal(pinchTarget(4, 0.4), 25);          // a strong pinch in from 2x2 lands on 5x5
+  assert.equal(pinchTarget("calendar", 1.4), 25);
+  assert.equal(pinchTarget("calendar", 1.1), "calendar");
 });
