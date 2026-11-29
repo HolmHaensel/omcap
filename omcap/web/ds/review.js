@@ -37,6 +37,12 @@ export function shotMarks(shot, { selecting = false, selected = false } = {}) {
   return marks;
 }
 
+/** Compact format for the 5×5 Index: R+J, RAW, JPG, MOV. */
+export function formatShort(types = []) {
+  const f = formatText(types);
+  return { "RAW + JPEG": "R+J", JPEG: "JPG", Video: "MOV" }[f] ?? f;
+}
+
 /** File format text, one spelling everywhere: "RAW + JPEG", "RAW", "JPEG", "Video". */
 export function formatText(types = []) {
   const raw = types.includes("ORF"), jpg = types.includes("JPG");
@@ -156,7 +162,12 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
       mk.setAttribute("aria-hidden", "true");
       t.appendChild(mk);
     }
-    if (st.details && st.grid !== 25) {
+    if (st.details && st.grid === 25) {
+      // Index S / 5×5 Details (Adaptive Information Density V1.0): compact status only, shown where the cell is wide enough
+      const cap = el("div", "qp-rv-cap qp-rv-cap-s");
+      cap.append(el("span", "qp-rv-fmt", formatShort(shot.types)));
+      t.appendChild(cap);
+    } else if (st.details) {
       const cap = el("div", "qp-rv-cap");
       cap.append(el("span", "qp-rv-name", shot.name), el("span", "qp-rv-fmt", formatText(shot.types)));
       if (st.grid === 4 && shot.aspect && shot.aspect !== "4:3") cap.appendChild(el("span", "qp-rv-fmt", shot.aspect));
@@ -174,6 +185,7 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     gridBtn.setAttribute("aria-label", `${GRID_LABEL[st.grid]}: next level`);
     level.textContent = GRID_LABEL[st.grid];
     info.setAttribute("aria-pressed", String(st.details));
+    info.hidden = st.grid === "calendar";              // Calendar is the same in Full and Details: no INFO there
     info.classList.toggle("on", st.details);
     select.textContent = st.selecting ? "Done" : "Select";
     root.dataset.grid = st.grid;

@@ -706,7 +706,8 @@ Downloaded, Review Status pending / failed / read-only / unknown / disabled; Rev
 `--qp-review-mark` / `--qp-review-check` (Dark and Daylight #D4AA62 / #141414, Astro Red #FF7777 / #080000; Selected and Rated share
 them, apart from the UI accent); the global Review entry in the app header (store `mode` capture / review, a view change only, Full
 View toggle hidden in Review); `ds/review.js` state study: grid cycle Calendar -> 5×5 -> 3×3 -> 2×2 by one tap (the icon shows the
-current level), INFO Full <-> Details (file name and "RAW + JPEG" under the image from 3×3, aspect only at 2×2 and when not 4:3),
+current level), INFO Full <-> Details (5×5: compact format R+J / RAW / JPG under the image where the cell is wide enough; 3×3 and 2×2: file
+name and "RAW + JPEG", aspect only at 2×2 and when not 4:3; no INFO in the Calendar, which is the same in both),
 Select / Done (selection marks only while selecting), marks Protect TL (only a confirmed protect; no readback = nothing, never
 "unlocked"), Selection TR, Rating BR (star + number, only when rated), action bar Share / Rating / Delete (USB only) / Download,
 disabled without a selection, state legend (pending, failed, read-only, unknown, disabled, downloaded, histogram "From preview").

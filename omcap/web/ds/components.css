@@ -507,3 +507,6 @@
 .qp-rv .qp-icon-btn { cursor: pointer; }
 .qp-rv-act { color: var(--qp-text); }
 .qp-rv-body { touch-action: pan-x pan-y; overflow: auto; }   /* one finger scrolls; two fingers pinch the grid (no page zoom) */
+.qp-rv-grid-cells { container-type: inline-size; }
+.qp-rv-cap-s { padding-top: 2px; }
+@container (max-width: 300px) { .qp-rv-cap-s { display: none; } }   /* 5×5 cells under 60 px: the image alone */
