@@ -95,8 +95,7 @@
 .qp-scp-tile-value { font: var(--qp-body); text-align: center; overflow-wrap: anywhere; }
 .qp-scp-tile.unavailable { color: var(--qp-disabled); cursor: not-allowed; } /* no frame: disabled token, "—" */
 .qp-scp-tile.selected, .qp-scp-expo-item.selected .qp-scp-expo-value, .qp-scp-expo-item.selected .qp-param-label { color: var(--qp-accent); }
-.qp-scp-foot { display: flex; justify-content: space-between; padding-top: 18px; font: var(--qp-body); }
-.qp-scp-foot span:last-child { color: var(--qp-muted); }
+.qp-scp-foot { display: flex; justify-content: space-between; padding-top: 18px; font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); } /* same type as the header status */
 
 /* Precision Color Controls V9 */
 .qp-color { position: relative; width: 260px; max-width: 100%; aspect-ratio: 1; touch-action: none; user-select: none; color: var(--qp-text); }
