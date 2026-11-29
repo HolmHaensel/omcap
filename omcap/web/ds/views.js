@@ -234,7 +234,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   const reviewBtn = document.createElement("button");
   reviewBtn.type = "button";
   reviewBtn.className = "qp-icon-btn qp-mode-review";
-  reviewBtn.appendChild(icon("review"));
+  let reviewIcon = "";
   reviewBtn.addEventListener("click", () => store.dispatch({ type: "mode", mode: store.get().mode === "review" ? "capture" : "review" }));
   right.append(reviewBtn, toggle);
   head.append(brand, right);
@@ -344,8 +344,11 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     root.dataset.view = s.view;
     app.dataset.mode = s.mode;
     root.dataset.mode = s.mode;
-    reviewBtn.setAttribute("aria-pressed", String(s.mode === "review"));
-    reviewBtn.setAttribute("aria-label", s.mode === "review" ? "Back to Capture" : "Review");
+    // In Review the button shows the camera (Capture, Figma Icon / Capture) and leads back; in Capture it shows Review
+    const want = s.mode === "review" ? "capture" : "review";
+    if (reviewIcon !== want) { reviewIcon = want; reviewBtn.replaceChildren(icon(want)); }
+    reviewBtn.removeAttribute("aria-pressed");
+    reviewBtn.setAttribute("aria-label", s.mode === "review" ? "Capture" : "Review");
     reviewBtn.title = reviewBtn.getAttribute("aria-label");
     app.dataset.view = s.view;
     const inPanel = s.view === "panel";

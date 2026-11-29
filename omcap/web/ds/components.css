@@ -360,7 +360,7 @@
 .qp-apphead-right { display: flex; align-items: center; gap: 12px; }
 .qp-apphead :is(.qp-view-toggle, .qp-mode-review) { color: var(--qp-text); background: none; border: 0; cursor: pointer; }
 .qp-apphead :is(.qp-view-toggle, .qp-mode-review):focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
-.qp-app[data-view="clean"] > .qp-apphead, .qp-app[data-view="full"] > .qp-apphead { display: none; }
+.qp-app:not([data-mode="review"]):is([data-view="clean"], [data-view="full"]) > .qp-apphead { display: none; } /* Review keeps the header: its camera icon leads back to Capture */
 .qp-app:fullscreen { width: 100vw; height: 100vh; }
 /* Full View V1.5: five permanent controls over the image, single round overlays, no rail, no labels */
 .qp-round { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; cursor: pointer;
@@ -466,7 +466,6 @@
 .qp-shell[data-mode="review"] { grid-template-columns: 1fr; grid-template-rows: 1fr; }
 .qp-shell[data-mode="review"] > :not(.qp-review) { display: none !important; }
 .qp-shell[data-mode="review"] > .qp-review { display: block; overflow: auto; min-height: 0; }
-.qp-mode-review[aria-pressed="true"] { color: var(--qp-accent); }
 .qp-app[data-mode="review"] .qp-view-toggle { display: none; }   /* Full View belongs to Capture */
 
 /* Review state study (Review & Playback V0.3): bar, grid / calendar, marks at Protect TL, Selection TR, Rating BR */
@@ -544,3 +543,5 @@
 .qp-rv.compact .qp-rv-single-frame { max-width: none; }
 .qp-rv-min { text-align: center; font: var(--qp-label-m); color: var(--qp-muted); }
 .qp-app[data-device="watch"] .qp-shell[data-mode="review"] .qp-review { padding-top: var(--qp-touch-min); }
+/* Watch (Holm 2026-11-29): no dots, swipe only; the top strip stays as the invisible gesture zone */
+.qp-pager-dot { display: none; }

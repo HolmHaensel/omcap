@@ -717,12 +717,13 @@ Calendar opens 5×5; `pinchTarget`), keeping the image under that point in view;
 skips the live scaling. The Review bar sticks to the top, the action bar to the bottom (Holm). Single Frame: a tap on a tile (not selecting) opens it;
 the image takes the largest area, aspect kept; swipe sideways or the arrow keys go to the neighbour; INFO adds the shooting
 data and the histogram labelled "From preview" (below in portrait, beside the image when the surface is at least 760 px wide);
-Single Frame has no Index symbol (Holm): a typographic "Index", Esc or pinching in go back to the level it came from; the actions apply to this shot.
+In Review the header's global button shows the camera (Icon / Capture) and leads back to Capture; the header stays visible in Review
+even when Capture is in Full View. Single Frame has no Index symbol (Holm): a typographic "Index", Esc or pinching in go back to the level it came from; the actions apply to this shot.
 Single Frame from anywhere: a tap on a tile in the Index or on a day's picture in the Calendar (a tap on the date opens that day in the
 Index). The Calendar and the Index run through all months with shots, one below the other under month headings (scroll); in the
 Calendar the shot count sits on a small dark box (ground token) over the day's picture so it reads on any image (Holm). Watch Review (Holm 2026-11-29): the Single Frame only, starting at the newest shot,
 with minimal details (position and the compact format), no bars, no INFO, no action bar; swipe to the neighbour; the watch pager
-gets a third page Review (Full | Instrument | Review: dots, swipe in the top strip, x back to Full); Codex' two-page watch
+gets a third page Review (Full | Instrument | Review: swipe in the top strip, no dots (Holm), x back to Full); Codex' two-page watch
 decision is extended by this page, to confirm in Figma. Not yet in Single Frame: pinch zoom and pan. Sample shots only; nothing reaches a camera. Not yet: sweep selection, filter panel, Single Frame, Calendar
 details, watch Review.
 
