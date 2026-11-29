@@ -274,6 +274,7 @@ const states = {
   metering: new ValueState(caps.selectors.metering.values.map((v) => v.value), caps.selectors.metering.default),
   is: new ValueState(caps.selectors.stabilizer.values.map((v) => v.value), caps.selectors.stabilizer.default),
   art: new ValueState(caps.art.values.map((v) => v.value), caps.art.default), // Wi-Fi artfilter; USB untested in ART
+  picture: new ValueState(caps.picture.groups.flatMap((g) => g.values.map((v) => v.value)), caps.picture.default), // Picture Mode (colortone)
   colorphase: new ValueState(caps.art.partcolor.steps.map((s) => s.value), caps.art.partcolor.default), // Partial Color, 18 steps
   record: new ValueState(caps.record.groups.flatMap((g) => g.values.map((v) => v.value)), caps.record.default), // USB d00d
   // Live view zoom (p.56: x3-x14, USB camera write)
@@ -341,6 +342,7 @@ const driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]
 // Drive grid (Holm 2026-11-29): columns Normal | Anti-Shock | Silent in every group, one row per base mode; a variant
 // the E-M1 does not have (Anti-Shock Sequential H) stays an empty cell
 const driveGrid = driveGridFor(caps.drive.groups);
+const pictureVals = caps.picture.groups.flatMap((g) => g.values);
 // App self-timer (as on main): a countdown in the app, then the normal capture; locked while the drive is a camera timer
 const driveTimer = createAppTimer(states.drive, caps.drive.groups);
 // No self-timer in movie (main: manual p.42/57): the timer control is hidden there
@@ -362,7 +364,10 @@ const tilesFor = (c, m = "M") => [
   selectorTile("is", caps.selectors.stabilizer, states.is),
   // ART: the Picture Mode tile becomes the ART filter (its icon follows the chosen filter)
   m === "ART" ? { key: "art", icon: caps.art.values.find((v) => v.value === states.art.shown)?.icon || "art-popart", label: "ART FILTER", state: states.art }
-    : { key: "picture", icon: "picture-mode", value: "Natural", label: "PICTURE MODE" },
+    : { key: "picture", icon: "picture-mode", label: "PICTURE MODE", state: states.picture,
+        fmt: (s) => pictureVals.find((v) => v.value === s.value)?.short ?? "\u2014",
+        instrument: { kind: "selector", state: states.picture, options: pictureVals.map((v) => (v.icon ? { ...v, caption: v.short } : v)),
+          groups: caps.picture.groups.map((g) => g.values.map((v) => v.value)), columns: 5, display: (op) => ({ big: op.short, sub: "" }) } },
   { key: "tone", icon: "tone", value: "0", label: "TONE", unavailableAlways: true, reason: "Example of a disabled function: a placeholder, not operable" },
   { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY" },
   { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING" },

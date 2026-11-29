@@ -456,6 +456,14 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 - Watch (Holm 2026-11-29): the setting screen is frameless and full screen (no app header, no panel frame or side padding), so the value and its scale show at once and the positions row is the only part that scrolls; no Full View toggle (header and Full View); the watch changes its states by its own gesture
   (open, Codex): until it exists the watch cannot leave Full View or reach mode, ISO and WB from the UI (the gallery's view buttons and the audit enter the panel screen through the store); not final for main without it. Rail and Full View: Timer | Capture | Voice grouped at the centre without labels; a set timer shows
   its seconds ("2 s", "12 s", the countdown) in place of the glyph, left of the shutter.
+- Picture Mode (Holm 2026-11-29): the SCP Picture Mode tile (P/A/S/M, hidden in iAUTO / movie, replaced by the ART filter in ART)
+  opens a selector with the camera's `colortone` list: i-Enhance, Vivid, Natural, Muted, Portrait, Monotone, Custom,
+  e-Portrait, Underwater, Color Creator, then the 14 art filters (ART 1-14, as on main; grid 5 columns, 3 when narrow). Icons:
+  Figma masters 24:120-24:139 (the list position as a glyph), Monotone and Color Creator existing, art filters 24:156-24:208;
+  **no master for e-Portrait and Underwater** (text only, asked of Codex). Wi-Fi and USB (`d010`) both; with Focus Stacking On
+  the camera offers only 9 picture modes (no art filters), not modelled. Partial Color as a picture mode shows a colour ring
+  on main: not designed. The sub-settings of a picture mode (Contrast, Sharpness, Color Creator ring, Monotone filter) are not
+  part of this selector.
 - ART filter (Holm 2026-11-29): in ART the QCP position 1 is the ART filter selector (Figma QCP contract, position 2
   free, then ISO and WB) and the SCP Picture Mode tile becomes ART FILTER with the chosen filter's icon. 15 options from
   the camera's Wi-Fi `artfilter` list (ART 1-14 and ART BKT, names as on main), icons Figma 24:156-24:208 and 24:108

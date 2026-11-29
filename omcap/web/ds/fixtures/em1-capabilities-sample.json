@@ -1075,5 +1075,166 @@
     }
    ]
   }
+ },
+ "picture": {
+  "_source": "Wi-Fi colortone enum (camera/desclist.xml, getset), names as index.html colortone names; USB d010. Shown only in P/A/S/M (index.html FEATURES colortone); in ART the same tile is the ART filter. The list contains the 14 art filters as picture modes (index.html ART_NAMES). With Focus Stacking On the camera offers only 9 picture modes (no art filters; HANDOVER 2026-11-28), not modelled here. Icons: Figma 24:120-24:139 (i-Enhance, Vivid, Natural, Muted, Portrait, Custom as list-position glyphs), Monotone and Color Creator existing symbols, art filters Figma 24:156-24:208; no master for e-Portrait and Underwater (text only, asked of Codex). Partial Color as a picture mode shows a colour ring on main (colorphase): not designed.",
+  "label": "Picture Mode",
+  "default": "natural",
+  "groups": [
+   {
+    "key": "picture",
+    "label": "Picture Mode",
+    "values": [
+     {
+      "value": "ifinish",
+      "label": "i-Enhance",
+      "short": "i-Enhance",
+      "icon": "pm-ienhance"
+     },
+     {
+      "value": "vivid",
+      "label": "Vivid",
+      "short": "Vivid",
+      "icon": "pm-vivid"
+     },
+     {
+      "value": "natural",
+      "label": "Natural",
+      "short": "Natural",
+      "icon": "pm-natural"
+     },
+     {
+      "value": "flat",
+      "label": "Muted",
+      "short": "Muted",
+      "icon": "pm-muted"
+     },
+     {
+      "value": "portrait",
+      "label": "Portrait",
+      "short": "Portrait",
+      "icon": "pm-portrait"
+     },
+     {
+      "value": "monotone",
+      "label": "Monotone",
+      "short": "Monotone",
+      "icon": "monochrome"
+     },
+     {
+      "value": "custom",
+      "label": "Custom",
+      "short": "Custom",
+      "icon": "pm-custom"
+     },
+     {
+      "value": "eportrait",
+      "label": "e-Portrait",
+      "short": "e-Portrait"
+     },
+     {
+      "value": "underwater",
+      "label": "Underwater",
+      "short": "Underwater"
+     },
+     {
+      "value": "colorcreator",
+      "label": "Color Creator",
+      "short": "Color Creator",
+      "icon": "color-creator"
+     }
+    ]
+   },
+   {
+    "key": "art",
+    "label": "Art filter",
+    "values": [
+     {
+      "value": "popart",
+      "label": "Pop Art",
+      "short": "Pop Art",
+      "icon": "art-popart"
+     },
+     {
+      "value": "fantasic_focus",
+      "label": "Soft Focus",
+      "short": "Soft Focus",
+      "icon": "art-fantasic-focus"
+     },
+     {
+      "value": "daydream",
+      "label": "Pale&Light Color",
+      "short": "Pale&Light Color",
+      "icon": "art-daydream"
+     },
+     {
+      "value": "light_tone",
+      "label": "Light Tone",
+      "short": "Light Tone",
+      "icon": "art-light-tone"
+     },
+     {
+      "value": "rough_monochrome",
+      "label": "Grainy Film",
+      "short": "Grainy Film",
+      "icon": "art-rough-monochrome"
+     },
+     {
+      "value": "toy_photo",
+      "label": "Pin Hole",
+      "short": "Pin Hole",
+      "icon": "art-toy-photo"
+     },
+     {
+      "value": "miniature",
+      "label": "Diorama",
+      "short": "Diorama",
+      "icon": "art-miniature"
+     },
+     {
+      "value": "cross_process",
+      "label": "Cross Process",
+      "short": "Cross Process",
+      "icon": "art-cross-process"
+     },
+     {
+      "value": "gentle_sepia",
+      "label": "Gentle Sepia",
+      "short": "Gentle Sepia",
+      "icon": "art-gentle-sepia"
+     },
+     {
+      "value": "dramatic_tone",
+      "label": "Dramatic Tone",
+      "short": "Dramatic Tone",
+      "icon": "art-dramatic-tone"
+     },
+     {
+      "value": "ligne_clair",
+      "label": "Key Line",
+      "short": "Key Line",
+      "icon": "art-ligne-clair"
+     },
+     {
+      "value": "pastel",
+      "label": "Watercolor",
+      "short": "Watercolor",
+      "icon": "art-pastel"
+     },
+     {
+      "value": "vintage",
+      "label": "Vintage",
+      "short": "Vintage",
+      "icon": "art-vintage"
+     },
+     {
+      "value": "partcolor",
+      "label": "Partial Color",
+      "short": "Partial Color",
+      "icon": "art-partcolor"
+     }
+    ]
+   }
+  ]
  }
 }
