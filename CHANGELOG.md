@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Wi-Fi: **Electric Zoom** for power zoom lenses (hold W − / T +, release to stop; W| / |T to an end), with a server safety stop (10 s, retried; the page warns if it fails); a tap-focus frame is released before zooming; hidden after repeated refusals; no USB command on the E-M1 Mark I (REQ-F22).
+- USB: current focal length read via PTP `GetDevicePropValue` (`0x1015`) on `d04a` (throttled so the live view loop is not slowed) and shown in the header and Star AF hyperfocal readout alongside Wi-Fi (display only, no USB zoom; own PTP backend, REQ-F08). Offline-tested; live ring movement during a running USB session not camera-tested yet.
 - USB: white balance shows AUTO instead of "1" in Picture Mode Color Creator, where the camera offers only this value (REQ-F74). USB camera-tested 2026-11-28.
 - Colour rings over USB for the modded firmware: **Color Creator** hue (`d0b4`, 0–29) and saturation (`d0b5`, −4…+3) in Picture Mode Color Creator, **Partial Color** hue (`d0b3`, 18 colours) with Partial Color, live read-back (`0x1015`), clamped writes and MCP support; hidden on stock bodies (REQ-F74, REQ-F42). USB camera-tested 2026-11-28 on the modded body (`E1099999_pc.BIN`); stock body not tested.
 - Star AF by ear: **HFR tone** (smaller star = higher tone, two beeps at the best value) and the words Sharper / Softer – turn back / At best while you turn the focus ring (USB and Wi-Fi, REQ-F24). USB camera-tested 2026-11-26, Wi-Fi not tested.

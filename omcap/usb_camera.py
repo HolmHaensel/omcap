@@ -491,6 +491,12 @@ class UsbCamera:
     shooting = False
     _take_t0 = None  # start of a running long exposure (BULB, LIVE TIME, LIVECOMP)
     _last_level = None  # last level gauge reading, returned while a shot, movie or card read holds the camera
+    _focal_range = None  # (min_mm, max_mm) from d04a descriptor, read once per session
+    _last_focal = None   # last [min_mm, max_mm, now_mm] from d04a (PTP 0x1015), returned when throttled or busy
+    _focal_at = -1e9     # monotonic time of the last d04a 0x1015 read (-1e9 so the first call never skips)
+    _focal_fails = 0
+    _focal_unsupported = False
+    FOCAL_POLL_S = 1.5   # minimum interval between d04a 0x1015 reads (never slow the live view loop)
     last_press = 0.0  # time of the last shutter command or written setting (see __init__)
     saf_shot = False  # S-AF during the running shot: no focus means no release
     _fast_note = ""  # what the last fast picture attempt did (shown in the shot log line)
@@ -553,6 +559,7 @@ class UsbCamera:
         self._hold, self._hold_lock = 0, threading.Lock()
         self.shooting = False  # short image dropouts are normal while shooting
         self._reset_ring_cache()
+        self._reset_focal_cache()
         self._connect(backend)
         # libgphoto2 2.5.34 forces 1024x768 on every live image; newer versions (master 2.5.34.1,
         # 2026-11-12) keep a chosen size and offer the widget "liveviewsize" (REQ-F36)
@@ -585,8 +592,16 @@ class UsbCamera:
         self._pc_ok = None
         self._cc_fails = self._pc_fails = 0
 
+    def _reset_focal_cache(self):
+        self._focal_range = None
+        self._last_focal = None
+        self._focal_at = -1e9
+        self._focal_fails = 0
+        self._focal_unsupported = False
+
     def _open(self, tries=4):
         self._reset_ring_cache()
+        self._reset_focal_cache()
         error = None
         for _ in range(tries):
             # The macOS service ptpcamerad claims the camera as soon as it is plugged in.
@@ -635,6 +650,7 @@ class UsbCamera:
         # logged: a rebuilt session drops live view for ~9 s and loses libgphoto2's file index
         print("USB session reopened (%s)" % reason, flush=True)
         self._reset_ring_cache()
+        self._reset_focal_cache()
         try:
             self._c.exit()
         except self.gp.GPhoto2Error:
@@ -1129,16 +1145,71 @@ class UsbCamera:
             self._hold_add(-1)
 
     def lens_focal(self):
-        """Focal length range of the lens from d04a (range = shortest/longest, value = current)."""
+        """Focal length range of the lens from d04a (range = shortest/longest, value = current).
+
+        On the own PTP backend, GetDevicePropValue (0x1015) returns the current focal length
+        while the descriptor (0x1014) can keep an older value (USB test 2026-11-28/29, REQ-F08).
+        """
         def read():
             w = self._c.get_single_config("d04a")
             now = int(float(w.get_value()))
+            if hasattr(self._c, "get_prop_value"):
+                try:
+                    live_val = int(self._c.get_prop_value(0xD04A))
+                    if live_val > 0:
+                        now = live_val
+                except Exception:
+                    pass
+            lo = hi = None
             try:
-                lo, hi, _ = w.get_range()  # range widgets only
+                lo, hi, _ = w.get_range()  # range widgets
             except Exception:
-                lo = hi = None
-            return (int(lo) if lo else None), (int(hi) if hi else None), now
+                try:
+                    vals = [int(float(c)) for c in w.get_choices() if float(c) > 0]
+                    if vals:
+                        lo, hi = min(vals), max(vals)
+                except Exception:
+                    lo = hi = None
+            lo_i = int(lo) if lo else None
+            hi_i = int(hi) if hi else None
+            self._focal_range = (lo_i, hi_i)
+            if now > 0:
+                self._last_focal = [lo_i or now, hi_i or now, now]
+            return lo_i, hi_i, now
         return self._call(read)
+
+    def live_focal(self):
+        """Current focal length [wide, tele, now] over USB via PTP 0x1015 on d04a (REQ-F08).
+
+        Throttled (FOCAL_POLL_S) and skipped while the camera is held, shooting or gone so the
+        live view loop is never slowed down. Returns None if unavailable or on gphoto2.
+        """
+        c = getattr(self, "_c", None)
+        if c is None or not hasattr(c, "get_prop_value"):
+            return None
+        if self._focal_unsupported or self.hold or self.shooting or self.gone or self.stage:
+            return self._last_focal
+        now_t = time.monotonic()
+        if now_t - self._focal_at < self.FOCAL_POLL_S:
+            return self._last_focal
+        self._focal_at = now_t
+        try:
+            if self._focal_range is None:
+                lo, hi, val = self.lens_focal()
+                self._focal_fails = 0
+                return [lo or val, hi or val, val] if val > 0 else None
+            val = int(self._call(self._c.get_prop_value, 0xD04A))
+            self._focal_fails = 0
+            if val <= 0:
+                return None
+            lo, hi = self._focal_range
+            self._last_focal = [lo or val, hi or val, val]
+            return self._last_focal
+        except CameraError:
+            self._focal_fails += 1
+            if self._focal_fails >= 3:
+                self._focal_unsupported = True
+            return self._last_focal
 
     def _list(self, fn, folder):
         names = self._call(fn, folder)

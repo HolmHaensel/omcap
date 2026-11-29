@@ -72,6 +72,9 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 .mode-off{display:none!important} /* not selectable in the current shooting mode (principle 7) */
 #longSeg button{width:auto;padding:0 10px;min-height:var(--touch)}
 #longSeg button.on{background:var(--accent);color:var(--accent-ink)}
+#powerZoom button{width:auto;min-width:38px;padding:0 10px;touch-action:none;user-select:none;-webkit-user-select:none}
+#powerZoom button.on{background:var(--accent);color:var(--accent-ink)}
+#pzFocal{display:inline-flex;align-items:center;padding:0 8px;font-family:var(--font-value);font-size:13px;color:var(--muted);border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--surface);white-space:nowrap}
 .tog{display:inline-flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--line);border-radius:19px;background:transparent;cursor:pointer;user-select:none;font-weight:500;white-space:nowrap}
 .tog input{position:absolute;opacity:0;width:1px;height:1px}
 .tog:has(input:checked){border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent)}
@@ -438,6 +441,13 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     </div>
     <span data-feat="loupe"><span id="zoomUsb" class="seg" role="group" hidden data-i18n-aria="lv.zoomUsbGroup" aria-label="Zoom (camera Zoom AF)" data-i18n-title="lv.loupeTitle">
       <button class="w" data-lz="1">1×</button><button class="w" data-lz="3">×3</button><button class="w" data-lz="5">×5</button><button class="w" data-lz="7">×7</button><button class="w" data-lz="10">×10</button><button class="w" data-lz="14">×14</button>
+    </span></span>
+    <span data-feat="power_zoom"><span id="powerZoom" class="seg" role="group" hidden data-i18n-aria="lv.pzGroup" aria-label="Electric Zoom (power zoom lens)" data-i18n-title="lv.pzTitle">
+      <button class="w" id="pzWideTerm" data-i18n-aria="lv.pzWideTerm" aria-label="Zoom to wide end" data-i18n-title="lv.pzWideTerm">W|</button>
+      <button class="w" id="pzWide" data-i18n-aria="lv.pzWide" aria-label="Zoom out (wide, hold)" data-i18n-title="lv.pzWide">W −</button>
+      <span id="pzFocal" aria-live="polite"></span>
+      <button class="w" id="pzTele" data-i18n-aria="lv.pzTele" aria-label="Zoom in (tele, hold)" data-i18n-title="lv.pzTele">T +</button>
+      <button class="w" id="pzTeleTerm" data-i18n-aria="lv.pzTeleTerm" aria-label="Zoom to tele end" data-i18n-title="lv.pzTeleTerm">|T</button>
     </span></span>
     <label class="lab" data-feat="lvsize"><span data-i18n="lv.size">Size</span> <select id="lvqty">
       <option>0320x0240</option><option>0640x0480</option><option selected>0800x0600</option><option>1024x0768</option><option>1280x0960</option>
@@ -889,6 +899,12 @@ const I18N={en:{
   "lv.delta": "Δ Horizon {a}° · Δ Tilt {b}° to the held angle",
   "lv.loupeTitle": "The camera's own magnified live view (USB only; Zoom frame AF/zoom AF in the manual). Click = focus, drag = move, wheel or pinch = zoom smoothly; at rest it snaps to the camera's ratios and turns sharp. Starts at the AF target. No AF with Four Thirds lenses while zoomed (manual p.56).",
   "lv.zoomUsbGroup": "Zoom (camera Zoom AF)", "lv.loupeLabel": "Zoom AF ×{n}", "lv.loupeMove": "Move the zoom frame", "lv.zoomMap": "Zoom overview: click or drag to move the zoom frame",
+  "lv.pzGroup": "Electric Zoom (power zoom lens)",
+  "lv.pzTitle": "Electric Zoom for power zoom lenses (Wi-Fi only, e.g. M.Zuiko EZ). Hold W − / T + to zoom, release to stop; W| / |T drives to the wide or tele end. Needs a power zoom lens; with other zoom lenses nothing may happen.",
+  "lv.pzWide": "Zoom out (wide, hold)", "lv.pzTele": "Zoom in (tele, hold)",
+  "lv.pzWideTerm": "Zoom to wide end", "lv.pzTeleTerm": "Zoom to tele end",
+  "msg.pzRefused": "The camera refused Electric Zoom",
+  "msg.pzStuck": "Electric Zoom could not be stopped: the lens may still be moving",
   "lv.left": "Left", "lv.up": "Up", "lv.down": "Down", "lv.right": "Right",
   "msg.loupeMove": "Zoom frame moved", "msg.zoomStuck": "The camera zoom did not answer in time; showing what the camera does",
   "lv.hold": "Hold angle", "lv.clear": "Clear angle", "lv.sound": "Sound", "lv.focusTone": "Focus tone",
@@ -1227,7 +1243,7 @@ function lvSlowNow(zoomed){ // too few frames, too many lost, or stalled
 }
 async function reduceAutoLiveSize(){
   if(autoLvBusy||!wzSizingEnabled()||(!autoLvEnabled()&&!wzSharp())||Date.now()-autoLvLastChange<8000||(wzSharp()&&(!wzSharpOn||wzFocusOnly))) return; // an explicit size is never stepped down, only the sharp zoom size falls back // zoomed: no step down for slowness (REQ-F55); the sharp size falls back below
-  if(st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)) return;
+  if(st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||pzActive||pzTermBusy||!!st.power_zoom) return;
   const current=st.lvqty||$('#lvqty').value, i=AUTO_LV_SIZES.indexOf(current);
   if(i<=0) return;
   if(!lvSlowNow(wzSharp())){autoLvSlowSince=0;return}
@@ -1364,6 +1380,8 @@ async function tick(){
     $('#zoomUsb').hidden=zBlock; $('#loupeTools').style.display=zBlock?'none':''; $('#zoomMap').style.visibility=zBlock?'hidden':''; // busy camera: the map would not react
     loupePoll(ans0);
   }
+  pzCheckGaveUp();
+  updatePowerZoomUi();
   updateStarAfUi();
   $('#reset').hidden=!(features.has('stages')&&(st.stage>0||propsFailed));
   applyContext();
@@ -2507,7 +2525,7 @@ async function wzSizeCheck(){
   // never during a gesture, a shot, a job, a movie or a card read (as reduceAutoLiveSize); try again later.
   // Never while half-pressed either: the size change is a mode switch play -> rec and would release the press.
   if(!st.live) return; // live view off: starting it or the next zoom change looks again
-  if(wzPtr.size||wzMapId!==null||autoLvBusy||st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||now-autoLvLastChange<WZ_SIZE_GAP_MS){wzSizeSoon(1000); return}
+  if(wzPtr.size||wzMapId!==null||autoLvBusy||st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||pzActive||pzTermBusy||!!st.power_zoom||now-autoLvLastChange<WZ_SIZE_GAP_MS){wzSizeSoon(1000); return}
   if(sharp&&!wzSharpOn) wzBase=wzPick||cur; wzPick=null; // remember the size to return to (a picked one is never replaced by the adaptive one)
   wzSharpOn=!!sharp; if(!target) wzFocusOnly=false;
   autoLvBusy=true; autoLvLastChange=now; autoLvSlowSince=0;
@@ -3663,7 +3681,98 @@ $('#lvAuto').onchange=()=>{
   else{wzSharpOn=wzFocusOnly=false;autoLvLabel();wzSizeSoon()} // the size stays as it is now
 };
 MOBILE_LIVE.addEventListener('change',()=>{if(autoLvEnabled())prepareAutoLiveSize();else autoLvLabel();if(!$('#galOv').hidden&&gv.mode==='cal')renderGal()});
-$('#lvStop').onclick=()=>act(tr('msg.lvStopped'),'/api/liveview',{action:'stop'});
+$('#lvStop').onclick=()=>{pzStop();act(tr('msg.lvStopped'),'/api/liveview',{action:'stop'})};
+/* Electronic zoom for power zoom lenses (Wi-Fi only, REQ-F22).
+   Hold W - / T + = widemove/telemove, release = off; W| / |T = wideterm/teleterm.
+   A lost release must never leave the lens running: stop on pointercancel, lostpointercapture,
+   blur, hidden page, pagehide, disconnect, and live view stop (server also caps hold time). */
+let pzActive=null,pzPtrId=null,pzTermBusy=false,pzUnsupported=false,pzFailMove=null,pzFailCount=0,pzFocalRange=null,pzWasLive=false,pzGaveUp=null,pzChain=Promise.resolve();
+function pzResetRefusal(){pzUnsupported=false;pzFailMove=null;pzFailCount=0}
+function pzClearUi(){
+  pzActive=null; pzPtrId=null;
+  $('#pzWide')?.classList.remove('on'); $('#pzTele')?.classList.remove('on');
+}
+function pzSetDisabled(dis){
+  for(const id of ['#pzWideTerm','#pzWide','#pzTele','#pzTeleTerm']){const el=$(id); if(el) el.disabled=dis}
+}
+function pzCheckGaveUp(){ // the server's safety stop failed for good
+  const n=st&&st.power_zoom_gave_up;
+  if(n==null) return;
+  if(pzGaveUp!==null&&n>pzGaveUp) msg(tr('msg.pzStuck'),true);
+  pzGaveUp=n;
+}
+function updatePowerZoomUi(){
+  const box=$('#powerZoom');
+  if(!box) return;
+  const liveNow=!!(st&&st.live);
+  if(liveNow&&!pzWasLive) pzResetRefusal(); // live view restarted: try again
+  pzWasLive=liveNow;
+  const f=st&&st.lvinfo&&st.lvinfo.focal;
+  const rng=f?f[0]+'-'+f[1]:null;
+  if(rng&&rng!==pzFocalRange){pzFocalRange=rng;pzResetRefusal()} // different lens / focal range
+  const isZoomLens=!!(f&&f[0]<f[1]);
+  const show=features.has('power_zoom')&&canWrite&&liveNow&&!zBlock&&isZoomLens&&!pzUnsupported;
+  box.hidden=!show;
+  if(show) $('#pzFocal').textContent=f[2]+' mm';
+  if(!show&&pzActive) pzStop();
+}
+function pzHandleErr(e,move){
+  const m=String(e&&e.message||e||'');
+  if(/\b(520|400)\b/.test(m)){
+    pzFailCount=(pzFailMove===move)?pzFailCount+1:1;
+    pzFailMove=move;
+    if(pzFailCount>=2){pzUnsupported=true;updatePowerZoomUi()}
+    msg(tr('msg.pzRefused'),true);
+  }else msg(m,true);
+}
+function pzStart(move,btn,ptrId){
+  if(!canWrite||pzTermBusy||pzUnsupported||pzActive===move) return;
+  pzClearUi();
+  pzActive=move; pzPtrId=ptrId;
+  btn.classList.add('on');
+  pzChain=pzChain.then(async()=>{
+    if(pzActive!==move) return; // already released before start ran
+    try{await api('/api/powerzoom',{move});pzFailMove=null;pzFailCount=0}
+    catch(e){pzClearUi();pzHandleErr(e,move)}
+  });
+}
+function pzStop(keepalive){
+  if(!pzActive) return;
+  pzClearUi();
+  if(keepalive){
+    fetch('/api/powerzoom',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({move:'off'}),keepalive:true})
+      .then(r=>{if(!r.ok)return r.json().catch(()=>({})).then(j=>{throw new Error(j.error||'HTTP '+r.status)})})
+      .catch(e=>{if(!document.hidden)msg(e.message||String(e),true)});
+    return;
+  }
+  pzChain=pzChain.then(()=>api('/api/powerzoom',{move:'off'}).catch(e=>msg(e.message||String(e),true)));
+}
+function pzTerm(move,btn){
+  if(!canWrite||pzTermBusy||pzUnsupported||pzActive) return;
+  pzTermBusy=true; pzSetDisabled(true); btn.classList.add('on');
+  pzChain=pzChain.then(async()=>{
+    try{await api('/api/powerzoom',{move});pzFailMove=null;pzFailCount=0}
+    catch(e){pzHandleErr(e,move)}
+    finally{pzTermBusy=false;pzSetDisabled(false);btn.classList.remove('on')}
+  });
+}
+for(const [id,move] of [['#pzWide','widemove'],['#pzTele','telemove']]){
+  const btn=$(id); if(!btn) continue;
+  btn.onpointerdown=e=>{if(e.button>0)return;e.preventDefault();try{btn.setPointerCapture(e.pointerId)}catch{}pzStart(move,btn,e.pointerId)};
+  btn.onpointerup=e=>{if(pzPtrId===e.pointerId)pzStop()};
+  btn.onpointercancel=e=>{if(pzPtrId===e.pointerId)pzStop()};
+  btn.onlostpointercapture=e=>{if(pzPtrId===e.pointerId)pzStop()};
+  btn.oncontextmenu=e=>e.preventDefault();
+  btn.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();pzStart(move,btn,'key')}};
+  btn.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();pzStop()}};
+  btn.onblur=()=>{if(pzPtrId==='key')pzStop()};
+}
+for(const [id,move] of [['#pzWideTerm','wideterm'],['#pzTeleTerm','teleterm']]){
+  const btn=$(id); if(btn) btn.onclick=()=>pzTerm(move,btn);
+}
+window.addEventListener('blur',()=>pzStop(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pzStop(true)});
+window.addEventListener('pagehide',()=>pzStop(true));
 /* Shooting: the whole sequence. If Halfway is just holding focus, press through from there and release,
       as on the real shutter button. All the way and release are merged into it. */
 /* Self-timer: purely client-side countdown, then the normal take-picture path */
@@ -3963,7 +4072,7 @@ async function connectTo(kind){
 document.querySelectorAll('.ctile').forEach(t=>t.onclick=()=>connectTo(t.dataset.conn));
 $('#startGo').onclick=()=>{if(selected)connectTo(selected)};
 document.addEventListener('keydown',e=>{if(!$('#start').hidden&&e.key==='Enter'&&selected&&e.target.tagName!=='BUTTON')connectTo(selected)});
-$('#poweroff').onclick=async()=>{if(!armed($('#poweroff'),tr('app.poweroffConfirm'),t=>msg(t,!!t)))return;try{await api('/api/poweroff',{})}catch(e){msg(e.message||String(e),true);return}location.reload()};
+$('#poweroff').onclick=async()=>{if(!armed($('#poweroff'),tr('app.poweroffConfirm'),t=>msg(t,!!t)))return;pzStop();try{await api('/api/poweroff',{})}catch(e){msg(e.message||String(e),true);return}location.reload()};
 /* Quit: the server answers, then stops; the page stops polling and shows a notice */
 function showStopped(){
   quitting=true; connected=false; clearInterval(pollTimer);
@@ -3982,7 +4091,7 @@ $('#phoneBtn').onclick=$('#startPhone').onclick=async()=>{
   try{const l=await api('/api/lanlink');$('#phoneQr').innerHTML=l.svg;$('#phoneUrl').textContent=l.url;$('#phoneDlg').showModal()}
   catch(e){msg(e.message,true)}
 };
-$('#discon').onclick=async()=>{try{sessionStorage.setItem(AUTO_OFF,'1')}catch{}try{await api('/api/disconnect',{})}catch{}location.reload()};
+$('#discon').onclick=async()=>{pzStop();try{sessionStorage.setItem(AUTO_OFF,'1')}catch{}try{await api('/api/disconnect',{})}catch{}location.reload()};
 function init(){
   $('#start').hidden=false;
   pollConn();
@@ -3998,7 +4107,7 @@ async function enterApp(){
     // Phone link (--lan, REQ-F47): only offered on the computer itself, the phone already has it
     $('#phoneBtn').hidden=!(s.lan&&isLocalPage());
     $('#vWs').hidden=!(s.om_workspace&&isLocalPage()); // installed on the computer, and only from the computer itself
-    features=new Set(s.features); isUsb=s.type==='usb'; usbBackend=s.usb_backend;
+    features=new Set(s.features); isUsb=s.type==='usb'; usbBackend=s.usb_backend; pzResetRefusal(); pzFocalRange=null; pzWasLive=false;
     applyFeatures();
     $('#lvAutoLab').hidden=isUsb||!features.has('lvsize'); // Wi-Fi only; the phone has no choice
     statusBase={model:s.model,conn:s.type==='usb'?'USB':'Wi-Fi',rights:canWrite?tr('app.write'):tr('app.readOnly')};
