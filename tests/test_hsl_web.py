@@ -143,13 +143,35 @@ class HslWebTests(unittest.TestCase):
         data = json.loads(b)
         self.assertEqual(data["my_looks"], [])
         self.assertEqual(len(data["slots"]), 3)
+        self.assertTrue(os.path.isfile(os.path.join(server.HSL_OUT, "my_looks.json.bad")))
+
+    def test_duplicate_look_name_reuses_id(self):
+        code, b = self.call("/api/hsl/looks", {"action": "save", "look": {"name": "Warm", "sectors": {"red": {"s": 2}}}})
+        self.assertEqual(code, 200)
+        first = json.loads(b)["my_looks"]
+        self.assertEqual(len(first), 1)
+        # saving with a different id and different casing updates the same look instead of duplicating
+        code, b = self.call("/api/hsl/looks", {"action": "save", "look": {"id": "other_id", "name": "warm", "sectors": {"red": {"s": 5}}}})
+        self.assertEqual(code, 200)
+        second = json.loads(b)["my_looks"]
+        self.assertEqual(len(second), 1)
+        self.assertEqual(second[0]["id"], first[0]["id"])
+        self.assertEqual(second[0]["sectors"]["red"]["s"], 5)
 
     def test_mcp_legacy_payload_and_clamp01(self):
         # MCP playback tool posts only {name, profile, tiff} without intensity/auto_bright
         code, b = self.call("/api/hsl", {"name": "a.jpg", "profile": "Teal & orange", "tiff": False})
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(b)["name"], "a_JPG_hsl.jpg")
-        # /api/hslauto clamps intensity into [0, 1] and defaults None to 1.0
+        # /api/hslauto clamps intensity into [0, 1] and preserves omitted keys (MCP sends {enabled, preset} only)
+        code, b = self.call("/api/hslauto", {"enabled": True, "preset": "Neutral", "intensity": 0.65, "auto_bright": True})
+        self.assertEqual(code, 200)
+        code, b = self.call("/api/hslauto", {"enabled": True, "preset": "Teal & orange"})
+        self.assertEqual(code, 200)
+        auto = json.loads(b)["auto"]
+        self.assertEqual(auto["preset"], "Teal & orange")
+        self.assertAlmostEqual(auto["intensity"], 0.65)
+        self.assertTrue(auto["auto_bright"])
         code, b = self.call("/api/hslauto", {"enabled": True, "preset": "Neutral", "intensity": 2.5})
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(b)["auto"]["intensity"], 1.0)

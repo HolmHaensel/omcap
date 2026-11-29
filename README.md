@@ -288,7 +288,7 @@ Over USB at 1024×768 the webcam gets the full 30 fps.
 
 Modelled on the PEN-F front-dial COLOR mode (12 sectors, hue/saturation/lightness −7…+7, three profile slots),
 applied on the computer to ORF or JPG files. In the app (stage 1): **HSL** button in the single-frame view of Playback
-or under **On the computer** opens the Looks & HSL colour wheel editor (`COLOR1–3` slots and own looks are stored by the app on the computer, not in the camera). On the command line
+or under **On the computer** opens the Looks & HSL color wheel editor (`COLOR1–3` slots and own looks are stored by the app on the computer, not in the camera). On the command line
 (needs `pip install ".[film]"`):
 
 ```sh
@@ -297,7 +297,7 @@ python -m omcap.hsl IMG.JPG --profile my_profile.json
 ```
 
 ORF gives a 16-bit TIFF, JPG a JPEG, always in `--out` (default `out/hsl/`). `--sheet` adds a before/after sheet and
-a colour wheel chart. Presets: `omcap/data/hsl_presets.json`. Sector angles and gains are approximations, not the
+a color wheel chart. Presets: `omcap/data/hsl_presets.json`. Sector angles and gains are approximations, not the
 camera's values.
 
 

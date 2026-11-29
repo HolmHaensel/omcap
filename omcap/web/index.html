@@ -22,6 +22,8 @@
   --accent-soft: rgba(245, 184, 65, 0.12);
   --focus: #3DDC84;           /* in focus, connected */
   --focus-line: #1F6B45;
+  --sel: #1F6FEB;             /* active selection (Looks/HSL editor) */
+  --sel-line: #5AA2FF;
   --rec: #FF5A4F;             /* recording, turn off camera; never decoration */
   --rec-text: #FF7A70;
   --overlay: rgba(14, 15, 17, 0.78); /* chips on top of the live view */
@@ -225,7 +227,7 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #gal figure{margin:0;font-size:11px;color:var(--mut);min-width:0;overflow-wrap:anywhere}
 #gal img{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--line);cursor:pointer}
 #gal img:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-#hslDlg{--sel:#1F6FEB;--sel-line:#5AA2FF;width:min(1080px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:16px;overflow:auto}
+#hslDlg{width:min(1080px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:16px;overflow:auto}
 #hslDlg button,#hslDlg select{min-height:var(--touch)}
 #hslDlg button[aria-pressed=true],#hslDlg button.on{background:var(--sel);border-color:var(--sel-line);color:#fff}
 #hslDlg button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
@@ -274,9 +276,9 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 .hsl-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .hsl-tile{background:var(--surface-raised);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 8px}
 .hsl-tile .v{font:20px var(--font-value);text-align:center;margin:2px 0 4px}
-.hsl-tile .b{display:grid;grid-template-columns:36px 1fr 36px;gap:4px;align-items:center}
-.hsl-tile button{padding:0;min-height:36px}
-.hsl-tile input[type=range]{min-width:0;width:100%;accent-color:var(--sel-line);height:36px}
+.hsl-tile .b{display:grid;grid-template-columns:var(--touch) 1fr var(--touch);gap:4px;align-items:center}
+.hsl-tile button{padding:0;min-height:var(--touch)}
+.hsl-tile input[type=range]{min-width:0;width:100%;accent-color:var(--sel-line);height:var(--touch)}
 @media(max-width:560px){.hsl-tiles{grid-template-columns:1fr}}
 #hslSaveRow input[type=text]{flex:1;min-width:140px;min-height:var(--touch);padding:0 10px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--ground);color:var(--text);font:inherit}
 .hsl-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:12px;border-top:1px solid var(--line);margin-top:12px}
@@ -711,7 +713,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <div class="hsl-top" role="toolbar" data-i18n-aria="hsl.toolbar" aria-label="Preview tools">
         <button type="button" id="hslUndo" data-i18n-aria="hsl.undo" aria-label="Undo" disabled>&#8630;</button>
         <button type="button" id="hslRedo" data-i18n-aria="hsl.redo" aria-label="Redo" disabled>&#8631;</button>
-        <button type="button" id="hslEye" aria-pressed="false" data-i18n="hsl.pick">Pick colour</button>
+        <button type="button" id="hslEye" aria-pressed="false" data-i18n="hsl.pick">Pick color</button>
         <label id="hslBrightWrap" class="mut" hidden><input type="checkbox" id="hslBright"> <span data-i18n="hsl.bright">Brightness like camera JPG</span></label>
       </div>
       <div id="hslCmp" hidden>
@@ -729,7 +731,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <div class="hsl-right">
       <div class="hsl-tabs" role="tablist">
         <button type="button" role="tab" id="hslTab0" aria-selected="true" data-i18n="hsl.tabLooks">Looks</button>
-        <button type="button" role="tab" id="hslTab1" aria-selected="false" data-i18n="hsl.tabColour">Colour</button>
+        <button type="button" role="tab" id="hslTab1" aria-selected="false" data-i18n="hsl.tabColour">Color</button>
       </div>
       <div class="hsl-pane" id="hslPane0" role="tabpanel">
         <div class="hsl-cap" data-i18n="hsl.lookLabel">Look</div>
@@ -740,12 +742,12 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
           <output id="hslIntensityOut">100%</output>
         </div>
         <div class="hsl-row">
-          <button type="button" id="hslEditBtn" data-i18n="hsl.editColours">Edit colours</button>
+          <button type="button" id="hslEditBtn" data-i18n="hsl.editColours">Edit colors</button>
           <button type="button" id="hslSaveLook" data-i18n="hsl.saveLook">Save as my look</button>
           <button type="button" id="hslDelLook" hidden data-i18n="hsl.deleteLook">Delete</button>
         </div>
         <div class="hsl-row" id="hslSaveRow" hidden>
-          <input type="text" id="hslSaveName" maxlength="40" data-i18n-ph="hsl.saveNamePh" placeholder="Look name">
+          <input type="text" id="hslSaveName" maxlength="40" data-i18n-ph="hsl.saveNamePh" placeholder="Name of your look">
           <button type="button" id="hslSaveOk" class="pri" data-i18n="hsl.saveConfirm">Save</button>
           <button type="button" id="hslSaveCancel" data-i18n="hsl.cancel">Cancel</button>
         </div>
@@ -756,7 +758,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       </div>
       <div class="hsl-pane" id="hslPane1" role="tabpanel" hidden>
         <div id="hslWheelWrap">
-          <svg id="hslWheel" viewBox="-215 -215 430 430" role="group" data-i18n-aria="hsl.wheelAria" aria-label="Colour wheel, 12 sectors" tabindex="0"></svg>
+          <svg id="hslWheel" viewBox="-215 -215 430 430" role="group" data-i18n-aria="hsl.wheelAria" aria-label="Color wheel, 12 sectors" tabindex="0"></svg>
         </div>
         <div class="hsl-row" style="justify-content:space-between">
           <span class="mut" data-i18n="hsl.wheelHint">Drag a sector out for more saturation. Keys: arrows, [ ] H, PgUp/PgDn L, A = All.</span>
@@ -1220,23 +1222,23 @@ const I18N={en:{
   "hsl.after": "After",
   "hsl.compare": "Before and after comparison, drag or use the arrow keys",
   "hsl.close": "Close",
-  "hsl.auto": "Also save an HSL copy (PEN-F colours)",
-  "hsl.autoHint": "HSL is the colour profile of the PEN-F camera. It makes a copy of your photo with other colours. Your original stays as it is. The copy is saved as ..._hsl.jpg in the folder out/hsl.",
+  "hsl.auto": "Also save an HSL copy (PEN-F colors)",
+  "hsl.autoHint": "HSL is the color profile of the PEN-F camera. It makes a copy of your photo with other colors. Your original stays as it is. The copy is saved as ..._hsl.jpg in the folder out/hsl.",
   "hsl.notLocal": "Save the picture to the computer first",
   "hsl.toolbar": "Preview tools",
   "hsl.undo": "Undo",
   "hsl.redo": "Redo",
-  "hsl.pick": "Pick colour",
+  "hsl.pick": "Pick color",
   "hsl.bright": "Brightness like camera JPG",
   "hsl.tabLooks": "Looks",
-  "hsl.tabColour": "Colour",
+  "hsl.tabColour": "Color",
   "hsl.lookLabel": "Look",
   "hsl.intensity": "Intensity",
-  "hsl.editColours": "Edit colours",
+  "hsl.editColours": "Edit colors",
   "hsl.saveLook": "Save as my look",
   "hsl.deleteLook": "Delete",
   "hsl.autoCopy": "Also apply when saving to the computer (extra JPG, original untouched)",
-  "hsl.wheelAria": "Colour wheel, 12 sectors",
+  "hsl.wheelAria": "Color wheel, 12 sectors",
   "hsl.wheelHint": "Drag a sector out for more saturation. Keys: arrows, [ ] H, PgUp/PgDn L, A = All.",
   "hsl.all": "All",
   "hsl.resetSector": "Reset sector",
@@ -1254,10 +1256,10 @@ const I18N={en:{
   "hsl.cancel": "Cancel",
   "hsl.chanMinus": "{ch} minus",
   "hsl.chanPlus": "{ch} plus",
-  "hsl.greyNoSector": "Grey: no colour sector",
+  "hsl.greyNoSector": "Gray: no color sector",
   "hsl.picked": "Picked {sector}",
-  "hsl.savedSlot": "Saved to COLOR{n}",
-  "hsl.loadedSlot": "Loaded COLOR{n}",
+  "hsl.savedSlot": "Saved to COLOR{n} (computer)",
+  "hsl.loadedSlot": "Loaded COLOR{n} (computer)",
   "hsl.autoSaveFirst": "Save as my look first to use it for auto-save",
   "hsl.sector.yellow": "yellow",
   "hsl.sector.orange": "orange",
@@ -2650,12 +2652,12 @@ $('#hslTiles').addEventListener('click',e=>{const b=e.target.closest('button');i
 ['h','s','l'].forEach(c=>{const r=$('#hslR'+c);r.addEventListener('input',()=>{hslSetV(c,+r.value);hslRefresh(true)});r.addEventListener('change',hslCommit)});
 
 {
-  const wheel=$('#hslWheel');let drag=false;
+  const wheel=$('#hslWheel');let drag=false,moved=false;
   const polar=e=>{const r=wheel.getBoundingClientRect(),k=430/r.width,x=(e.clientX-r.left)*k-215,y=(e.clientY-r.top)*k-215;return{d:Math.hypot(x,y),a:(Math.atan2(x,-y)*180/Math.PI+360)%360}};
   const dToS=d=>hslClamp(Math.round((d-HSL_RM)/HSL_RS),-7,7);
-  wheel.addEventListener('pointerdown',e=>{const p=polar(e);if(p.d<HSL_R0-30||p.d>HSL_RM+70)return;hslSel=Math.round(p.a/30)%12;drag=true;wheel.setPointerCapture(e.pointerId);if(p.d>HSL_R0)hslSetV('s',dToS(p.d));hslRefresh(true)});
-  wheel.addEventListener('pointermove',e=>{if(!drag)return;const p=polar(e);if(p.d>HSL_R0-10){hslSetV('s',dToS(p.d));hslRefresh(true)}});
-  wheel.addEventListener('pointerup',wheel.onpointercancel=()=>{if(drag){drag=false;hslCommit()}});
+  wheel.addEventListener('pointerdown',e=>{const p=polar(e);if(p.d<HSL_R0-30||p.d>HSL_RM+70)return;hslSel=Math.round(p.a/30)%12;drag=true;moved=false;wheel.setPointerCapture(e.pointerId);hslRefresh(false)});
+  wheel.addEventListener('pointermove',e=>{if(!drag)return;const p=polar(e);if(p.d>HSL_R0-10){moved=true;hslSetV('s',dToS(p.d));hslRefresh(true)}});
+  wheel.addEventListener('pointerup',wheel.onpointercancel=()=>{if(drag){drag=false;if(moved)hslCommit()}});
   wheel.addEventListener('keydown',e=>{
     const k=e.key;let ch=true,val=true;
     if(k==='ArrowRight'){hslSel=(hslSel+1)%12;val=false}else if(k==='ArrowLeft'){hslSel=(hslSel+11)%12;val=false}
@@ -2678,12 +2680,18 @@ $('#hslUndo').onclick=()=>{if(hslHi>0){hslHi--;hslSt=JSON.parse(hslHist[hslHi]);
 $('#hslRedo').onclick=()=>{if(hslHi<hslHist.length-1){hslHi++;hslSt=JSON.parse(hslHist[hslHi]);hslRefresh(true)}};
 
 $('#hslEye').onclick=()=>{hslEye=!hslEye;$('#hslEye').setAttribute('aria-pressed',hslEye);$('#hslBox').classList.toggle('pick',hslEye)};
-function hslRgbToHueSat(r,g,b){
-  const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,l=(M+m)/2;
-  if(!d)return[0,0];
-  const s=d/(1-Math.abs(2*l-1));
-  let h=M===r?((g-b)/d)%6:M===g?(b-r)/d+2:(r-g)/d+4;
-  return[(h*60+360)%360,s];
+/* Match omcap/hsl.py SECTOR_ANGLES (CIELAB LCh) so the eyedropper picks the exact server sector */
+const HSL_LCH=[100,65,40,10,335,300,265,235,195,170,140,118];
+function hslRgbToLchCh(r,g,b){
+  const lin=v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4);
+  const R=lin(r),G=lin(g),B=lin(b);
+  const x=(0.4124564*R+0.3575761*G+0.1804375*B)/0.95047;
+  const y=0.2126729*R+0.7151522*G+0.0721750*B;
+  const z=(0.0193339*R+0.1191920*G+0.9503041*B)/1.08883;
+  const f=t=>t>216/24389?Math.cbrt(t):(24389/27*t+16)/116;
+  const fx=f(x),fy=f(y),fz=f(z);
+  const a=500*(fx-fy),bb=200*(fy-fz);
+  return[Math.hypot(a,bb),(Math.atan2(bb,a)*180/Math.PI+360)%360];
 }
 
 async function hslFetchPreview(body,signal){
@@ -2889,9 +2897,9 @@ $('#hslSlide').oninput=hslClip;
       const x=hslClamp(Math.floor((e.clientX-dx)/dw*cv.width),0,cv.width-1);
       const y=hslClamp(Math.floor((e.clientY-dy)/dh*cv.height),0,cv.height-1);
       const d=ctx.getImageData(x,y,1,1).data;
-      const[h,s]=hslRgbToHueSat(d[0]/255,d[1]/255,d[2]/255);
-      if(s<0.08){$('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.greyNoSector');return}
-      let best=0,bd=999;HSL_HUE.forEach((xh,i)=>{const df=Math.min(Math.abs(h-xh),360-Math.abs(h-xh));if(df<bd){bd=df;best=i}});
+      const[C,h]=hslRgbToLchCh(d[0]/255,d[1]/255,d[2]/255);
+      if(C<5){$('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.greyNoSector');return}
+      let best=0,bd=999;HSL_LCH.forEach((xh,i)=>{const df=Math.min(Math.abs(h-xh),360-Math.abs(h-xh));if(df<bd){bd=df;best=i}});
       hslSel=best;hslEye=false;$('#hslEye').setAttribute('aria-pressed',false);box.classList.remove('pick');
       hslTab(1);hslRefresh(false);
       $('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.picked',{sector:tr('hsl.sector.'+HSL_SECT[best])});

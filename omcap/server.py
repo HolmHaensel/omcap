@@ -1298,6 +1298,8 @@ def _read_my_looks_locked():
             out.append({"id": lid, "name": prof["name"], "sectors": prof["sectors"]})
         return out
     except (ValueError, OSError, json.JSONDecodeError, TypeError, AttributeError):
+        with contextlib.suppress(OSError):
+            os.replace(path, path + ".bad")
         return []
 
 
@@ -1316,11 +1318,14 @@ def hsl_save_my_look(look):
     name = prof["name"].strip() or "My look"
     if any(p["name"].lower() == name.lower() for p in hsl.load_presets()):
         raise ValueError("Cannot overwrite a built-in look: %s" % name)
-    lid = str(look.get("id") or ("my_%d" % int(time.time() * 1000)))
-    entry = {"id": lid, "name": name, "sectors": prof["sectors"]}
     with _hsl_store_lock:
         existing = _read_my_looks_locked()
-        updated = [e for e in existing if e.get("id") != lid]
+        match = next((e for e in existing if e.get("name", "").lower() == name.lower()), None)
+        lid = str(look.get("id") or (match["id"] if match else "my_%d" % int(time.time() * 1000)))
+        if match and match["id"] != lid:
+            lid = match["id"]
+        entry = {"id": lid, "name": name, "sectors": prof["sectors"]}
+        updated = [e for e in existing if e.get("id") != lid and e.get("name", "").lower() != name.lower()]
         updated.append(entry)
         _atomic_json_write(_hsl_my_looks_file(), {"looks": updated})
         return _read_my_looks_locked()
@@ -2135,12 +2140,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/hslauto":
             if b.get("enabled"):
                 _hsl_module()   # clear error if numpy is missing
-            k = _clamp01(b.get("intensity"))
             with _hsl_store_lock:
-                hsl_auto.update(enabled=bool(b.get("enabled")),
-                                preset=str(b.get("preset") or "Neutral"),
-                                intensity=k,
-                                auto_bright=bool(b.get("auto_bright", False)))
+                if "enabled" in b:
+                    hsl_auto["enabled"] = bool(b["enabled"])
+                if "preset" in b and b["preset"]:
+                    hsl_auto["preset"] = str(b["preset"])
+                if "intensity" in b and b["intensity"] is not None:
+                    hsl_auto["intensity"] = _clamp01(b["intensity"])
+                if "auto_bright" in b:
+                    hsl_auto["auto_bright"] = bool(b["auto_bright"])
                 return {"auto": dict(hsl_auto)}
         if path == "/api/hsl/looks":
             act = b.get("action")
