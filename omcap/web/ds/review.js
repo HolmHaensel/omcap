@@ -68,7 +68,7 @@ export const monthLabel = (ym) => { const [y, m] = String(ym).split("-").map(Num
 /** mountReviewStudy(host, {shots, connection}) -> {render, destroy}. A study of the Review surface and its states. */
 export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) {
   const months = () => [...new Set(shots.map((s) => (s.date || "").slice(0, 7)).filter(Boolean))];
-  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null };
+  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null, compact: false };
   const root = el("div", "qp-rv");
   const bar = el("div", "qp-rv-bar");
   const gridBtn = el("button", "qp-icon-btn qp-rv-grid");
@@ -230,7 +230,11 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     let sx = null;
     frame.addEventListener("pointerdown", (e) => { sx = e.clientX; });
     frame.addEventListener("pointerup", (e) => { if (sx !== null && Math.abs(e.clientX - sx) > 40) step(e.clientX < sx ? 1 : -1); sx = null; });
-    if (st.details) {
+    if (st.compact) {
+      // minimal details: position, format and the local rating; no INFO, no action bar on the watch
+      const line = el("div", "qp-rv-min qp-num", `${i + 1} / ${shots.length} \u00b7 ${formatShort(shot.types)}`);
+      box.appendChild(line);
+    } else if (st.details) {
       const det = el("div", "qp-rv-details");
       const rows = [["File", shot.name], ["Format", formatText(shot.types)], ["Mode", shot.mode ?? "M"], ["Shutter", shot.shutter ?? "1/250"],
         ["Aperture", shot.aperture ?? "f5.6"], ["ISO", shot.iso ?? "400"], ["Aspect", shot.aspect ?? "4:3"]];
@@ -246,6 +250,9 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
   }
 
   function render() {
+    // Watch (Holm 2026-11-29): Review is the Single Frame only, starting at the newest shot, with minimal details
+    if (st.compact && !st.single && shots.length) st.single = shots[shots.length - 1].id;
+    root.classList.toggle("compact", st.compact);
     const back = !!st.single;
     gridBtn.hidden = back;
     backBtn.hidden = !back;
@@ -334,6 +341,8 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
   return {
     el: root, render,
     setConnection(c) { st.connection = c; render(); },
+    /** Watch: Single Frame only with minimal details; leaving it restores the Index. */
+    setCompact(on) { st.compact = !!on; if (!on) st.single = null; render(); },
     get state() { return { ...st, selected: new Set(st.selected) }; },
     destroy() { root.remove(); },
   };

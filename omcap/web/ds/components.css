@@ -442,7 +442,7 @@
 .qp-pager-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--qp-surface); }
 .qp-pager-dot.on::before { background: var(--qp-accent); }
 .qp-pager-dot:focus-visible { outline: 2px solid var(--qp-accent); border-radius: 50%; }
-.qp-app[data-device="watch"][data-view="panel"] .qp-watch-exit { position: absolute; top: 0; right: 4px; z-index: 4; display: grid; place-items: center;
+.qp-app[data-device="watch"]:is([data-view="panel"], [data-mode="review"]) .qp-watch-exit { position: absolute; top: 0; right: 4px; z-index: 4; display: grid; place-items: center;
   width: var(--qp-touch); height: var(--qp-touch-min); border: 0; background: none; color: var(--qp-muted); font: 400 24px/1 var(--qp-font); cursor: pointer; }
 .qp-app[data-device="watch"] .qp-shell[data-view="panel"] .qp-side { padding-top: var(--qp-touch-min); }
 
@@ -538,3 +538,9 @@
 /* Calendar (Holm 2026-11-29): the shot count sits on a small dark box over the day's picture so it reads on any image */
 .qp-rv-day.has .qp-rv-count { right: 4px; bottom: 4px; min-width: 18px; padding: 1px 5px; border-radius: 4px; text-align: center;
   background: var(--qp-ground); color: var(--qp-text); pointer-events: none; }
+/* Watch Review (Holm 2026-11-29): the Single Frame only, minimal details, no bars */
+.qp-rv.compact { padding: 0; gap: 4px; }
+.qp-rv.compact :is(.qp-rv-bar, .qp-rv-actions, .qp-rv-legend) { display: none; }
+.qp-rv.compact .qp-rv-single-frame { max-width: none; }
+.qp-rv-min { text-align: center; font: var(--qp-label-m); color: var(--qp-muted); }
+.qp-app[data-device="watch"] .qp-shell[data-mode="review"] .qp-review { padding-top: var(--qp-touch-min); }

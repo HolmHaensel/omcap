@@ -720,8 +720,10 @@ data and the histogram labelled "From preview" (below in portrait, beside the im
 Single Frame has no Index symbol (Holm): a typographic "Index", Esc or pinching in go back to the level it came from; the actions apply to this shot.
 Single Frame from anywhere: a tap on a tile in the Index or on a day's picture in the Calendar (a tap on the date opens that day in the
 Index). The Calendar and the Index run through all months with shots, one below the other under month headings (scroll); in the
-Calendar the shot count sits on a small dark box (ground token) over the day's picture so it reads on any image (Holm). Not yet in
-Single Frame: pinch zoom and pan. Sample shots only; nothing reaches a camera. Not yet: sweep selection, filter panel, Single Frame, Calendar
+Calendar the shot count sits on a small dark box (ground token) over the day's picture so it reads on any image (Holm). Watch Review (Holm 2026-11-29): the Single Frame only, starting at the newest shot,
+with minimal details (position and the compact format), no bars, no INFO, no action bar; swipe to the neighbour; the watch pager
+gets a third page Review (Full | Instrument | Review: dots, swipe in the top strip, x back to Full); Codex' two-page watch
+decision is extended by this page, to confirm in Figma. Not yet in Single Frame: pinch zoom and pan. Sample shots only; nothing reaches a camera. Not yet: sweep selection, filter panel, Single Frame, Calendar
 details, watch Review.
 
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.

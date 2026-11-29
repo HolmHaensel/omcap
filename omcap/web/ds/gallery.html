@@ -515,6 +515,7 @@ segButtons($("#devSeg"), (d) => {
   store.dispatch({ type: "device", device: DEV[d][0] });
   store.dispatch({ type: "display", display: DEV[d][1] });
   ucp.setTabs(d !== "watch");
+  review.setCompact(d === "watch");
   ucp.setVoiceLabel(d === "portrait" ? "Coach" : "Voice");
   shell.apply();
   if (store.get().view === "panel" && d !== "watch") shell.setPanel(store.get().panel); // content size of the level on this device

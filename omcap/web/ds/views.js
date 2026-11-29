@@ -263,13 +263,21 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   pager.className = "qp-pager";
   pager.setAttribute("role", "tablist");
   pager.setAttribute("aria-label", "Watch pages");
-  const dots = ["full", "panel"].map((v) => {
+  // Pages: Full, Instrument, Review (Holm 2026-11-29: the watch's Review is the Single Frame only, minimal details)
+  const PAGES = ["full", "panel", "review"];
+  const pageOf = (s) => (s.mode === "review" ? "review" : s.view === "panel" ? "panel" : "full");
+  const goPage = (p) => {
+    if (p === "review") { store.dispatch({ type: "mode", mode: "review" }); return; }
+    if (store.get().mode !== "capture") store.dispatch({ type: "mode", mode: "capture" });
+    store.dispatch({ type: "view", view: p });
+  };
+  const dots = PAGES.map((v) => {
     const d = document.createElement("button");
     d.type = "button";
     d.className = "qp-pager-dot";
     d.setAttribute("role", "tab");
-    d.setAttribute("aria-label", v === "full" ? "Full view" : "Instrument");
-    d.addEventListener("click", () => store.dispatch({ type: "view", view: v }));
+    d.setAttribute("aria-label", { full: "Full view", panel: "Instrument", review: "Review" }[v]);
+    d.addEventListener("click", () => goPage(v));
     pager.appendChild(d);
     return d;
   });
@@ -278,7 +286,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   wExit.className = "qp-watch-exit";
   wExit.setAttribute("aria-label", "Back to Full view");
   wExit.textContent = "\u00d7";
-  wExit.addEventListener("click", () => store.dispatch({ type: "view", view: "full" }));
+  wExit.addEventListener("click", () => goPage("full"));   // from Instrument or Review back to Full
   let swipe = null;
   // Capture only once the finger has moved: a plain tap must still reach the dot button
   pager.addEventListener("pointerdown", (e) => { swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, captured: false }; });
@@ -289,7 +297,10 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     if (!swipe) return;
     const v = swipeView(e.clientX - swipe.x, e.clientY - swipe.y);
     swipe = null;
-    if (v) store.dispatch({ type: "view", view: v }); // swipe left: next page (Instrument), right: back
+    if (v) { // swipe left: next page, right: the page before (Full | Instrument | Review)
+      const i = PAGES.indexOf(pageOf(store.get())) + (v === "panel" ? 1 : -1);
+      if (i >= 0 && i < PAGES.length) goPage(PAGES[i]);
+    }
   });
   pager.addEventListener("pointercancel", () => { swipe = null; });
   app.append(head, root, pager, wExit);
@@ -351,7 +362,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     root.dataset.display = s.display;
     root.dataset.qpTheme = s.theme;
     root.dataset.overlays = overlaysFor(s.view);
-    dots.forEach((d, i) => { const on = (i === 0) === (s.view !== "panel"); d.classList.toggle("on", on); d.setAttribute("aria-selected", String(on)); });
+    dots.forEach((d, i) => { const on = PAGES[i] === pageOf(s); d.classList.toggle("on", on); d.setAttribute("aria-selected", String(on)); });
     // The panel never gets narrower (or lower) than the close line, whatever the stored split and the frame size are
     // (continuous resize, window resize): below that the user closes it to Full View on purpose
     root.style.setProperty("--qp-split", `min(${s.split * 100}%, calc(100% - ${PANEL_SIZES[lay.kind === "split-vertical" ? "vertical" : "horizontal"].close + 12}px))`);
