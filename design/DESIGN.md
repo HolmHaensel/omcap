@@ -399,9 +399,8 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   write; Wi-Fi: no such command, only the app's own screen zoom 1x/2x/4x, a view that stays usable read only); AF area
   tile is USB only; without write permission Review is off over Wi-Fi (it needs the camera's play mode) and stays on over
   USB; disabled controls carry the reason "Write is off. Start the app with --allow-write to use this."; the rotary
-  crown and the wheel cannot request values without write permission. Self-timer wiring note for the real page: the
-  timer and the drive tile edit the same camera setting, so Off must restore the previous non-timer drive, the timer is
-  hidden under Focus Stacking and shows "Custom" read only when the body has it. `onFullView` stays a reference-only
+  crown and the wheel cannot request values without write permission. Self-timer: see "App self-timer" below (since
+  2026-11-29 an app countdown, not the drive setting). `onFullView` stays a reference-only
   option (Theme QA panels outside the frame).
   Deviations: drive label stays the manual term SEQ./SELF-TIMER (Holm) where Figma writes DRIVE MODE; face and
   stacking keep FACE PRIORITY / FOCUS STACKING (manual); EV in M shows read only (E-M1, p.51) where Figma shows +0.3.
@@ -435,9 +434,15 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   value only while interacting ("AF zoom · 3×" over USB, a camera write; "Preview zoom · 2×" over Wi-Fi, the app's screen
   zoom, a view).
 - One drive parameter: single, sequential and self-timer are members of the camera's `drivemode` list (grouped
-  Single / Sequential / Self-timer; fixture `drive`, equal to the body's own list, tested). The rail and Full View
-  timer and the drive selector share one ValueState (`createDriveTimer`): on = the nearest timer variant of the current
-  drive (Anti-Shock and Silent keep their kind), off = the previous non-timer drive. The manual lists Self-timer 12 SEC, 2 SEC and Custom (p.57); over USB (d009, kind bits 4 = 12 s, 5 = 2 s, 6 = Custom, rw per the control matrix, no recorded write test) the groups must be built from the camera's own enum, over Wi-Fi the list has only selftimer and customselftimer (no 2 s; the delay of plain selftimer is not read, camera test open). The Wi-Fi list in the fixture is not the USB list. No steps are invented. Rule for the wiring: under Focus Stacking and in movie the drive setting is hidden on the real page, so the timer controls (rail and Full View) are hidden too (kept in place; `gated`); in BULB / LIVE TIME / LIVECOMP the manual limits sequential and self-timer: not handled yet.
+  Single / Sequential / Self-timer; fixture `drive`, equal to the body's own list, tested). The camera self-timers
+  stay in the drive selector. **App self-timer (Holm 2026-11-29, replaces the shared drive timer):** the rail and Full
+  View Timer is the app countdown of `main` (Off -> 2 s -> 12 s -> Off, `createAppTimer`): a tap on Capture counts
+  down (seconds in the capture disk), then shoots; the next tap cancels. It writes nothing to the camera, works the
+  same over USB and Wi-Fi, is hidden in movie and locked (disabled with the reason) while the drive is a camera
+  self-timer, so two delays never run one after the other. **Record mode (Holm 2026-11-29):** the footer's left text is
+  a button over USB in P/A/S/M (as on main) that opens a selector grid JPEG / JPEG + RAW / RAW x LF | LN | MN | SN
+  with the camera codes (USB `d00d`, p.72; fixture `record`); over Wi-Fi (no command) and in iAUTO / ART / movie it is
+  not shown. The manual lists Self-timer 12 SEC, 2 SEC and Custom (p.57); over USB (d009, kind bits 4 = 12 s, 5 = 2 s, 6 = Custom, rw per the control matrix, no recorded write test) the groups must be built from the camera's own enum, over Wi-Fi the list has only selftimer and customselftimer (no 2 s; the delay of plain selftimer is not read, camera test open). The Wi-Fi list in the fixture is not the USB list. No steps are invented. Rule for the wiring: under Focus Stacking and in movie the drive setting is hidden on the real page, so the timer controls (rail and Full View) are hidden too (kept in place; `gated`); in BULB / LIVE TIME / LIVECOMP the manual limits sequential and self-timer: not handled yet.
 - Shooting Mode Selector V1.0 (Figma 92:3832): reduced to the Aspect Ratio pattern (Holm 2026-11-29): the same Precision
   Selector (big mode, seven text options in one row, 4 + 3 when narrow), a tap switches over Wi-Fi (no candidate, no
   Apply / Cancel, no extra note), requested / pending / confirmed like every value; a refused request returns to the

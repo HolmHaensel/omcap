@@ -811,5 +811,75 @@
     }
    ]
   }
+ },
+ "record": {
+  "_source": "USB d00d Record mode (E-M1 manual p.72), read and write camera-tested 2026-11-13 (RAW, LF, LN, LN+RAW, MN); SN and LF/MN/SN+RAW inferred (out/research/usb_value_mapping.md). Wi-Fi: no command (HANDOVER parity table). Shown only in P/A/S/M as on main (index.html FEATURES recordmode). The sizes behind M and S are set on the camera (p.72); the app only sees the code.",
+  "label": "Record mode",
+  "default": "290",
+  "groups": [
+   {
+    "key": "jpeg",
+    "label": "JPEG",
+    "values": [
+     {
+      "value": "257",
+      "short": "LF",
+      "label": "Large Fine"
+     },
+     {
+      "value": "258",
+      "short": "LN",
+      "label": "Large Normal"
+     },
+     {
+      "value": "259",
+      "short": "MN",
+      "label": "Middle Normal"
+     },
+     {
+      "value": "260",
+      "short": "SN",
+      "label": "Small Normal"
+     }
+    ]
+   },
+   {
+    "key": "jpeg-raw",
+    "label": "JPEG + RAW",
+    "values": [
+     {
+      "value": "289",
+      "short": "LF+RAW",
+      "label": "Large Fine + RAW"
+     },
+     {
+      "value": "290",
+      "short": "LN+RAW",
+      "label": "Large Normal + RAW"
+     },
+     {
+      "value": "291",
+      "short": "MN+RAW",
+      "label": "Middle Normal + RAW"
+     },
+     {
+      "value": "292",
+      "short": "SN+RAW",
+      "label": "Small Normal + RAW"
+     }
+    ]
+   },
+   {
+    "key": "raw",
+    "label": "RAW",
+    "values": [
+     {
+      "value": "32",
+      "short": "RAW",
+      "label": "RAW"
+     }
+    ]
+   }
+  ]
  }
 }

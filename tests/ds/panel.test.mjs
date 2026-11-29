@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, stopsFor } from "../../omcap/web/ds/precision.js";
-import { qcpSlots, valueRole, createDriveTimer, densityFor } from "../../omcap/web/ds/panel.js";
+import { qcpSlots, valueRole, createAppTimer, densityFor } from "../../omcap/web/ds/panel.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
 
@@ -41,40 +41,47 @@ function drive(value) {
   return new ValueState(all, value);
 }
 
-test("one drive parameter: the timer is a member of the drive list; Off restores the previous non-timer drive", () => {
-  const st = drive("lowvib-normal");
-  const t = createDriveTimer(st, FX.drive.groups, FX.drive.default);
-  assert.equal(t.isOn(), false);
-  const on = t.toggle();
-  assert.equal(on, "lowvib-selftimer");                 // Anti-Shock keeps its kind
-  st.confirm(on);
-  assert.equal(t.isOn(), true);
-  assert.equal(t.toggle(), "lowvib-normal");             // back to the previous valid drive
-  st.confirm("silent-continuous-L");
-  assert.equal(t.toggle(), "silent-selftimer");
-  st.confirm("silent-selftimer");
-  assert.equal(t.toggle(), "silent-continuous-L");
-  // never a value the camera does not list
-  const all = FX.drive.groups.flatMap((g) => g.values.map((v) => v.value));
-  for (const v of ["normal", "continuous-H", "lowvib-normal"]) { st.confirm(v); assert.ok(all.includes(createDriveTimer(st, FX.drive.groups).toggle())); }
+test("app self-timer: Off -> 2 s -> 12 s -> Off, writes nothing to the drive", () => {
+  const st = drive("normal");
+  const t = createAppTimer(st, FX.drive.groups);
+  assert.equal(t.seconds(), 0);
+  assert.deepEqual([t.cycle(), t.cycle(), t.cycle()], [2, 12, 0]);
+  assert.equal(st.shown, "normal");                       // the camera drive is untouched
+  assert.equal(st.phase, "confirmed");
 });
 
-test("fresh drive state that starts on a timer falls back to the default single when switched off", () => {
-  const st = drive("selftimer");
-  const t = createDriveTimer(st, FX.drive.groups, FX.drive.default);
+test("app self-timer is locked while the drive is a camera self-timer (no double delay)", () => {
+  const st = drive("normal");
+  const t = createAppTimer(st, FX.drive.groups);
+  t.cycle();
   assert.equal(t.isOn(), true);
-  assert.equal(t.toggle(), "normal");
+  for (const v of ["selftimer", "silent-customselftimer"]) {
+    st.confirm(v);
+    assert.equal(t.locked(), true);
+    assert.equal(t.isOn(), false);
+    assert.equal(t.cycle(), 2);                          // no change while locked
+  }
+  st.confirm("continuous-L");
+  assert.equal(t.seconds(), 2);                           // the choice comes back with a non-timer drive
 });
 
-test("a camera list without any self-timer never produces a timer value; a gated timer is a flag, not a value", () => {
-  const groups = [{ key: "single", values: [{ value: "normal" }, { value: "lowvib-normal" }] }];
-  const st = new ValueState(["normal", "lowvib-normal"], "normal");
-  const t = createDriveTimer(st, groups, "normal");
-  assert.equal(t.available, false);
-  assert.equal(t.toggle(), null);
-  const real = createDriveTimer(drive("normal"), FX.drive.groups, FX.drive.default);
-  assert.equal(real.available, true);
-  assert.equal(real.gated, false);
+test("app self-timer countdown fires once; cancel stops it", async (tt) => {
+  tt.mock.timers.enable({ apis: ["setInterval"] });
+  const t = createAppTimer(drive("normal"), FX.drive.groups);
+  let fired = 0;
+  assert.equal(t.start(() => fired++), false);           // off: nothing to count
+  t.cycle();
+  assert.equal(t.start(() => fired++), true);
+  assert.equal(t.running, true);
+  tt.mock.timers.tick(1000);
+  assert.equal(t.remaining, 1);
+  tt.mock.timers.tick(1000);
+  assert.equal(fired, 1);
+  assert.equal(t.running, false);
+  t.start(() => fired++);
+  t.cancel();
+  tt.mock.timers.tick(5000);
+  assert.equal(fired, 1);
 });
 
 test("density follows the panel's width AND height, not the device type or the open instrument", () => {

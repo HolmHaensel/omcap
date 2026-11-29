@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Design system: rail / Full View Timer is the app countdown of main (Off, 2 s, 12 s; no camera write, locked while the drive is a camera self-timer); drive selector as one grid Normal | Anti-Shock | Silent; Record mode selector in the SCP footer over USB in P/A/S/M (REQ-D06).
 - Design system: drive selector with the Figma Drive Mode icons and short captions ("Silent" written out); SCP tile labels strictly on or off; SCP footer in the status type, record mode only over USB in P/A/S/M, recording time in movie (REQ-D06).
 - Design system: Shooting Mode Selector reduced to the Aspect Ratio pattern: one tap switches over Wi-Fi (no Apply), requested / pending / confirmed, USB and read only show the mode and one note (REQ-D06).
 - Design system: density from the panel size only (no jumps when an instrument opens), one dominant-value size (Display XL); a wide SCP keeps the instrument on top and uses six tile columns (REQ-D06).

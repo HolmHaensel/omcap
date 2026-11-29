@@ -184,7 +184,7 @@
 <script type="module">
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
-import { mountControlPanel, mountFullControls, createDriveTimer } from "/ds/panel.js";
+import { mountControlPanel, mountFullControls, createAppTimer } from "/ds/panel.js";
 import { auditLayout, summarize } from "/ds/audit.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
@@ -269,10 +269,11 @@ const states = {
   wb: new ValueState(WB.presets.map((p) => p.key), "auto"),
   kelvin: new ValueState(stopsFor("kelvin", WB.custom_kelvin.values.map(String), (v) => v), "5400"),
   aspect: new ValueState(caps.aspect.values, caps.aspect.current),
-  // One drive parameter (Selector Interaction Contract V1.0): the rail / Full View timer and the drive selector share it
+  // Drive (Sequential shooting/Self-timer); the camera self-timers here lock the app timer of the rail / Full View
   drive: new ValueState(caps.drive.groups.flatMap((g) => g.values.map((v) => v.value)), caps.drive.default),
   metering: new ValueState(caps.selectors.metering.values.map((v) => v.value), caps.selectors.metering.default),
   is: new ValueState(caps.selectors.stabilizer.values.map((v) => v.value), caps.selectors.stabilizer.default),
+  record: new ValueState(caps.record.groups.flatMap((g) => g.values.map((v) => v.value)), caps.record.default), // USB d00d
   // Live view zoom (p.56: x3-x14, USB camera write)
   zoom: new ValueState(["1", "3", "5", "7", "10", "14"], "1"),
   screenzoom: new ValueState(["1", "2", "4"], "1"), // Wi-Fi: the app's own screen zoom, a view (no camera command)
@@ -343,9 +344,10 @@ const driveGrid = caps.drive.groups.map((g) => {
   const col = (v) => (v.startsWith("lowvib-") ? 1 : v.startsWith("silent-") ? 2 : 0);
   return [...new Set(vs.map(base))].flatMap((b) => [0, 1, 2].map((c) => vs.find((v) => base(v) === b && col(v) === c) ?? null));
 });
-const driveTimer = createDriveTimer(states.drive, caps.drive.groups, caps.drive.default);
-// The drive setting is hidden in movie (and under Focus Stacking, not in the sample): the timer controls go with it
-const gateTimer = () => { driveTimer.gated = caps.modes.gating.no_drive_in.includes(mode); ucp.render?.(); fullCtl?.render(); };
+// App self-timer (as on main): a countdown in the app, then the normal capture; locked while the drive is a camera timer
+const driveTimer = createAppTimer(states.drive, caps.drive.groups);
+// No self-timer in movie (main: manual p.42/57): the timer control is hidden there
+const gateTimer = () => { driveTimer.gated = caps.modes.gating.no_drive_in.includes(mode); if (driveTimer.gated) driveTimer.cancel(); ucp.render?.(); fullCtl?.render(); };
 const MODES = ["iAuto", "P", "A", "S", "M", "ART", "movie"].map((v) => ({ value: v, label: caps.modes.labels[v], short: { iAuto: "iA", movie: "Mov" }[v] || caps.modes.labels[v] }));
 const modeInfo = () => ({ label: caps.modes.labels[mode], short: MODES.find((m) => m.value === mode).short, state: conn === "wifi" ? "settable" : "readonly" });
 const tilesFor = (c, m = "M") => [
@@ -371,7 +373,14 @@ const tilesFor = (c, m = "M") => [
     || (t.key === "drive" && caps.modes.gating.no_drive_in.includes(m)) }));
 // Footer (E-M1 manual p.18, p.35/36): record mode is USB only and P/A/S/M only (index.html FEATURES); movie shows the
 // available recording time instead of storable pictures. Sample values.
-const footerFor = (c, m) => ({ left: c === "usb" && ["P", "A", "S", "M"].includes(m) ? "RAW + JPEG" : "",
+// Record mode (USB d00d, p.72): a selector in the footer, grid JPEG / JPEG + RAW / RAW x L F | L N | M N | S N
+const recVals = caps.record.groups.flatMap((g) => g.values);
+const recordTile = { key: "record", label: caps.record.label, state: states.record, available: true,
+  fmt: (st) => recVals.find((v) => v.value === st.shown)?.short ?? "\u2014",
+  instrument: { kind: "selector", state: states.record, options: recVals.map((v) => ({ value: v.value, label: v.label, short: v.short })),
+    groups: caps.record.groups.map((g) => [...g.values.map((v) => v.value), null, null, null].slice(0, 4)), columns: 4,
+    display: (op) => ({ big: op.short, sub: op.label }) } };
+const footerFor = (c, m) => ({ record: c === "usb" && ["P", "A", "S", "M"].includes(m) ? recordTile : null,
   right: m === "movie" ? "24:13 left" : "842 shots" });
 const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : null }); // Wi-Fi: no Kelvin property
 
@@ -557,7 +566,7 @@ $("#writeOk").addEventListener("change", (e) => { ucp.setWritable(e.target.check
       box.innerHTML = `<p class="g-qa-cap">${panel.toUpperCase()} · ${writable ? "WRITE ENABLED" : "READ ONLY"}</p>`;
       sec.querySelector(".g-qa-grid").appendChild(box);
       const api = mountControlPanel(box, { connection: { kind: "usb", label: "E-M1 · USB" }, mode: "M", settable: caps.modes.M,
-        timer: createDriveTimer(new ValueState(caps.drive.groups.flatMap((g) => g.values.map((v) => v.value)), "normal"), caps.drive.groups, "normal"), modes: MODES,
+        timer: createAppTimer(null), modes: MODES,
         values: qa, wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor("usb"), panel, writable,
         footer: { left: "RAW + JPEG", right: "842 shots" }, feedback: fb,
         onFullView: () => log("theme QA: Full View (reference panel, no layout change)"),

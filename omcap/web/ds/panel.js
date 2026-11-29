@@ -13,44 +13,64 @@ import {
 const EXPO = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p]));
 
 // ---------------------------------------------------------------------------------------------
-// One drive parameter (Selector Interaction Contract V1.0): single, sequential and self-timer are members of ONE
-// camera setting, only one is active. The rail's timer and the drive selector share one ValueState; switching the
-// timer off restores the previous valid non-timer drive. Only values the camera reports are used (no invented steps).
+// App self-timer (Holm 2026-11-29, as on main: index.html "Self-timer" Off | 2 s | 12 s): a countdown in the app, then
+// the normal capture. It writes nothing to the camera and works the same over USB and Wi-Fi. The camera's own
+// self-timers stay in the drive selector (Sequential shooting/Self-timer, manual p.57); while one of them is set the
+// app timer is locked, so two delays never run one after the other.
 // ---------------------------------------------------------------------------------------------
 
+export const APP_TIMER = ["0", "2", "12"];
 /**
- * createDriveTimer(state, groups): the timer view of the drive ValueState.
- *   isOn()    the current drive is a self-timer
- *   toggle()  value to request: off -> the previous non-timer drive (default: the first single); on -> the nearest
- *             timer variant of the current drive (Anti-Shock / Silent keep their kind), else plain "selftimer"
- *   note()    remember the current drive when it is not a timer (call after every readback)
+ * createAppTimer(driveState, groups): one app timer shared by the rail and the Full View controls.
+ *   seconds()  0 (off), 2 or 12;  cycle()  Off -> 2 s -> 12 s -> Off
+ *   locked()   the camera drive is one of its self-timers (group key "timer"): the app timer is off and disabled
+ *   gated      the mode hides it (movie, as on main: no self-timer in Movie mode, manual p.42/57)
+ *   start(fire) count down, then fire(); cancel() stops; remaining (s) while running; subscribe(fn) for redraws
  */
-export function createDriveTimer(state, groups, fallback = "normal") {
-  const all = groups.flatMap((g) => g.values.map((v) => String(v.value)));
-  const timers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
-  let last = null;
-  const cur = () => state.shown;
+export function createAppTimer(driveState, groups = []) {
+  const camTimers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
+  let sec = 0;
+  let id = null;
+  const subs = new Set();
+  const emit = () => subs.forEach((f) => f());
   const api = {
-    state, groups,
-    isOn: () => timers.has(String(cur())),
-    /** The camera lists a self-timer at all (otherwise the timer control stays disabled). */
-    available: timers.size > 0,
-    /** The mode hides the drive setting (movie; Focus Stacking): the timer controls are not shown (kept in place). */
     gated: false,
-    note() { if (cur() !== undefined && cur() !== null && !timers.has(String(cur())) && all.includes(String(cur()))) last = String(cur()); },
-    toggle() {
-      if (!timers.size) return null;                  // no self-timer in the camera's list: nothing to request
-      api.note();
-      if (api.isOn()) return last ?? (all.includes(fallback) ? fallback : all.find((v) => !timers.has(v)) ?? null);
-      const c = String(cur());
-      const kind = c.startsWith("lowvib") ? "lowvib-" : c.startsWith("silent") ? "silent-" : "";
-      const want = `${kind}selftimer`;
-      return timers.has(want) ? want : timers.has("selftimer") ? "selftimer" : [...timers][0];
+    remaining: 0,
+    get running() { return id !== null; },
+    locked: () => !!driveState && camTimers.has(String(driveState.shown)),
+    seconds: () => (api.locked() ? 0 : sec),
+    isOn: () => api.seconds() > 0,
+    cycle() { if (api.locked() || id !== null) return sec; sec = Number(APP_TIMER[(APP_TIMER.indexOf(String(sec)) + 1) % APP_TIMER.length]); emit(); return sec; },
+    start(fire) {
+      if (id !== null || !api.isOn()) return false;
+      api.remaining = sec;
+      id = setInterval(() => {
+        api.remaining -= 1;
+        if (api.remaining > 0) { emit(); return; }
+        clearInterval(id); id = null; api.remaining = 0; emit(); fire();
+      }, 1000);
+      emit();
+      return true;
     },
+    cancel() { if (id === null) return; clearInterval(id); id = null; api.remaining = 0; emit(); },
+    subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
   };
-  api.note();
   return api;
 }
+/** Capture with the app timer: a running countdown is cancelled by the next tap; otherwise count down or shoot now. */
+function captureTap(timer, onAction) {
+  if (timer?.running) { timer.cancel(); onAction?.("timer-cancel"); return; }
+  if (timer && !timer.gated && timer.isOn()) { timer.start(() => onAction?.("capture")); onAction?.("timer-start"); return; }
+  onAction?.("capture");
+}
+const TIMER_LOCKED = "A camera self-timer is set in Sequential shooting/Self-timer";
+/** Timer button text and state, shared by rail and Full View. */
+function timerView(timer) {
+  const s = timer?.seconds() ?? 0;
+  return { on: s > 0, text: timer?.running ? `${timer.remaining} s` : s ? `${s} s` : "Timer",
+    aria: timer?.locked() ? `Self-timer locked: ${TIMER_LOCKED.toLowerCase()}` : s ? `Self-timer ${s} seconds` : "Self-timer off" };
+}
+
 /**
  * Adaptive Component Sizing V1.0: density from the panel's available width AND height (not the device type, and not
  * the open instrument: the density must not jump when another instrument opens, tall ones scroll in their area).
@@ -71,15 +91,6 @@ export function densityFor(width, height, level = "qcp", prev = null) {
 
 const PRIMARY = ["aperture", "shutter", "ev"]; // order of the mode-dependent positions 1 and 2
 const NO_WRITE = "Write is off. Start the app with --allow-write to use this.";
-/** One timer tap: the drive's next value as a wish (pulse, request on the shared ValueState, then the caller sends it). */
-function sendTimer(timer, feedback, send) {
-  const v = timer?.toggle();
-  if (v === null || v === undefined) return false;
-  feedback?.pulse("tap");
-  timer.state.request(v);
-  send(v, "tap");
-  return true;
-}
 
 /**
  * Mode-aware QCP positions from the body's capabilities in the current mode (never hard-coded per mode):
@@ -126,7 +137,7 @@ const ROLE_NOTE = {
  *   onPanel(panel): a tab was chosen (the view shell resizes and calls setPanel); without it the panel switches itself
  *   chrome:  true (default) shows brand and connection in the panel header; false inside the app frame, whose header
  *            already carries them (the panel header is then the tabs alone)
- *   timer:   createDriveTimer(...) shared with the Full View controls and the drive selector (one ValueState)
+ *   timer:   createAppTimer(...) shared with the Full View controls (app countdown, no camera write)
  *   modes:   [{value, label, short}] the camera's shooting modes (Shooting Mode Selector V1.0); onModeApply(value)
  *            over Wi-Fi after the user confirmed; USB: read only
  *   voiceLabel ("Voice" | "Coach"), onRequest(key, value, source), onAction("capture"|"voice"), feedback, detent
@@ -184,8 +195,7 @@ export function mountControlPanel(host, opts) {
 
   // Capture Rail V1.4 (Figma 89:3539): Timer | Capture | Voice across the panel's full width at its bottom edge, outside the
   // scrolling instrument area; the capture button is centred in the panel and follows its width when it resizes.
-  const rail = mountCaptureRail(null, { timer: o.timer, voiceLabel: o.voiceLabel, feedback: o.feedback,
-    onTimer: (v, src) => { o.onRequest?.("drive", v, src); render(); }, onAction: (a) => o.onAction?.(a) });
+  const rail = mountCaptureRail(null, { timer: o.timer, voiceLabel: o.voiceLabel, feedback: o.feedback, onAction: (a) => o.onAction?.(a) });
   const bar = rail.el;
   const syncWrite = () => {
     rail.setWritable(o.writable);
@@ -197,8 +207,14 @@ export function mountControlPanel(host, opts) {
     }
     instHost.inert = !o.writable;
   };
+  // Footer: record mode left (a button that opens its selector when footer.record is given: USB, P/A/S/M), storable
+  // pictures or recording time right
   const foot = el("footer", "qp-scp-foot");
-  foot.append(el("span"), el("span", "qp-num"));
+  const recBtn = el("button", "qp-scp-foot-record");
+  recBtn.type = "button";
+  recBtn.dataset.key = "record";
+  recBtn.addEventListener("click", () => api.open("record"));
+  foot.append(el("span"), el("span", "qp-num"), recBtn);
   root.append(head, sub, body, foot, bar); // the capture bar is always last: same place on both levels
 
   let active = null;     // key of the open instrument (QCP: always one; SCP: null = overview only)
@@ -208,7 +224,7 @@ export function mountControlPanel(host, opts) {
   const can = (k) => o.settable.includes(k);
   // An ART position without a validated mapping stays an empty slot (never guess values)
   const slots = () => qcpSlots(o.settable).map((k) => (k === "art" && !o.art ? null : k));
-  const tile = (k) => o.tiles.find((t) => t.key === k);
+  const tile = (k) => (k === "record" && o.footer?.record) || o.tiles.find((t) => t.key === k);
 
   // ---- instruments (the existing ones; nothing is rebuilt per panel) ----
   function mountInstrument(k) {
@@ -347,6 +363,7 @@ export function mountControlPanel(host, opts) {
       (o.panel === "qcp" ? drawQcp : drawScp)();
       if (had) over.querySelector(`[data-key="${had}"]`)?.focus();
     }
+    if (active === "record" && !o.footer?.record) active = null;   // record mode left (Wi-Fi, iAUTO/ART/movie)
     root.dataset.panel = o.panel;
     syncWrite();
     root.dataset.instrument = active ? "open" : "closed";
@@ -419,8 +436,19 @@ export function mountControlPanel(host, opts) {
       b.setAttribute("aria-label", `${t.label}: ${text}${t.available ? "" : " (not available)"}`);
     }
     foot.hidden = o.panel !== "scp";
-    foot.children[0].textContent = o.footer?.left ?? "";
+    const rec = o.footer?.record;
+    foot.children[0].hidden = !!rec;
+    foot.children[0].textContent = rec ? "" : o.footer?.left ?? "";
     foot.children[1].textContent = o.footer?.right ?? "";
+    recBtn.hidden = !rec;
+    if (rec) {
+      const text = rec.fmt ? rec.fmt(rec.state) : rec.state?.shown ?? UNKNOWN;
+      recBtn.textContent = text;
+      recBtn.className = `qp-scp-foot-record qp-num ${rec.state ? stateClass(rec.state.phase) : ""}${active === "record" ? " selected" : ""}`;
+      recBtn.setAttribute("aria-label", `${rec.label}: ${text}`);
+      recBtn.title = rec.label;
+      recBtn.setAttribute("aria-pressed", String(active === "record"));
+    }
     syncDensity();
   }
 
@@ -526,9 +554,9 @@ export function mountControlPanel(host, opts) {
 
 /**
  * Capture Rail (Figma 89:3539, V1.4): Timer | Capture | Voice (labelled "Coach" in portrait). Camera actions only go to
- * onAction("capture" | "voice"); the timer is the drive setting's self-timer member and goes through onTimer(value).
+ * onAction("capture" | "voice" | "timer-start" | "timer-cancel"); the timer is the app countdown (createAppTimer).
  */
-export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, onTimer, onAction } = {}) {
+export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, onAction } = {}) {
   const bar = el("div", "qp-rail");
   const mk = (cls, ic, text) => {
     const b = el("button", `qp-rail-btn ${cls}`);
@@ -546,18 +574,22 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
   bar.append(tBtn, cap, vBtn);
   host?.appendChild(bar);
   let writable = true;
-  tBtn.addEventListener("click", () => { if (writable) sendTimer(timer, feedback, (v, src) => onTimer?.(v, src)); });
-  cap.addEventListener("click", () => { if (writable) onAction?.("capture"); });
+  tBtn.addEventListener("click", () => { if (writable && timer) { feedback?.pulse("tap"); timer.cycle(); } });
+  cap.addEventListener("click", () => { if (writable) captureTap(timer, onAction); });
+  const unsub = timer?.subscribe(() => render());
   vBtn.addEventListener("click", () => onAction?.("voice")); // Photo Coach has its own approval contract; not a camera write
   function render() {
-    timer?.note();
-    const on = !!timer?.isOn();
-    tBtn.classList.toggle("on", on);
-    tBtn.setAttribute("aria-pressed", String(on));
-    tBtn.setAttribute("aria-label", on ? "Self-timer on" : "Self-timer off");
-    tBtn.className = `qp-rail-btn qp-rail-timer${on ? " on" : ""}${timer ? ` ${stateClass(timer.state.phase)}` : ""}`;
+    const tv = timerView(timer);
+    tBtn.className = `qp-rail-btn qp-rail-timer${tv.on ? " on" : ""}`;
+    tBtn.setAttribute("aria-pressed", String(tv.on));
+    tBtn.setAttribute("aria-label", tv.aria);
+    tBtn.querySelector(".qp-rail-label").textContent = tv.text;
+    cap.classList.toggle("counting", !!timer?.running);
+    cap.dataset.count = timer?.running ? timer.remaining : "";
+    cap.setAttribute("aria-label", timer?.running ? `Cancel self-timer (${timer.remaining} s)` : "Capture");
     for (const b of [tBtn, cap]) { b.disabled = !writable; if (!writable) b.title = NO_WRITE; else b.removeAttribute("title"); }
-    if (timer && !timer.available) { tBtn.disabled = true; tBtn.title = "The camera lists no self-timer"; } // never an invented value
+    if (writable && timer?.locked()) { tBtn.disabled = true; tBtn.title = TIMER_LOCKED; }
+    if (writable && timer?.running) tBtn.disabled = true;
     tBtn.style.visibility = timer?.gated ? "hidden" : ""; // hidden, not removed: the capture button stays centred
   }
   render();
@@ -566,7 +598,7 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
     /** Without write permission the timer and capture are disabled; Voice stays (it is not a camera write). */
     setWritable(on) { writable = !!on; render(); },
     setVoiceLabel(t) { vBtn.querySelector(".qp-rail-label").textContent = t; },
-    destroy() { bar.remove(); },
+    destroy() { unsub?.(); bar.remove(); },
   };
 }
 
@@ -653,21 +685,26 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
   const up = (e) => { pts.delete(e.pointerId); base = 0; };
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) host.addEventListener(ev, up, sig);
 
-  tBtn.addEventListener("click", () => {
-    if (writable && sendTimer(timer, feedback, (v, src) => onRequest?.("drive", v, src))) render();
-  });
-  cap.addEventListener("click", () => { if (writable) onAction?.("capture"); });
+  tBtn.addEventListener("click", () => { if (writable && timer) { feedback?.pulse("tap"); timer.cycle(); } });
+  cap.addEventListener("click", () => { if (writable) captureTap(timer, onAction); });
+  const unsub = timer?.subscribe(() => render());
+  const tNum = el("span", "qp-fullctl-timer-s qp-num");
+  tBtn.appendChild(tNum);
   vBtn.addEventListener("click", () => onAction?.("voice"));
   mBtn.addEventListener("click", () => { if (modeInfo?.state === "settable" && writable) onModePick?.(); });
 
   function render() {
-    timer?.note();
-    const on = !!timer?.isOn();
-    tBtn.className = `qp-round qp-fullctl-timer ${timer ? stateClass(timer.state.phase) : ""}${on ? " on" : ""}`;
-    tBtn.setAttribute("aria-label", on ? "Self-timer on" : "Self-timer off");
-    tBtn.setAttribute("aria-pressed", String(on));
+    const tv = timerView(timer);
+    tBtn.className = `qp-round qp-fullctl-timer${tv.on ? " on" : ""}`;
+    tBtn.setAttribute("aria-label", tv.aria);
+    tBtn.setAttribute("aria-pressed", String(tv.on));
+    tNum.textContent = tv.on || timer?.running ? tv.text.replace(" s", "") : "";
+    cap.classList.toggle("counting", !!timer?.running);
+    cap.dataset.count = timer?.running ? timer.remaining : "";
+    cap.setAttribute("aria-label", timer?.running ? `Cancel self-timer (${timer.remaining} s)` : "Shutter");
     for (const b of [tBtn, cap]) { b.disabled = !writable; if (!writable) b.title = NO_WRITE; else b.removeAttribute("title"); }
-    if (!timer?.available) { tBtn.disabled = true; tBtn.title = "The camera lists no self-timer"; }
+    if (writable && timer?.locked()) { tBtn.disabled = true; tBtn.title = TIMER_LOCKED; }
+    if (writable && timer?.running) tBtn.disabled = true;
     tBtn.style.visibility = timer?.gated ? "hidden" : "";
     const settable = modeInfo?.state === "settable" && writable;
     mBtn.textContent = modeInfo?.short ?? modeInfo?.label ?? "";
@@ -682,6 +719,6 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
     setWritable(on) { writable = !!on; render(); },
     setConnection(k) { conn = k; render(); },
     setMode(m) { modeInfo = m; render(); },
-    destroy() { clearTimeout(chipTimer); ac.abort(); root.remove(); },
+    destroy() { clearTimeout(chipTimer); unsub?.(); ac.abort(); root.remove(); },
   };
 }
