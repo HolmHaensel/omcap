@@ -714,7 +714,11 @@ disabled without a selection, state legend (pending, failed, read-only, unknown,
 Pinch (from the 0.8.1 page): two fingers (touch events) or a trackpad pinch (ctrl + wheel) scale the grid around the point
 between them and settle on the nearest level (spread = bigger images; pinching in beyond 5×5 opens the Calendar, spreading the
 Calendar opens 5×5; `pinchTarget`), keeping the image under that point in view; the selection stays across levels; Reduce Motion
-skips the live scaling. Sample shots only; nothing reaches a camera. Not yet: sweep selection, filter panel, Single Frame, Calendar
+skips the live scaling. The Review bar sticks to the top, the action bar to the bottom (Holm). Single Frame: a tap on a tile (not selecting) opens it;
+the image takes the largest area, aspect kept; swipe sideways or the arrow keys go to the neighbour; INFO adds the shooting
+data and the histogram labelled "From preview" (below in portrait, beside the image when the surface is at least 760 px wide);
+the grid icon shows the level it returns to and goes back with one tap (Esc too); the actions apply to this shot. Not yet in
+Single Frame: pinch zoom and pan. Sample shots only; nothing reaches a camera. Not yet: sweep selection, filter panel, Single Frame, Calendar
 details, watch Review.
 
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.

@@ -64,7 +64,7 @@ const STATES = [
 
 /** mountReviewStudy(host, {shots, connection}) -> {render, destroy}. A study of the Review surface and its states. */
 export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) {
-  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection };
+  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null };
   const root = el("div", "qp-rv");
   const bar = el("div", "qp-rv-bar");
   const gridBtn = el("button", "qp-icon-btn qp-rv-grid");
@@ -82,10 +82,23 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
   const body = el("div", "qp-rv-body");
   const actions = el("div", "qp-rv-actions");
   const legend = el("div", "qp-rv-legend");
-  root.append(bar, body, actions, legend);
+  root.append(bar, body, legend, actions);   // bar sticks to the top, the action bar to the bottom
   host.appendChild(root);
 
-  gridBtn.addEventListener("click", () => setGrid(nextGrid(st.grid)));
+  // In Single Frame the grid icon shows the level it returns to; one tap goes back (Esc too). In the Index it cycles.
+  gridBtn.addEventListener("click", () => (st.single ? closeSingle() : setGrid(nextGrid(st.grid))));
+  root.addEventListener("keydown", (e) => {
+    if (!st.single) return;
+    if (e.key === "Escape") { e.preventDefault(); closeSingle(); }
+    else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); step(e.key === "ArrowRight" ? 1 : -1); }
+  });
+  function openSingle(id) { st.single = id; render(); root.querySelector(".qp-rv-single")?.focus(); }
+  function closeSingle() { const id = st.single; st.single = null; setGrid(st.grid, id); }
+  function step(d) {
+    const i = shots.findIndex((s) => s.id === st.single);
+    const n = shots[i + d];
+    if (n) { st.single = n.id; render(); root.querySelector(".qp-rv-single")?.focus(); }
+  }
 
   // Pinch on the grid, synchronous with the grid cycle: the content scales with the fingers (or the trackpad pinch) around
   // the point between them, settles on the nearest level on release and keeps the image under that point in view.
@@ -176,21 +189,68 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
     const parts = [shot.name, formatText(shot.types), shot.protect === true ? "protected" : "", shot.rating ? `rated ${shot.rating}` : "", st.selecting ? (sel ? "selected" : "not selected") : ""].filter(Boolean);
     t.setAttribute("aria-label", parts.join(", "));
     if (st.selecting) t.setAttribute("aria-pressed", String(sel));
-    t.addEventListener("click", () => { if (!st.selecting) return; if (sel) st.selected.delete(shot.id); else st.selected.add(shot.id); render(); });
+    // Not selecting: a tap opens the Single Frame; selecting: a tap toggles the selection
+    t.addEventListener("click", () => {
+      if (!st.selecting) { openSingle(shot.id); return; }
+      if (sel) st.selected.delete(shot.id); else st.selected.add(shot.id);
+      render();
+    });
     return t;
   }
 
+  /** Single Frame: maximum image area, aspect kept, swipe / arrows to the neighbour; INFO adds shooting data and the histogram. */
+  function single() {
+    const i = shots.findIndex((s) => s.id === st.single);
+    const shot = shots[i];
+    const box = el("div", "qp-rv-single");
+    box.tabIndex = 0;
+    box.setAttribute("aria-label", `${shot.name}, ${formatText(shot.types)}, ${i + 1} of ${shots.length}`);
+    const img = el("div", "qp-rv-img qp-rv-single-img");
+    img.style.setProperty("--qp-rv-tone", shot.tone ?? 40);
+    if (shot.aspect && shot.aspect !== "4:3") img.style.aspectRatio = shot.aspect.replace(":", " / ");
+    const frame = el("div", "qp-rv-single-frame");
+    frame.appendChild(img);
+    for (const m of shotMarks(shot)) {
+      const mk = el("span", `qp-rv-mark qp-rv-${m.pos}`);
+      mk.appendChild(icon(m.icon));
+      if (m.text) mk.appendChild(el("span", "qp-rv-mark-n qp-num", m.text));
+      frame.appendChild(mk);
+    }
+    box.appendChild(frame);
+    // Swipe at Fit goes to the neighbour (one finger / pointer drag sideways)
+    let sx = null;
+    frame.addEventListener("pointerdown", (e) => { sx = e.clientX; });
+    frame.addEventListener("pointerup", (e) => { if (sx !== null && Math.abs(e.clientX - sx) > 40) step(e.clientX < sx ? 1 : -1); sx = null; });
+    if (st.details) {
+      const det = el("div", "qp-rv-details");
+      const rows = [["File", shot.name], ["Format", formatText(shot.types)], ["Mode", shot.mode ?? "M"], ["Shutter", shot.shutter ?? "1/250"],
+        ["Aperture", shot.aperture ?? "f5.6"], ["ISO", shot.iso ?? "400"], ["Aspect", shot.aspect ?? "4:3"]];
+      const dl = el("dl", "qp-rv-exif");
+      for (const [k, v] of rows) dl.append(el("dt", "", k), el("dd", "qp-num", v));
+      const hist = el("div", "qp-rv-hist");
+      for (let k = 0; k < 32; k++) { const b = el("i"); b.style.height = `${10 + Math.round(40 * Math.abs(Math.sin((k + (shot.tone ?? 0)) / 5)))}%`; hist.appendChild(b); }
+      det.append(dl, el("div", "qp-rv-hist-wrap"));
+      det.lastChild.append(hist, el("span", "qp-rv-hist-l", "Histogram \u00b7 From preview"));
+      box.appendChild(det);
+    }
+    return box;
+  }
+
   function render() {
+    const back = !!st.single;
     gridBtn.replaceChildren(icon(GRID_ICON[st.grid]));
-    gridBtn.setAttribute("aria-label", `${GRID_LABEL[st.grid]}: next level`);
-    level.textContent = GRID_LABEL[st.grid];
+    gridBtn.setAttribute("aria-label", back ? `Back to ${GRID_LABEL[st.grid]}` : `${GRID_LABEL[st.grid]}: next level`);
+    level.textContent = back ? `${shots.findIndex((s) => s.id === st.single) + 1} / ${shots.length}` : GRID_LABEL[st.grid];
+    select.hidden = back;
+    filter.hidden = back;
     info.setAttribute("aria-pressed", String(st.details));
-    info.hidden = st.grid === "calendar";              // Calendar is the same in Full and Details: no INFO there
+    info.hidden = !back && st.grid === "calendar";     // Calendar is the same in Full and Details: no INFO there
     info.classList.toggle("on", st.details);
     select.textContent = st.selecting ? "Done" : "Select";
     root.dataset.grid = st.grid;
     body.textContent = "";
-    if (st.grid === "calendar") {
+    if (back) body.appendChild(single());
+    else if (st.grid === "calendar") {
       const cal = el("div", "qp-rv-cal");
       for (let d = 1; d <= 28; d++) {
         const c = el("div", "qp-rv-day");
@@ -215,7 +275,7 @@ export function mountReviewStudy(host, { shots = [], connection = "usb" } = {}) 
       b.type = "button";
       b.setAttribute("aria-label", lab);
       b.title = lab;
-      b.disabled = !st.selecting || st.selected.size === 0;
+      b.disabled = back ? false : !st.selecting || st.selected.size === 0;   // Single Frame: the actions apply to this shot
       b.appendChild(icon(ic));
       actions.appendChild(b);
     }
