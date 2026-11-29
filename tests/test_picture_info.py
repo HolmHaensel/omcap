@@ -120,10 +120,19 @@ class PictureInfo(unittest.TestCase):
         info = exif.picture_info(synthetic_jpeg(focus=(0xFFFFFFFF, 10)))
         self.assertIs(info["focus_infinity"], True)
         self.assertNotIn("focus_distance", info)
+        # 25 mm f/4.0: hyperfocal distance 10.442 m is the near limit, the far limit is infinity
+        self.assertEqual(info["dof_near"], 10.442)
+        self.assertNotIn("dof_far", info)
         info0 = exif.picture_info(synthetic_jpeg(focus=(0, 10)))
         self.assertNotIn("focus_distance", info0)
         self.assertNotIn("focus_infinity", info0)
         self.assertNotIn("focus_distance", exif.picture_info(synthetic_jpeg()))
+        self.assertNotIn("focus_distance", exif.picture_info(synthetic_jpeg(focus=(335, 0))))  # denominator 0
+
+    def test_truncated_focus_info_never_raises(self):
+        full = synthetic_jpeg(focus=(335, 10))
+        for n in range(60, len(full), 7):
+            exif.picture_info(full[:n])  # None or partial, but no exception
 
     def test_depth_of_field_formula(self):
         # 14 mm f/3.5 at 0.335 m (values read from a real shot): about 0.308 .. 0.367 m

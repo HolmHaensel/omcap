@@ -71,7 +71,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Index display, Calendar display, single-frame view, save to computer | ✅ | ✅ | |
 | Card list saved on the computer, shown at once when you connect | ✅ | ✅ | |
 | Shooting data (Overall display), line on thumbnails | ✅ | ✅ | |
-| Focus distance and depth of field of a shot (Overall display, from the file's MakerNote; near/far limit with c = 0.015 mm) | 🟡 | 🟡 | offline-tested on the camera's own cached previews (Lumix 14-140 only); not tried in the app; no value when the lens records no distance; the same file read on both connections |
+| Focus distance and depth of field of a shot (Overall display; an app addition, the camera's own info display (E-M1 manual p.62) has no such rows; from the file's MakerNote, near/far limit with c = 0.015 mm; at infinity the near limit is the hyperfocal distance) | 🟡 | 🟡 | offline-tested on the camera's own cached previews (Lumix 14-140 only); not tried in the app; no value when the lens records no distance; the same file read on both connections |
 | Pinch zoom and swipe between pictures (phone, trackpad, Magic Mouse, Shift + wheel) | ✅ | 🟡 | same page code; not tried separately over USB |
 | Open in OM Workspace (macOS, if installed) | 🟡 | ✅ | |
 | HSL color profiles (HSL button, before/after) | ✅ | ✅ | runs on the computer |

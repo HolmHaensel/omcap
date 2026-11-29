@@ -227,6 +227,9 @@ def picture_info(head):
             dist = None
         if dist == "inf":
             out["focus_infinity"] = True
+            f, n = out.get("focal"), out.get("aperture")
+            if f and n:  # focused at infinity: sharp from the hyperfocal distance to infinity
+                out["dof_near"] = round((f * f / (n * COC_MM) + f) / 1000, 3)
         elif dist:
             out["focus_distance"] = dist
             dof = depth_of_field(dist, out.get("focal"), out.get("aperture"))
