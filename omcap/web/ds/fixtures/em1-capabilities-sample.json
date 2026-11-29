@@ -599,7 +599,7 @@
   "movie": [
    "wb"
   ],
-  "_note": "iAuto/ART/movie from FEATURES (index.html): wbvalue P/A/S/M/ART/movie, isospeedvalue P/A/S/M/ART (movie only in movie M, not verified), expcomp P/A/S/ART. 'art' = the ART filter selector of Figma 92:3832 slot 1; the mapping is not validated (parity table: art filter prepared, untested in ART mode), so the slot stays empty until it is.",
+  "_note": "iAuto/ART/movie from FEATURES (index.html): wbvalue P/A/S/M/ART/movie, isospeedvalue P/A/S/M/ART (movie only in movie M, not verified), expcomp P/A/S/ART. 'art' = the ART filter selector of Figma 92:3832 slot 1; the mapping is not validated (parity table: art filter prepared, untested in ART mode), so the slot stays empty until it is. Movie exposure sub-modes (exposemovie P/A/S/M) add EV (P/A/S), shutter (S/M), aperture (A/M) and ISO (M, not verified) on the real page: not modelled in the sample, which keeps WB only.",
   "labels": {
    "iAuto": "iAUTO",
    "P": "P",
@@ -608,6 +608,22 @@
    "M": "M",
    "ART": "ART",
    "movie": "Movie"
+  },
+  "gating": {
+   "_source": "index.html FEATURES: tiles AF mode, metering, flash, record mode, aspect, stabilizer, face priority and Focus Stacking only in P/A/S/M; drivemode in iAuto/P/A/S/M/ART, not in movie (and not with Focus Stacking on).",
+   "pasm_only": [
+    "afmode",
+    "aftarget",
+    "metering",
+    "flash",
+    "aspect",
+    "is",
+    "face",
+    "stack"
+   ],
+   "no_drive_in": [
+    "movie"
+   ]
   }
  },
  "aspect": {
@@ -626,7 +642,7 @@
   }
  },
  "drive": {
-  "_source": "Wi-Fi drivemode list of the body (camera/desclist.xml, getset); names after index.html FEATURES.drivemode and manual p.57. One drive parameter: only one drive mode is active; the self-timer is a member of it. 2 s / 12 s / custom timer steps are camera menu settings and not mapped: none invented.",
+  "_source": "Wi-Fi drivemode list of the body (camera/desclist.xml, getset); names after index.html FEATURES.drivemode and manual p.57. One drive parameter: only one drive mode is active; the self-timer is a member of it. Over USB the property is d009 (numeric: low 4 bits the kind 1 single, 2 Seq L, 3 Seq H, 4 Self-timer 12 s, 5 Self-timer 2 s, 6 Custom, upper bits the style Anti-Shock / Silent; rw per the control matrix, no recorded write test): the USB groups must be built from the camera's own d009 enum (17 values normally, fewer under Focus Stacking), never from this Wi-Fi list. The manual lists Self-timer 12 SEC, 2 SEC and Custom (p.57); Wi-Fi offers only selftimer and customselftimer, so a 2 s timer has no Wi-Fi value and the delay of plain selftimer is not read (camera test open).",
   "default": "normal",
   "groups": [
    {
@@ -720,7 +736,7 @@
   ]
  },
  "selectors": {
-  "_source": "USB value mapping, write-tested 2026-11-13 (out/research/usb_value_mapping.md, HANDOVER): only verified entries are offered; inferred ones stay out until verified (never guess values).",
+  "_source": "Camera-reported lists (USB d004 / d01d); names after the manual. Write-tested 2026-11-13: ESP (32769), S-IS3 (3), S-IS AUTO (4 was the body's own value). Reported by the camera but names inferred from the manual and not write-tested: Center-weighted (2), Spot (4), Spot HI (32785); Spot SH (32786) is left out until verified (out/research/usb_value_mapping.md). Never guess values.",
   "metering": {
    "label": "Metering",
    "icon": "metering-esp",

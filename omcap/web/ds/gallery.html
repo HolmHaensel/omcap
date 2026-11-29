@@ -333,9 +333,11 @@ function selectorTile(key, list, state, extra = {}) {
 const driveOptions = caps.drive.groups.flatMap((g) => g.values).map((v) => ({ value: v.value, label: v.label, short: v.short }));
 const driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]));
 const driveTimer = createDriveTimer(states.drive, caps.drive.groups, caps.drive.default);
+// The drive setting is hidden in movie (and under Focus Stacking, not in the sample): the timer controls go with it
+const gateTimer = () => { driveTimer.gated = caps.modes.gating.no_drive_in.includes(mode); ucp.render?.(); fullCtl?.render(); };
 const MODES = ["iAuto", "P", "A", "S", "M", "ART", "movie"].map((v) => ({ value: v, label: caps.modes.labels[v], short: { iAuto: "iA", movie: "Mov" }[v] || caps.modes.labels[v] }));
 const modeInfo = () => ({ label: caps.modes.labels[mode], short: MODES.find((m) => m.value === mode).short, state: conn === "wifi" ? "settable" : "readonly" });
-const tilesFor = (c) => [
+const tilesFor = (c, m = "M") => [
   { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE" },
   { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET" },
   { key: "wb", icon: "wb", label: "WHITE BALANCE", redundant: true },
@@ -353,7 +355,9 @@ const tilesFor = (c) => [
   { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY", informative: true },
   { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING", informative: true },
 ].map((t) => ({ ...t, available: !t.unavailableAlways,
-  unsupported: c === "wifi" && USB_ONLY.has(t.key) })); // Theme QA V1.1: unsupported on this connection = not shown
+  // unsupported on this connection or in this shooting mode = not shown (index.html FEATURES; fixture modes.gating)
+  unsupported: (c === "wifi" && USB_ONLY.has(t.key)) || (caps.modes.gating.pasm_only.includes(t.key) && !["P", "A", "S", "M"].includes(m))
+    || (t.key === "drive" && caps.modes.gating.no_drive_in.includes(m)) }));
 // USB: the mode follows the dial (d006 read only). Wi-Fi can change it (takemode, tested) but this panel does not yet.
 const MODE_NOTE = { usb: "Set on the camera's mode dial; over USB the app cannot change it.",
   wifi: "Choose a mode and apply it (takemode)." };
@@ -364,7 +368,7 @@ const ucp = mountControlPanel(panelHost, {
   connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: caps.modes[mode], values: valuesFor(conn),
   timer: driveTimer, modes: MODES, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
   onModeApply: (v) => applyMode(v),
-  wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn), panel: store.get().panel, modeNote: MODE_NOTE[conn],
+  wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel, modeNote: MODE_NOTE[conn],
   tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: { left: "RAW + JPEG", right: "842 frames" },
   onPanel: (p) => shell.setPanel(p),
   onRequest: (k) => simulateCamera(k),
@@ -380,7 +384,8 @@ function applyMode(v) {
   setTimeout(() => {
     if (refuse) { $("#simRefuse").checked = false; log(`camera(sim) -> takemode: refused, stays ${mode}`); return; }
     mode = v;
-    ucp.setMode(caps.modes.labels[v], caps.modes[v]);
+    gateTimer();
+    ucp.setMode(caps.modes.labels[v], caps.modes[v], tilesFor(conn, v));
     fullCtl.setMode(modeInfo());
     log(`camera(sim) -> takemode = ${v}  (confirmed readback; positions recomputed)`);
   }, $("#simSlow").checked ? 900 : 120);
@@ -411,10 +416,10 @@ store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
 ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
 
 // Sample controls (QA tools of the page): mode dial, connection, device, labels. None of them sends anything.
-segButtons($("#modeSeg"), (m) => { mode = m; ucp.setMode(caps.modes.labels[m], caps.modes[m]); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${caps.modes[m].join(", ") || "nothing"} (gallery only, no camera command)`); });
+segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], caps.modes[m], tilesFor(conn, m)); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${caps.modes[m].join(", ") || "nothing"} (gallery only, no camera command)`); });
 segButtons($("#connSeg"), (c) => {
   conn = c;
-  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c), modeNote: MODE_NOTE[c] });
+  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), modeNote: MODE_NOTE[c] });
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);
   fullCtl.setMode(modeInfo());

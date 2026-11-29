@@ -220,7 +220,7 @@ class DriveFixture(unittest.TestCase):
         ours = [v["value"] for g in fx["drive"]["groups"] for v in g["values"]]
         self.assertEqual(sorted(ours), sorted(cam["drivemode"]))
         self.assertEqual(sorted(fx["modes"]["labels"]), sorted(["iAuto", "P", "A", "S", "M", "ART", "movie"]))
-        self.assertEqual(sorted(k for k in ("iAuto", "P", "A", "S", "M", "ART", "movie")), sorted(cam["takemode"]))
+        self.assertEqual(sorted(fx["modes"]["labels"]), sorted(cam["takemode"]))
 
 
 class KelvinFixture(unittest.TestCase):

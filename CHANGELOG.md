@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Design system: Capture Rail V1.4 (Timer | Capture | Voice across the panel bottom), Full View V1.5 (five controls, gesture zoom), one drive parameter shared by timer and selector, Shooting Mode Selector with Apply over Wi-Fi, mode-gated QCP positions and tiles (REQ-D06).
 - Design system: Precision Value Formatting V1.0 system wide (0 neutral without sign, real minus, plus, em dash for unknown values) (REQ-D06).
 - Design system: Theme QA V1.1 (read-only / disabled / capture-disabled tokens, write permission state, global header with Full View, twelve reference states, Astro Red audit), Full View capture controls (self-timer, capture, zoom), capture bar pinned (REQ-D06).
 - Design system: Unified Control Panel V1.1 in the gallery: one panel for QCP and SCP (tabs, shared instruments), mode-aware QCP positions from the body's capabilities, WB Selector V2.0 (preset and custom groups, no ticks, no repeated words), Aspect Ratio selector (five Figma variants), panel switching by resize and tabs with hysteresis, snap sizes, close to Full View and phone portrait pull-up; `index.html` not migrated (REQ-D06).

@@ -327,6 +327,7 @@
 .qp-round.qp-state-pending { opacity: .55; }
 .qp-round:focus-visible, .qp-fullctl .qp-capture:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 3px; }
 .qp-fullctl { inset: 0; pointer-events: none; }
+.qp-shell[data-view="full"] .qp-stage { touch-action: none; } /* pinch zoom needs the raw touch events */
 .qp-fullctl > * { pointer-events: auto; }
 .qp-fullctl-mode { position: absolute; left: 12px; top: 10px; }
 .qp-fullctl-mode.readonly { color: var(--qp-readonly); }

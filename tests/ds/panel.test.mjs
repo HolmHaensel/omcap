@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, stopsFor } from "../../omcap/web/ds/precision.js";
-import { qcpSlots, valueRole, createDriveTimer, driveGroupOf } from "../../omcap/web/ds/panel.js";
+import { qcpSlots, valueRole, createDriveTimer } from "../../omcap/web/ds/panel.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
 
@@ -57,9 +57,6 @@ test("one drive parameter: the timer is a member of the drive list; Off restores
   // never a value the camera does not list
   const all = FX.drive.groups.flatMap((g) => g.values.map((v) => v.value));
   for (const v of ["normal", "continuous-H", "lowvib-normal"]) { st.confirm(v); assert.ok(all.includes(createDriveTimer(st, FX.drive.groups).toggle())); }
-  assert.equal(driveGroupOf(FX.drive.groups, "selftimer"), "timer");
-  assert.equal(driveGroupOf(FX.drive.groups, "continuous-H"), "sequential");
-  assert.equal(driveGroupOf(FX.drive.groups, "nope"), null);
 });
 
 test("fresh drive state that starts on a timer falls back to the default single when switched off", () => {
@@ -67,4 +64,15 @@ test("fresh drive state that starts on a timer falls back to the default single 
   const t = createDriveTimer(st, FX.drive.groups, FX.drive.default);
   assert.equal(t.isOn(), true);
   assert.equal(t.toggle(), "normal");
+});
+
+test("a camera list without any self-timer never produces a timer value; a gated timer is a flag, not a value", () => {
+  const groups = [{ key: "single", values: [{ value: "normal" }, { value: "lowvib-normal" }] }];
+  const st = new ValueState(["normal", "lowvib-normal"], "normal");
+  const t = createDriveTimer(st, groups, "normal");
+  assert.equal(t.available, false);
+  assert.equal(t.toggle(), null);
+  const real = createDriveTimer(drive("normal"), FX.drive.groups, FX.drive.default);
+  assert.equal(real.available, true);
+  assert.equal(real.gated, false);
 });

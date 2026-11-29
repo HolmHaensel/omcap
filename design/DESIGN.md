@@ -157,7 +157,7 @@ talks to the camera. Gallery for design QA: `http://127.0.0.1:<port>/ds/gallery.
 | `components.css`, `gallery.html`, `fixtures/` | component styles (tokens only), gallery, the camera's own Wi-Fi value lists from `camera/desclist.xml` | – |
 
 Contracts kept: snap only to stops handed in by the capability mapping; the camera readback always wins over the
-wish; no view change produces a camera action (tested); capture, AF and Review only report `onAction`.
+wish; no view change produces a camera action (tested); capture and voice only report `onAction`.
 
 **Deviations from Figma and implementation choices (need a design decision):**
 
@@ -336,7 +336,7 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 
 - One control panel (`panel.js`, `mountControlPanel`): QCP and SCP are two levels of detail with one header
   (brand, typographic tabs QCP/SCP with an amber underline, connection), one instrument area, the QCP positions or the
-  SCP overview, one AF/Capture/Review bar. Same ValueStates, instruments, formatting, detents and command path on both
+  SCP overview, one Timer | Capture | Voice rail. Same ValueStates, instruments, formatting, detents and command path on both
   levels; `mountQCP`/`mountSCP` were removed. Switching level keeps the open instrument where it exists on the other
   level (QCP: one position is always open; SCP: overview alone is allowed).
 - Mode-aware QCP (`qcpSlots`): positions 1–2 are the first two settable of aperture, shutter, EV; 3 ISO; 4 WB. Derived
@@ -380,14 +380,8 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   or READ ONLY without write permission). A panel outside the frame (`chrome: true`, the reference states) shows the
   global row itself. Full View: the panel steps aside, the global header stays, the browser is asked for full screen
   (Esc returns); returning restores the panel's size, level and open instrument (checked: split, SCP, ISO open, value
-  unchanged, 0 commands). Over the image, like the Apple Watch camera remote (`mountFullControls`): self-timer left
-  (tap cycles Off → 2 s → 12 s, manual p.57; Custom stays on the body), capture centred, live view zoom right (1× →
-  3× … 14×, wheel and arrows step; manual p.56); timer and zoom go through the same command path, capture to
-  `onAction`. Clean View hides the header and keeps its return chip.
-- The capture button never moves up or down (Holm 2026-11-28): the panel's action bar (`mountActionBar`, AF |
-  Capture | Review) is pinned to the panel's bottom edge, centred in the panel; only the content above it scrolls
-  (checked: centred, 33 px above the panel's bottom in QCP, SCP and SCP with an open instrument, desktop and phone
-  portrait).
+  unchanged, 0 commands). Full View is redefined by V1.5 (section "Capture Rail V1.4, Full View V1.5" below): header and panel step aside, five controls over the image. Clean View hides the header and keeps its return chip.
+- The capture button never moves up or down (Holm 2026-11-28): the capture rail (`mountCaptureRail`, section below) is pinned to the panel's bottom edge, centred in the panel; only the content above it scrolls (checked: centred in QCP, SCP and SCP with an open instrument, desktop and phone portrait).
 - Theme QA V1.1 states (Figma 83:2123): tokens `--qp-readonly` (Dark #969696, Daylight #606060, Astro #D25252,
   >= 4.5:1 on ground and surface, tested), `--qp-disabled` (#858585 / #707070 / #B84A4A: placeholders and controls
   without write permission only), `--qp-capture-disabled-fill` (Figma Capture/Disabled Fill: disabled colour, Astro
@@ -429,6 +423,7 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   across the panel's full width at its bottom edge, outside the scrolling instrument area, the capture button centred in
   the panel; it follows the panel width when the panel resizes. AF and Review are no longer in the rail (not in the Figma
   V1.5 rails): open question for Codex where they live. Without write permission Timer and Capture are disabled (reason
+  Functions that lose their entry (HANDOVER parity table): AF halfway / take-from-halfway and click-focus, Review / playback entry, last-picture view and fast picture after a shot, erase, Save-to and in-app HSL (all reached through Review / playback). Before the design branch is wired to the page these need a home; Playback must stay reachable.
   title), Voice stays (it is not a camera write). The live view uses the full height beside the panel; phone portrait:
   the rail sits at the bottom of the instrument panel; the watch is unchanged.
 - Full View V1.5 (`mountFullControls`): exactly five permanent controls: mode indicator top left (read only over USB,
@@ -440,15 +435,14 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
 - One drive parameter: single, sequential and self-timer are members of the camera's `drivemode` list (grouped
   Single / Sequential / Self-timer; fixture `drive`, equal to the body's own list, tested). The rail and Full View
   timer and the drive selector share one ValueState (`createDriveTimer`): on = the nearest timer variant of the current
-  drive (Anti-Shock and Silent keep their kind), off = the previous non-timer drive. No 2 s / 12 s steps (camera menu
-  settings, not mapped, none invented). Focus Stacking handling follows the capability mapping when wired.
+  drive (Anti-Shock and Silent keep their kind), off = the previous non-timer drive. The manual lists Self-timer 12 SEC, 2 SEC and Custom (p.57); over USB (d009, kind bits 4 = 12 s, 5 = 2 s, 6 = Custom, rw per the control matrix, no recorded write test) the groups must be built from the camera's own enum, over Wi-Fi the list has only selftimer and customselftimer (no 2 s; the delay of plain selftimer is not read, camera test open). The Wi-Fi list in the fixture is not the USB list. No steps are invented. Rule for the wiring: under Focus Stacking and in movie the drive setting is hidden on the real page, so the timer controls (rail and Full View) are hidden too (kept in place; `gated`); in BULB / LIVE TIME / LIVECOMP the manual limits sequential and self-timer: not handled yet.
 - Shooting Mode Selector V1.0 (Figma 92:3832): current mode and candidate are separate. Over Wi-Fi: pick a candidate,
   "Selected: M · not applied", "The camera dial may show a different mode.", Cancel | Apply M; Apply sends the wish
   (a camera write) and positions and tiles are recomputed from the new mode. Over USB: READ ONLY, "Set on camera mode
   dial" (a P report: "iAUTO / ART / SCN / PHOTO STORY may be reported as P. Do not infer the physical dial position").
   QCP contract (capability-gated, derived from `FEATURES`): P: EV · — · ISO · WB; A: aperture · EV · ISO · WB; S:
   shutter · EV · ISO · WB; M: aperture · shutter · ISO · WB; iAUTO: none; ART: ART filter slot (empty until the
-  mapping is validated) · — · ISO · WB; Movie: WB only (ISO in movie M not verified).
+  mapping is validated) · — · ISO · WB (EV is settable in ART per `FEATURES` and stays in the SCP); Movie: WB only (ISO in movie M not verified).
 - Selector contract: categorical parameters open the one shared Precision Selector (no dropdowns, no ticks, direct
   selection, amber + underline, grouped grid or scroll, 44 px targets); tiles with a mapped camera list use it (drive,
   metering ESP / Center / Spot / Spot HI, image stabilizer Off / S-IS1-3 / AUTO, aspect ratio, white balance); tiles
