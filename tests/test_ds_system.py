@@ -207,6 +207,22 @@ class Fixture(unittest.TestCase):
             self.assertEqual(v["values"], cam[k], k)
 
 
+class DriveFixture(unittest.TestCase):
+    def test_drive_list_is_the_bodys_own(self):
+        """One drive parameter: the grouped list holds exactly the camera's drivemode values (no invented timer steps)."""
+        import json
+        import xml.etree.ElementTree as ET
+        fx = json.loads(read("fixtures/em1-capabilities-sample.json"))
+        xml = os.path.join(camera_dir(), "desclist.xml")
+        if not os.path.exists(xml):
+            self.skipTest("camera/desclist.xml is local only")
+        cam = {d.findtext("propname"): (d.findtext("enum") or "").split() for d in ET.parse(xml).getroot().iter("desc")}
+        ours = [v["value"] for g in fx["drive"]["groups"] for v in g["values"]]
+        self.assertEqual(sorted(ours), sorted(cam["drivemode"]))
+        self.assertEqual(sorted(fx["modes"]["labels"]), sorted(["iAuto", "P", "A", "S", "M", "ART", "movie"]))
+        self.assertEqual(sorted(k for k in ("iAuto", "P", "A", "S", "M", "ART", "movie")), sorted(cam["takemode"]))
+
+
 class KelvinFixture(unittest.TestCase):
     def test_custom_wb_list_is_the_bodys_usb_list(self):
         import json

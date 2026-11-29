@@ -566,15 +566,219 @@
  },
  "modes": {
   "_source": "What the body lets the user set per shooting mode: omcap/web/index.html FEATURES (inMode) and E-M1 manual p.51. Capability data, not a rule for other bodies (some allow EV in M with Auto ISO).",
-  "P": ["iso", "ev", "wb"],
-  "A": ["aperture", "iso", "ev", "wb"],
-  "S": ["shutter", "iso", "ev", "wb"],
-  "M": ["aperture", "shutter", "iso", "wb"]
+  "P": [
+   "iso",
+   "ev",
+   "wb"
+  ],
+  "A": [
+   "aperture",
+   "iso",
+   "ev",
+   "wb"
+  ],
+  "S": [
+   "shutter",
+   "iso",
+   "ev",
+   "wb"
+  ],
+  "M": [
+   "aperture",
+   "shutter",
+   "iso",
+   "wb"
+  ],
+  "iAuto": [],
+  "ART": [
+   "art",
+   "iso",
+   "wb",
+   "ev"
+  ],
+  "movie": [
+   "wb"
+  ],
+  "_note": "iAuto/ART/movie from FEATURES (index.html): wbvalue P/A/S/M/ART/movie, isospeedvalue P/A/S/M/ART (movie only in movie M, not verified), expcomp P/A/S/ART. 'art' = the ART filter selector of Figma 92:3832 slot 1; the mapping is not validated (parity table: art filter prepared, untested in ART mode), so the slot stays empty until it is.",
+  "labels": {
+   "iAuto": "iAUTO",
+   "P": "P",
+   "A": "A",
+   "S": "S",
+   "M": "M",
+   "ART": "ART",
+   "movie": "Movie"
+  }
  },
  "aspect": {
   "_source": "E-M1 manual p.71 (Setting the image aspect): 4:3 (standard), 16:9, 3:2, 1:1, 3:4. USB read and write tested 2026-11-13 (REQ-F10, HANDOVER parity table); Wi-Fi has no command.",
-  "values": ["4:3", "16:9", "3:2", "1:1", "3:4"],
+  "values": [
+   "4:3",
+   "16:9",
+   "3:2",
+   "1:1",
+   "3:4"
+  ],
   "current": "4:3",
-  "remote": { "usb": true, "wifi": false }
+  "remote": {
+   "usb": true,
+   "wifi": false
+  }
+ },
+ "drive": {
+  "_source": "Wi-Fi drivemode list of the body (camera/desclist.xml, getset); names after index.html FEATURES.drivemode and manual p.57. One drive parameter: only one drive mode is active; the self-timer is a member of it. 2 s / 12 s / custom timer steps are camera menu settings and not mapped: none invented.",
+  "default": "normal",
+  "groups": [
+   {
+    "key": "single",
+    "label": "Single",
+    "values": [
+     {
+      "value": "normal",
+      "label": "Single",
+      "short": "Single"
+     },
+     {
+      "value": "lowvib-normal",
+      "label": "Anti-Shock Single",
+      "short": "AS Single"
+     },
+     {
+      "value": "silent-normal",
+      "label": "Silent Single",
+      "short": "Silent"
+     }
+    ]
+   },
+   {
+    "key": "sequential",
+    "label": "Sequential",
+    "values": [
+     {
+      "value": "continuous-H",
+      "label": "Sequential H",
+      "short": "Seq. H"
+     },
+     {
+      "value": "silent-continuous-H",
+      "label": "Silent Sequential H",
+      "short": "Silent H"
+     },
+     {
+      "value": "continuous-L",
+      "label": "Sequential L",
+      "short": "Seq. L"
+     },
+     {
+      "value": "lowvib-continuous-L",
+      "label": "Anti-Shock Sequential L",
+      "short": "AS Seq. L"
+     },
+     {
+      "value": "silent-continuous-L",
+      "label": "Silent Sequential L",
+      "short": "Silent L"
+     }
+    ]
+   },
+   {
+    "key": "timer",
+    "label": "Self-timer",
+    "values": [
+     {
+      "value": "selftimer",
+      "label": "Self-timer",
+      "short": "Timer"
+     },
+     {
+      "value": "lowvib-selftimer",
+      "label": "Anti-Shock Self-timer",
+      "short": "AS Timer"
+     },
+     {
+      "value": "silent-selftimer",
+      "label": "Silent Self-timer",
+      "short": "Silent Timer"
+     },
+     {
+      "value": "customselftimer",
+      "label": "Custom Self-timer",
+      "short": "Custom"
+     },
+     {
+      "value": "lowvib-customselftimer",
+      "label": "Anti-Shock Custom Self-timer",
+      "short": "AS Custom"
+     },
+     {
+      "value": "silent-customselftimer",
+      "label": "Silent Custom Self-timer",
+      "short": "Silent Custom"
+     }
+    ]
+   }
+  ]
+ },
+ "selectors": {
+  "_source": "USB value mapping, write-tested 2026-11-13 (out/research/usb_value_mapping.md, HANDOVER): only verified entries are offered; inferred ones stay out until verified (never guess values).",
+  "metering": {
+   "label": "Metering",
+   "icon": "metering-esp",
+   "default": "32769",
+   "values": [
+    {
+     "value": "32769",
+     "label": "ESP",
+     "short": "ESP"
+    },
+    {
+     "value": "2",
+     "label": "Center-weighted",
+     "short": "Center"
+    },
+    {
+     "value": "4",
+     "label": "Spot",
+     "short": "Spot"
+    },
+    {
+     "value": "32785",
+     "label": "Spot HI",
+     "short": "Spot HI"
+    }
+   ]
+  },
+  "stabilizer": {
+   "label": "Image stabilizer",
+   "icon": "stabilizer",
+   "default": "4",
+   "values": [
+    {
+     "value": "0",
+     "label": "S-IS Off",
+     "short": "Off"
+    },
+    {
+     "value": "1",
+     "label": "S-IS1",
+     "short": "S-IS1"
+    },
+    {
+     "value": "2",
+     "label": "S-IS2",
+     "short": "S-IS2"
+    },
+    {
+     "value": "3",
+     "label": "S-IS3",
+     "short": "S-IS3"
+    },
+    {
+     "value": "4",
+     "label": "S-IS AUTO",
+     "short": "S-IS AUTO"
+    }
+   ]
+  }
  }
 }

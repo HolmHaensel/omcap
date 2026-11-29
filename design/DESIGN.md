@@ -422,6 +422,39 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   compact panels; offering the Wi-Fi mode change (`takemode`) in the panel. Merge note: `SPLIT_MIN` 0.4 → 0.3 and the
   phone-portrait rows follow `--qp-split`; shell work on other branches must take this.
 
+**Capture Rail V1.4, Full View V1.5, Precision Selector Interaction Contract V1.0 (design handovers 2026-11-29; Figma
+89:3539, 92:3832):**
+
+- Capture Rail (`mountCaptureRail`): in QCP and SCP the rail is Timer | Capture | Voice (labelled "Coach" in portrait)
+  across the panel's full width at its bottom edge, outside the scrolling instrument area, the capture button centred in
+  the panel; it follows the panel width when the panel resizes. AF and Review are no longer in the rail (not in the Figma
+  V1.5 rails): open question for Codex where they live. Without write permission Timer and Capture are disabled (reason
+  title), Voice stays (it is not a camera write). The live view uses the full height beside the panel; phone portrait:
+  the rail sits at the bottom of the instrument panel; the watch is unchanged.
+- Full View V1.5 (`mountFullControls`): exactly five permanent controls: mode indicator top left (read only over USB,
+  tapping it over Wi-Fi with write permission opens the Shooting Mode Selector in the SCP), the Full View toggle top
+  right (exit glyph), Self-timer | Shutter | Voice as single round overlays at the bottom centre. No rail, header,
+  connection or transport display, no zoom display, no labels, no panel navigation. Zoom by gesture (wheel, pinch) and its
+  value only while interacting ("AF zoom · 3×" over USB, a camera write; "Preview zoom · 2×" over Wi-Fi, the app's screen
+  zoom, a view).
+- One drive parameter: single, sequential and self-timer are members of the camera's `drivemode` list (grouped
+  Single / Sequential / Self-timer; fixture `drive`, equal to the body's own list, tested). The rail and Full View
+  timer and the drive selector share one ValueState (`createDriveTimer`): on = the nearest timer variant of the current
+  drive (Anti-Shock and Silent keep their kind), off = the previous non-timer drive. No 2 s / 12 s steps (camera menu
+  settings, not mapped, none invented). Focus Stacking handling follows the capability mapping when wired.
+- Shooting Mode Selector V1.0 (Figma 92:3832): current mode and candidate are separate. Over Wi-Fi: pick a candidate,
+  "Selected: M · not applied", "The camera dial may show a different mode.", Cancel | Apply M; Apply sends the wish
+  (a camera write) and positions and tiles are recomputed from the new mode. Over USB: READ ONLY, "Set on camera mode
+  dial" (a P report: "iAUTO / ART / SCN / PHOTO STORY may be reported as P. Do not infer the physical dial position").
+  QCP contract (capability-gated, derived from `FEATURES`): P: EV · — · ISO · WB; A: aperture · EV · ISO · WB; S:
+  shutter · EV · ISO · WB; M: aperture · shutter · ISO · WB; iAUTO: none; ART: ART filter slot (empty until the
+  mapping is validated) · — · ISO · WB; Movie: WB only (ISO in movie M not verified).
+- Selector contract: categorical parameters open the one shared Precision Selector (no dropdowns, no ticks, direct
+  selection, amber + underline, grouped grid or scroll, 44 px targets); tiles with a mapped camera list use it (drive,
+  metering ESP / Center / Spot / Spot HI, image stabilizer Off / S-IS1-3 / AUTO, aspect ratio, white balance); tiles
+  without a verified list (AF mode, AF target, flash, picture mode, face priority, Focus Stacking) say so instead of
+  guessing values. Opening, switching, resizing or theming sends no command.
+
 **Precision Value Formatting V1.0 (2026-11-28, system wide):** minus marks a reduction (real minus "−"), plus an
 increase, 0 the neutral start value (never "±"), an em dash "—" an unknown or unavailable value. Sign and digits share
 one weight; tabular figures. Examples: Color Profile −3 / 0 / +3, Saturation and Monochrome strength −2 / 0 / +2, EV

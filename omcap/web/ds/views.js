@@ -237,10 +237,18 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   side.appendChild(panel);
   root.append(stage, divider, side);
   app.append(head, root);
-  // Full View: the panel steps aside, the image takes the frame, and the browser is asked for full screen (a user
-  // gesture, refused silently where not allowed). The same header toggle (inward corners) or Esc goes back; the
-  // panel returns with its size, level and open instrument (all kept in the view state and the panel itself).
-  // Layout only, never a camera action.
+  // Full View V1.5 (Figma 89:3539): header and panel step aside, the image takes the frame, and the browser is asked
+  // for full screen (a user gesture, refused silently where not allowed). The Full View toggle moves to the top right
+  // of the image (inward corners); Esc does the same. The panel returns with its size, level and open instrument (all
+  // kept in the view state and the panel itself). Layout only, never a camera action.
+  const exit = document.createElement("button");
+  exit.type = "button";
+  exit.className = "qp-overlay qp-round qp-full-exit";
+  exit.setAttribute("aria-label", "Exit Full View");
+  exit.title = "Exit Full View";
+  exit.appendChild(icon("fullscreen-exit"));
+  exit.addEventListener("click", () => leaveFull());
+  stage.appendChild(exit);
   let ownFullscreen = false;
   function enterFull() {
     store.dispatch({ type: "view", view: "full" });

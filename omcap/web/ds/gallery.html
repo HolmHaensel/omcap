@@ -127,7 +127,7 @@
     overview in a wide panel). Tap an SCP value or tile to open its instrument; tap it again or press Escape to close. Layout changes, tabs, themes and the sample controls below never send a camera command (log).</p>
   <div class="g-sim" id="ucpCtl">
     <span class="g-seg" id="modeSeg" role="group" aria-label="Sample shooting mode">
-      <button data-v="P">P</button><button data-v="A">A</button><button data-v="S">S</button><button data-v="M" aria-pressed="true">M</button>
+      <button data-v="iAuto">iAUTO</button><button data-v="P">P</button><button data-v="A">A</button><button data-v="S">S</button><button data-v="M" aria-pressed="true">M</button><button data-v="ART">ART</button><button data-v="movie">Movie</button>
     </span>
     <span class="g-seg" id="connSeg" role="group" aria-label="Sample connection">
       <button data-v="usb" aria-pressed="true">USB</button><button data-v="wifi">Wi-Fi</button>
@@ -182,7 +182,7 @@
 <script type="module">
 import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
-import { mountControlPanel, mountFullControls } from "/ds/panel.js";
+import { mountControlPanel, mountFullControls, createDriveTimer } from "/ds/panel.js";
 import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
 import { createFeedback, createCommandGate } from "/ds/detent.js";
 
@@ -266,8 +266,11 @@ const states = {
   wb: new ValueState(WB.presets.map((p) => p.key), "auto"),
   kelvin: new ValueState(stopsFor("kelvin", WB.custom_kelvin.values.map(String), (v) => v), "5400"),
   aspect: new ValueState(caps.aspect.values, caps.aspect.current),
-  // Full View controls: self-timer (manual p.57: 12 s, 2 s; Custom stays on the body), live view zoom (p.56: x3-x14)
-  timer: new ValueState(["off", "2", "12"], "off"),
+  // One drive parameter (Selector Interaction Contract V1.0): the rail / Full View timer and the drive selector share it
+  drive: new ValueState(caps.drive.groups.flatMap((g) => g.values.map((v) => v.value)), caps.drive.default),
+  metering: new ValueState(caps.selectors.metering.values.map((v) => v.value), caps.selectors.metering.default),
+  is: new ValueState(caps.selectors.stabilizer.values.map((v) => v.value), caps.selectors.stabilizer.default),
+  // Live view zoom (p.56: x3-x14, USB camera write)
   zoom: new ValueState(["1", "3", "5", "7", "10", "14"], "1"),
   screenzoom: new ValueState(["1", "2", "4"], "1"), // Wi-Fi: the app's own screen zoom, a view (no camera command)
 };
@@ -321,16 +324,30 @@ let mode = "M";
 let conn = "usb";
 // Functions only USB can set (HANDOVER parity table: REQ-F10 settings and Focus Stacking have no Wi-Fi command)
 const USB_ONLY = new Set(["afmode", "aftarget", "metering", "flash", "aspect", "is", "face", "stack"]);
+// Categorical selector tiles from the camera's mapped lists (never invented values)
+const selOptions = (list) => list.values.map((v) => ({ value: v.value, label: v.label, short: v.short }));
+function selectorTile(key, list, state, extra = {}) {
+  return { key, icon: list.icon, label: list.label.toUpperCase(), state, fmt: (s) => (list.values.find((v) => v.value === s.value) || {}).short || s.label,
+    instrument: { kind: "selector", state, options: selOptions(list), display: (op) => ({ big: op.label, sub: "" }) }, ...extra };
+}
+const driveOptions = caps.drive.groups.flatMap((g) => g.values).map((v) => ({ value: v.value, label: v.label, short: v.short }));
+const driveShort = Object.fromEntries(driveOptions.map((o) => [o.value, o.short]));
+const driveTimer = createDriveTimer(states.drive, caps.drive.groups, caps.drive.default);
+const MODES = ["iAuto", "P", "A", "S", "M", "ART", "movie"].map((v) => ({ value: v, label: caps.modes.labels[v], short: { iAuto: "iA", movie: "Mov" }[v] || caps.modes.labels[v] }));
+const modeInfo = () => ({ label: caps.modes.labels[mode], short: MODES.find((m) => m.value === mode).short, state: conn === "wifi" ? "settable" : "readonly" });
 const tilesFor = (c) => [
   { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE" },
   { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET" },
   { key: "wb", icon: "wb", label: "WHITE BALANCE", redundant: true },
-  { key: "metering", icon: "metering-esp", value: "ESP", label: "METERING", informative: true },
-  { key: "drive", icon: "drive", value: "Single", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", informative: true }, // manual p.57
+  selectorTile("metering", caps.selectors.metering, states.metering, { informative: true }),
+  { key: "drive", icon: "drive", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", informative: true, // manual p.57
+    state: states.drive, fmt: (s) => driveShort[s.value] || s.label,
+    instrument: { kind: "selector", state: states.drive, options: driveOptions, groups: caps.drive.groups.map((g) => g.values.map((v) => v.value)),
+      display: (op) => ({ big: op.label, sub: "" }) } },
   { key: "flash", icon: "flash", value: "Off", label: "FLASH", informative: true },
   { key: "aspect", icon: "aspect", label: "ASPECT RATIO", state: states.aspect, fmt: (s) => s.label,
     instrument: { kind: "selector", state: states.aspect, options: aspectOptions, display: (op) => ({ big: op.label, sub: "" }) } },
-  { key: "is", icon: "stabilizer", value: "S-IS AUTO", label: "IMAGE STABILIZER" },
+  selectorTile("is", caps.selectors.stabilizer, states.is),
   { key: "picture", icon: "picture-mode", value: "Natural", label: "PICTURE MODE" },
   { key: "tone", icon: "tone", value: "0", label: "TONE", unavailableAlways: true, reason: "Example of a disabled function: a placeholder, not operable" },
   { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY", informative: true },
@@ -339,12 +356,14 @@ const tilesFor = (c) => [
   unsupported: c === "wifi" && USB_ONLY.has(t.key) })); // Theme QA V1.1: unsupported on this connection = not shown
 // USB: the mode follows the dial (d006 read only). Wi-Fi can change it (takemode, tested) but this panel does not yet.
 const MODE_NOTE = { usb: "Set on the camera's mode dial; over USB the app cannot change it.",
-  wifi: "Wi-Fi can change the shooting mode (takemode); not built into this panel yet." };
+  wifi: "Choose a mode and apply it (takemode)." };
 const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : null }); // Wi-Fi: no Kelvin property
 
 const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
-  connection: { kind: conn, label: "E-M1 · USB" }, mode, settable: caps.modes[mode], values: valuesFor(conn),
+  connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: caps.modes[mode], values: valuesFor(conn),
+  timer: driveTimer, modes: MODES, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
+  onModeApply: (v) => applyMode(v),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn), panel: store.get().panel, modeNote: MODE_NOTE[conn],
   tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: { left: "RAW + JPEG", right: "842 frames" },
   onPanel: (p) => shell.setPanel(p),
@@ -352,6 +371,20 @@ const ucp = mountControlPanel(panelHost, {
   onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
 });
 views.add(ucp.render);
+// Mode change over Wi-Fi (Shooting Mode Selector V1.0): applied only after the user confirmed; the simulated camera
+// answers, then the positions and tiles are recomputed from the new mode's capabilities
+function applyMode(v) {
+  cameraWrites.push(["takemode", v]);
+  log(`camera(sim) <- takemode = ${v}  (pending)`);
+  const refuse = $("#simRefuse").checked;
+  setTimeout(() => {
+    if (refuse) { $("#simRefuse").checked = false; log(`camera(sim) -> takemode: refused, stays ${mode}`); return; }
+    mode = v;
+    ucp.setMode(caps.modes.labels[v], caps.modes[v]);
+    fullCtl.setMode(modeInfo());
+    log(`camera(sim) -> takemode = ${v}  (confirmed readback; positions recomputed)`);
+  }, $("#simSlow").checked ? 900 : 120);
+}
 segButtons($("#variantSeg"), (v) => { scaleApis.forEach((s) => s.setVariant(v)); ucp.setVariant(v); });
 
 // Live view stand-in and the view shell (Adaptive View Architecture + Adaptive Panel Switching)
@@ -367,8 +400,9 @@ back.textContent = "Show controls";
 back.style.cssText = "left:12px;top:10px;cursor:pointer;min-height:44px";
 back.addEventListener("click", () => store.dispatch({ type: "view", view: "panel" }));
 shell.el.querySelector(".qp-stage").appendChild(back);
-// Full View: self-timer | capture | zoom over the image (Apple Watch camera remote pattern)
-const fullCtl = mountFullControls(shell.el.querySelector(".qp-stage"), { timer: states.timer, zoom: states.zoom, screenZoom: states.screenzoom, kind: conn, feedback: fb,
+// Full View V1.5: mode indicator, Full View toggle (the shell's) and round self-timer | shutter | voice over the image
+const fullCtl = mountFullControls(shell.el.querySelector(".qp-stage"), { timer: driveTimer, mode: modeInfo(), zoom: states.zoom, screenZoom: states.screenzoom, kind: conn, feedback: fb,
+  onModePick: () => { store.dispatch({ type: "view", view: "panel" }); shell.setPanel("scp"); ucp.open("mode"); },
   // Screen zoom (Wi-Fi) is a view of the app: it is confirmed locally and never reaches the camera
   onRequest: (k, v) => { if (k === "screenzoom") { states.screenzoom.confirm(v); log(`screen zoom ${v}x (app view, no camera command)`); refresh(); } else simulateCamera(k); },
   onAction: (a) => log(`full view action "${a}" (gallery: logged only, no camera call)`) });
@@ -377,12 +411,13 @@ store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
 ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
 
 // Sample controls (QA tools of the page): mode dial, connection, device, labels. None of them sends anything.
-segButtons($("#modeSeg"), (m) => { mode = m; ucp.setMode(m, caps.modes[m]); log(`sample mode ${m}: settable ${caps.modes[m].join(", ")} (gallery only, no camera command)`); });
+segButtons($("#modeSeg"), (m) => { mode = m; ucp.setMode(caps.modes.labels[m], caps.modes[m]); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${caps.modes[m].join(", ") || "nothing"} (gallery only, no camera command)`); });
 segButtons($("#connSeg"), (c) => {
   conn = c;
   ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c), modeNote: MODE_NOTE[c] });
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);
+  fullCtl.setMode(modeInfo());
   log(`sample connection ${c} (gallery only)`);
 });
 const DEV = { desktop: ["desktop", "landscape"], portrait: ["mobile", "portrait"], landscape: ["mobile", "landscape"], watch: ["watch", "landscape"] };
@@ -391,6 +426,7 @@ segButtons($("#devSeg"), (d) => {
   store.dispatch({ type: "device", device: DEV[d][0] });
   store.dispatch({ type: "display", display: DEV[d][1] });
   ucp.setTabs(d !== "watch");
+  ucp.setVoiceLabel(d === "portrait" ? "Coach" : "Voice");
   shell.apply();
   if (store.get().view === "panel" && d !== "watch") shell.setPanel(store.get().panel); // content size of the level on this device
 });
@@ -420,6 +456,7 @@ $("#writeOk").addEventListener("change", (e) => { ucp.setWritable(e.target.check
       box.innerHTML = `<p class="g-qa-cap">${panel.toUpperCase()} · ${writable ? "WRITE ENABLED" : "READ ONLY"}</p>`;
       sec.querySelector(".g-qa-grid").appendChild(box);
       const api = mountControlPanel(box, { connection: { kind: "usb", label: "E-M1 · USB" }, mode: "M", settable: caps.modes.M,
+        timer: createDriveTimer(new ValueState(caps.drive.groups.flatMap((g) => g.values.map((v) => v.value)), "normal"), caps.drive.groups, "normal"), modes: MODES,
         values: qa, wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor("usb"), panel, writable,
         footer: { left: "RAW + JPEG", right: "842 frames" }, feedback: fb,
         onFullView: () => log("theme QA: Full View (reference panel, no layout change)"),

@@ -11,6 +11,46 @@ import {
 } from "./precision.js";
 
 const EXPO = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p]));
+
+// ---------------------------------------------------------------------------------------------
+// One drive parameter (Selector Interaction Contract V1.0): single, sequential and self-timer are members of ONE
+// camera setting, only one is active. The rail's timer and the drive selector share one ValueState; switching the
+// timer off restores the previous valid non-timer drive. Only values the camera reports are used (no invented steps).
+// ---------------------------------------------------------------------------------------------
+
+/** Group key ("single" | "sequential" | "timer") of a drive value in the camera's grouped list. */
+export function driveGroupOf(groups, value) {
+  return groups.find((g) => g.values.some((v) => String(v.value) === String(value)))?.key ?? null;
+}
+
+/**
+ * createDriveTimer(state, groups): the timer view of the drive ValueState.
+ *   isOn()    the current drive is a self-timer
+ *   toggle()  value to request: off -> the previous non-timer drive (default: the first single); on -> the nearest
+ *             timer variant of the current drive (Anti-Shock / Silent keep their kind), else plain "selftimer"
+ *   note()    remember the current drive when it is not a timer (call after every readback)
+ */
+export function createDriveTimer(state, groups, fallback = "normal") {
+  const all = groups.flatMap((g) => g.values.map((v) => String(v.value)));
+  const timers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
+  let last = null;
+  const cur = () => state.shown;
+  const api = {
+    state, groups,
+    isOn: () => timers.has(String(cur())),
+    note() { if (cur() !== undefined && cur() !== null && !timers.has(String(cur())) && all.includes(String(cur()))) last = String(cur()); },
+    toggle() {
+      api.note();
+      if (api.isOn()) return last ?? (all.includes(fallback) ? fallback : all.find((v) => !timers.has(v)));
+      const c = String(cur());
+      const kind = c.startsWith("lowvib") ? "lowvib-" : c.startsWith("silent") ? "silent-" : "";
+      const want = `${kind}selftimer`;
+      return timers.has(want) ? want : "selftimer";
+    },
+  };
+  api.note();
+  return api;
+}
 const PRIMARY = ["aperture", "shutter", "ev"]; // order of the mode-dependent positions 1 and 2
 
 /**
@@ -22,7 +62,8 @@ const PRIMARY = ["aperture", "shutter", "ev"]; // order of the mode-dependent po
  */
 export function qcpSlots(settable) {
   const can = new Set(settable);
-  const front = PRIMARY.filter((k) => can.has(k)).slice(0, 2);
+  // Figma 92:3832 QCP contract: ART has the ART filter selector in position 1 (an unmapped slot stays empty), no EV
+  const front = can.has("art") ? ["art"] : PRIMARY.filter((k) => can.has(k)).slice(0, 2);
   while (front.length < 2) front.push(null);
   return [...front, can.has("iso") ? "iso" : null, can.has("wb") ? "wb" : null];
 }
@@ -58,7 +99,10 @@ const ROLE_NOTE = {
  *   onPanel(panel): a tab was chosen (the view shell resizes and calls setPanel); without it the panel switches itself
  *   chrome:  true (default) shows brand and connection in the panel header; false inside the app frame, whose header
  *            already carries them (the panel header is then the tabs alone)
- *   onRequest(key, value, source), onAction("af"|"capture"|"review"), feedback, detent, footer {left, right}
+ *   timer:   createDriveTimer(...) shared with the Full View controls and the drive selector (one ValueState)
+ *   modes:   [{value, label, short}] the camera's shooting modes (Shooting Mode Selector V1.0); onModeApply(value)
+ *            over Wi-Fi after the user confirmed; USB: read only
+ *   voiceLabel ("Voice" | "Coach"), onRequest(key, value, source), onAction("capture"|"voice"), feedback, detent
  */
 export function mountControlPanel(host, opts) {
   const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, chrome: true, writable: true, settable: [], tiles: [], ...opts };
@@ -111,18 +155,13 @@ export function mountControlPanel(host, opts) {
   const over = el("div", "qp-ucp-overview");
   body.append(inst, over);
 
-  // Shared action bar, pinned to the panel's bottom edge, centred (Holm 2026-11-28)
-  const bar = mountActionBar(null, { onAction: (a) => o.onAction?.(a) }).el;
-  // Without write permission AF and Capture are disabled and say why. Review stays over USB (it only reads the card);
-  // over Wi-Fi it needs the camera's play mode (a write), so it is off there too (qa-checker, index.html canWrite)
-  const NO_WRITE = "Write is off. Start the app with --allow-write to use this.";
+  // Capture Rail V1.4 (Figma 89:3539): Timer | Capture | Voice across the panel's full width at its bottom edge, outside the
+  // scrolling instrument area; the capture button is centred in the panel and follows its width when it resizes.
+  const rail = mountCaptureRail(null, { timer: o.timer, voiceLabel: o.voiceLabel, feedback: o.feedback,
+    onTimer: (v, src) => { o.onRequest?.("drive", v, src); render(); }, onAction: (a) => o.onAction?.(a) });
+  const bar = rail.el;
   const syncWrite = () => {
-    const reviewOff = !o.writable && o.connection?.kind === "wifi";
-    for (const b of bar.querySelectorAll("button[data-action]")) {
-      const off = b.dataset.action === "review" ? reviewOff : !o.writable;
-      b.disabled = off;
-      if (off) b.title = NO_WRITE; else b.removeAttribute("title");
-    }
+    rail.setWritable(o.writable);
     root.dataset.writable = String(o.writable);
     statusEl.textContent = o.writable ? (o.mode || "") : "READ ONLY";
     // values stay visible and legible, nothing can be turned; focus moves out of the instrument before it goes inert
@@ -140,7 +179,8 @@ export function mountControlPanel(host, opts) {
   let lastQcp = null;    // QCP position to return to
 
   const can = (k) => o.settable.includes(k);
-  const slots = () => qcpSlots(o.settable);
+  // An ART position without a validated mapping stays an empty slot (never guess values)
+  const slots = () => qcpSlots(o.settable).map((k) => (k === "art" && !o.art ? null : k));
   const tile = (k) => o.tiles.find((t) => t.key === k);
 
   // ---- instruments (the existing ones; nothing is rebuilt per panel) ----
@@ -176,16 +216,11 @@ export function mountControlPanel(host, opts) {
         kelvinNote: o.wb.kelvinNote, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent,
         onRequest: (key, v, src) => { o.onRequest?.(key, v, src); render(); } });
     }
-    if (k === "mode") {
-      const big = el("output", "qp-big qp-num", o.mode || UNKNOWN);
-      instHost.append(el("div", "qp-active-label", "MODE"), big,
-        el("p", "qp-ucp-note", o.modeNote || "Set on the camera's mode dial."));
-      return { render() { big.textContent = o.mode || UNKNOWN; }, crown: () => 0, destroy() {} };
-    }
+    if (k === "mode") return mountModeInstrument();
     const t = tile(k);
     const ins = t?.instrument;
     if (ins?.kind === "selector" && t.available) {
-      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, label: t.label.toUpperCase(),
+      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, groups: ins.groups, label: t.label.toUpperCase(),
         feedback: o.feedback, detent: o.detent, display: ins.display || ((op) => ({ big: op.short || op.label, sub: "" })),
         onRequest: req(k) });
       if (ins.note) instHost.appendChild(el("p", "qp-ucp-note", ins.note));
@@ -195,6 +230,64 @@ export function mountControlPanel(host, opts) {
       el("p", "qp-ucp-note", t && !t.available ? (t.reason || ROLE_NOTE.unavailable)
         : ins?.note || "No camera value list for this function here: nothing to choose."));
     return { render() {}, crown: () => 0, destroy() {} };
+  }
+
+  // Shooting Mode Selector V1.0 (Figma 92:3832): the current mode and the candidate are separate. Over Wi-Fi the user
+  // picks a candidate and applies it (it changes several settings and capabilities; the dial may then show another
+  // mode); over USB the mode is read only (physical dial; iAUTO / ART / SCN / PHOTO STORY are reported as P).
+  function mountModeInstrument() {
+    const wifi = o.connection?.kind === "wifi";
+    const operable = wifi && o.writable && !!o.modes?.length;
+    let candidate = null;
+    const lab = el("div", "qp-active-label", "SHOOTING MODE");
+    const big = el("output", "qp-big qp-num");
+    const sub = el("div", "qp-selector-sub");
+    instHost.append(lab, big, sub);
+    const body = el("div", "qp-mode-body");
+    instHost.appendChild(body);
+    const cur = () => o.modes?.find((m) => m.label === o.mode)?.value;
+    function draw() {
+      big.textContent = o.mode || UNKNOWN;
+      big.className = `qp-big qp-num${operable ? "" : " qp-readonly"}`;
+      sub.textContent = wifi ? "Current mode \u00b7 Wi-Fi" : (o.mode === "P" ? "Reported by USB \u00b7 physical mode may differ" : "Set on camera mode dial");
+      body.textContent = "";
+      if (!operable) {
+        body.append(el("div", "qp-ucp-readonly", "READ ONLY"));
+        body.append(el("p", "qp-ucp-note", wifi ? "Write is off. Start the app with --allow-write to use this." : "No remote selector over USB."));
+        if (!wifi && o.mode === "P") body.append(el("p", "qp-ucp-note", "iAUTO / ART / SCN / PHOTO STORY may be reported as P. Do not infer the physical dial position."));
+        return;
+      }
+      const row = el("div", "qp-mode-row");
+      row.setAttribute("role", "radiogroup");
+      row.setAttribute("aria-label", "Shooting mode");
+      for (const m of o.modes) {
+        const b = el("button", "qp-mode-opt", m.label);
+        b.type = "button";
+        b.setAttribute("role", "radio");
+        const on = (candidate ?? cur()) === m.value;
+        b.setAttribute("aria-checked", String(on));
+        b.classList.toggle("active", on);
+        b.addEventListener("click", () => { candidate = m.value === cur() ? null : m.value; draw(); });
+        row.appendChild(b);
+      }
+      body.appendChild(row);
+      if (candidate) {
+        const name = o.modes.find((m) => m.value === candidate).label;
+        body.append(el("div", "qp-mode-pending", `Selected: ${name} \u00b7 not applied`),
+          el("p", "qp-ucp-note", "The camera dial may show a different mode."));
+        const act = el("div", "qp-mode-actions");
+        const cancel = el("button", "qp-mode-btn", "Cancel");
+        cancel.type = "button";
+        cancel.addEventListener("click", () => { candidate = null; draw(); });
+        const apply = el("button", "qp-mode-btn accent", `Apply ${name}`);
+        apply.type = "button";
+        apply.addEventListener("click", () => { const v = candidate; candidate = null; o.onModeApply?.(v); draw(); });
+        act.append(cancel, apply);
+        body.appendChild(act);
+      }
+    }
+    draw();
+    return { render: draw, crown: () => 0, destroy() {} };
   }
 
   function showInstrument() {
@@ -291,7 +384,7 @@ export function mountControlPanel(host, opts) {
       const k = b.dataset.key;
       const v = b.querySelector(".qp-scp-expo-value");
       let role;
-      if (k === "mode") { role = "readonly"; v.textContent = o.mode || UNKNOWN; v.className = "qp-scp-expo-value qp-num"; }
+      if (k === "mode") { role = o.connection?.kind === "wifi" && o.writable && o.modes?.length ? "settable" : "readonly"; v.textContent = o.mode || UNKNOWN; v.className = "qp-scp-expo-value qp-num"; }
       else {
         const st = o.values[k];
         role = valueRole(k, o.settable, st);
@@ -302,6 +395,7 @@ export function mountControlPanel(host, opts) {
       b.dataset.role = role;
       b.disabled = role === "unavailable";
       b.title = role === "settable" ? "" : (k === "mode" ? (o.modeNote || "Set on the camera's mode dial") : ROLE_NOTE[role]);
+      if (k === "mode" && role === "settable") b.title = "Choose and apply a shooting mode";
       b.setAttribute("aria-label", `${k === "mode" ? "Mode" : EXPO[k].label}: ${v.textContent}${role === "settable" ? "" : ` (${b.title.toLowerCase()})`}`);
       b.classList.toggle("selected", k === active);
     }
@@ -393,6 +487,8 @@ export function mountControlPanel(host, opts) {
       render();
     },
     setLabels(on) { o.labels = !!on; render(); },
+    /** Rail label of the Voice button ("Voice", "Coach" in portrait). */
+    setVoiceLabel(t) { o.voiceLabel = t; rail.setVoiceLabel(t); },
     /** Write permission (server started with --allow-write): without it values are read only, AF and Capture off. */
     setWritable(on) { o.writable = !!on; render(); },
     /** Watch: no SCP miniature, so no tabs (the reduced instruments only). */
@@ -417,100 +513,162 @@ export function mountControlPanel(host, opts) {
 }
 
 /**
- * Full View capture controls (Holm 2026-11-28, like the Apple Watch camera remote): self-timer left, capture in the
- * middle, live view zoom right, over the image at the bottom. Same command path as the panel: the timer and the zoom
- * are wishes through onRequest (one detent pulse per step), capture goes to onAction. Shown only in Full View (CSS).
- *   timer: ValueState of the self-timer ("off", "2", "12": E-M1 manual p.57; Custom stays on the body)
- *   zoom:  ValueState of the live view magnification ("1", "3", "5", "7", "10", "14": manual p.56, Zoom frame AF)
+ * Capture Rail (Figma 89:3539, V1.4): Timer | Capture | Voice (labelled "Coach" in portrait). Camera actions only go to
+ * onAction("capture" | "voice"); the timer is the drive setting's self-timer member and goes through onTimer(value).
  */
-export function mountFullControls(host, { timer, zoom, screenZoom, kind = "usb", feedback, onRequest, onAction }) {
-  const root = el("div", "qp-overlay qp-fullctl");
-  const tBtn = el("button", "qp-fullctl-btn qp-fullctl-timer");
-  tBtn.type = "button";
-  tBtn.append(icon("self-timer"), el("span", "qp-num"));
-  const cap = el("button", "qp-capture");
-  cap.type = "button";
-  cap.setAttribute("aria-label", "Capture");
-  const zBtn = el("button", "qp-fullctl-btn qp-fullctl-zoom qp-num");
-  zBtn.type = "button";
-  root.append(tBtn, cap, zBtn);
-  host.appendChild(root);
-
-  // Zoom (parity table): over USB the camera's Zoom frame AF magnification (x3-x14, a camera write, manual p.56);
-  // over Wi-Fi there is no such command, only the app's own screen zoom (1x/2x/4x), a view that needs no write.
-  let conn = kind;
-  let writable = true;
-  const zst = () => (conn === "usb" ? zoom : screenZoom);
-  const zKey = () => (conn === "usb" ? "zoom" : "screenzoom");
-  const label = { timer: (v) => (v === "off" ? "Off" : `${v} s`), zoom: (v) => `${v}\u00d7` };
-  // One step through the list (wraps for the tap; the wheel stops at the ends)
-  function step(key, st, dir, wrap, source) {
-    if (!writable && key !== "screenzoom") return; // a disabled button still gets wheel events in some browsers
-    const n = st.stops.length;
-    let i = st.shownIndex + dir;
-    if (wrap) i = (i + n) % n; else if (i < 0 || i >= n) return;
-    feedback?.pulse(source);
-    st.request(st.stops[i].value);
-    render();
-    onRequest?.(key, st.stops[i].value, source);
-  }
-  tBtn.addEventListener("click", () => step("timer", timer, 1, true, "tap"));
-  zBtn.addEventListener("click", () => step(zKey(), zst(), 1, true, "tap"));
-  zBtn.addEventListener("wheel", (e) => { e.preventDefault(); step(zKey(), zst(), e.deltaY < 0 ? 1 : -1, false, "wheel"); }, { passive: false });
-  tBtn.addEventListener("keydown", (e) => {
-    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-    if (d) { e.preventDefault(); step("timer", timer, d, false, "key"); }
-  });
-  zBtn.addEventListener("keydown", (e) => {
-    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-    if (d) { e.preventDefault(); step(zKey(), zst(), d, false, "key"); }
-  });
-  cap.addEventListener("click", () => { if (writable) onAction?.("capture"); });
-
-  function render() {
-    const tv = timer.shown;
-    tBtn.querySelector("span").textContent = label.timer(tv);
-    tBtn.className = `qp-fullctl-btn qp-fullctl-timer ${stateClass(timer.phase)}${tv !== "off" ? " on" : ""}`;
-    tBtn.setAttribute("aria-label", `Self-timer: ${label.timer(tv)}`);
-    const z = zst();
-    zBtn.textContent = label.zoom(z.shown);
-    zBtn.className = `qp-fullctl-btn qp-fullctl-zoom qp-num ${stateClass(z.phase)}${z.shown !== "1" ? " on" : ""}`;
-    const name = conn === "usb" ? "Zoom frame AF" : "Screen zoom";
-    zBtn.setAttribute("aria-label", `${name}: ${label.zoom(z.shown)}`);
-    zBtn.title = name;
-    // Camera controls need write permission; the screen zoom is a view and stays usable
-    const NO_WRITE = "Write is off. Start the app with --allow-write to use this.";
-    for (const [b, camera] of [[tBtn, true], [cap, true], [zBtn, conn === "usb"]]) {
-      b.disabled = camera && !writable;
-      if (b.disabled) b.title = NO_WRITE; else if (b === tBtn || b === cap) b.removeAttribute("title");
-    }
-  }
-  render();
-  return {
-    el: root, render,
-    /** Without write permission timer, capture and the camera zoom are disabled (they would change the camera). */
-    setWritable(on) { writable = !!on; render(); },
-    /** The connection decides what zoom means (USB: camera magnification, Wi-Fi: screen zoom). */
-    setConnection(k) { conn = k; render(); },
-    destroy() { root.remove(); },
+export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, onTimer, onAction } = {}) {
+  const bar = el("div", "qp-rail");
+  const mk = (cls, ic, text) => {
+    const b = el("button", `qp-rail-btn ${cls}`);
+    b.type = "button";
+    b.append(icon(ic), el("span", "qp-rail-label", text));
+    return b;
   };
-}
-
-/**
- * AF | Capture | Review, the one action bar (panel and app frame use the same builder). Camera actions only go to
- * onAction; the bar never triggers the camera itself.
- */
-export function mountActionBar(host, { onAction } = {}) {
-  const bar = el("div", "qp-capture-bar");
+  const tBtn = mk("qp-rail-timer", "self-timer", "Timer");
   const cap = el("button", "qp-capture");
   cap.type = "button";
   cap.setAttribute("aria-label", "Capture");
   cap.dataset.action = "capture";
-  bar.append(actionButton("af", "s-af", "AF"), cap, actionButton("review", "review", "Review"));
-  bar.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-action]");
-    if (b && !b.disabled) onAction?.(b.dataset.action);
-  });
+  const vBtn = mk("qp-rail-voice", "voice", voiceLabel);
+  vBtn.dataset.action = "voice";
+  bar.append(tBtn, cap, vBtn);
   host?.appendChild(bar);
-  return { el: bar, destroy() { bar.remove(); } };
+  let writable = true;
+  const NO_WRITE = "Write is off. Start the app with --allow-write to use this.";
+  tBtn.addEventListener("click", () => {
+    if (!writable || !timer) return;
+    const v = timer.toggle();
+    feedback?.pulse("tap");
+    timer.state.request(v);
+    onTimer?.(v, "tap");
+  });
+  cap.addEventListener("click", () => { if (writable) onAction?.("capture"); });
+  vBtn.addEventListener("click", () => onAction?.("voice")); // Photo Coach has its own approval contract; not a camera write
+  function render() {
+    timer?.note();
+    const on = !!timer?.isOn();
+    tBtn.classList.toggle("on", on);
+    tBtn.setAttribute("aria-pressed", String(on));
+    tBtn.setAttribute("aria-label", on ? "Self-timer on" : "Self-timer off");
+    tBtn.className = `qp-rail-btn qp-rail-timer${on ? " on" : ""}${timer ? ` ${stateClass(timer.state.phase)}` : ""}`;
+    for (const b of [tBtn, cap]) { b.disabled = !writable; if (!writable) b.title = NO_WRITE; else b.removeAttribute("title"); }
+  }
+  render();
+  return {
+    el: bar, render,
+    /** Without write permission the timer and capture are disabled; Voice stays (it is not a camera write). */
+    setWritable(on) { writable = !!on; render(); },
+    setVoiceLabel(t) { vBtn.querySelector(".qp-rail-label").textContent = t; },
+    destroy() { bar.remove(); },
+  };
+}
+
+/**
+ * Full View V1.5 (Figma 89:3539, "Live View is King"): exactly five permanent controls over the image: the mode
+ * indicator top left, the Full View toggle top right (the shell's), and Self-timer | Shutter | Voice as single round
+ * overlays at the bottom centre. No rail, header, connection or transport display, no zoom display, no labels.
+ * Zoom works by gesture (wheel, pinch) and shows its value only while interacting.
+ *   mode:   {label, short, state: "settable" | "readonly"}; tapping it (Wi-Fi + write) calls onModePick()
+ *   zoom:   ValueState of the camera zoom (USB: Zoom frame AF x3-x14, manual p.56, a camera write)
+ *   screenZoom: ValueState of the app's own screen zoom (Wi-Fi: 1x/2x/4x, a view, no write)
+ */
+export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = "usb", feedback, onRequest, onAction, onModePick }) {
+  const root = el("div", "qp-overlay qp-fullctl");
+  const mBtn = el("button", "qp-round qp-fullctl-mode qp-num");
+  mBtn.type = "button";
+  const row = el("div", "qp-fullctl-row");
+  const tBtn = el("button", "qp-round qp-fullctl-timer");
+  tBtn.type = "button";
+  tBtn.appendChild(icon("self-timer"));
+  const cap = el("button", "qp-capture");
+  cap.type = "button";
+  cap.setAttribute("aria-label", "Shutter");
+  const vBtn = el("button", "qp-round qp-fullctl-voice");
+  vBtn.type = "button";
+  vBtn.setAttribute("aria-label", "Voice");
+  vBtn.appendChild(icon("voice"));
+  row.append(tBtn, cap, vBtn);
+  const chip = el("div", "qp-fullctl-zoomchip qp-num");
+  chip.setAttribute("role", "status");
+  chip.hidden = true;
+  root.append(mBtn, row, chip);
+  host.appendChild(root);
+
+  let conn = kind;
+  let writable = true;
+  let modeInfo = mode;
+  const zst = () => (conn === "usb" ? zoom : screenZoom);
+  const zKey = () => (conn === "usb" ? "zoom" : "screenzoom");
+  function stepZoom(dir, source) {
+    if (!(conn !== "usb" || writable)) return;               // the camera zoom is a write; the screen zoom is a view
+    const st = zst();
+    const i = st.shownIndex + dir;
+    if (i < 0 || i >= st.stops.length) return;
+    feedback?.pulse(source);
+    st.request(st.stops[i].value);
+    onRequest?.(zKey(), st.stops[i].value, source);
+    showChip();
+    render();
+  }
+  let chipTimer = null;
+  function showChip() {
+    const st = zst();
+    chip.textContent = `${conn === "usb" ? "AF zoom" : "Preview zoom"} \u00b7 ${st.shown}\u00d7`;
+    chip.hidden = false;
+    clearTimeout(chipTimer);
+    chipTimer = setTimeout(() => { chip.hidden = true; }, 1400);
+  }
+  // Gestures on the image: wheel (trackpad, mouse) and two-finger pinch, one step per notch / per 25 % change
+  const inFull = () => host.closest(".qp-shell")?.dataset.view === "full";
+  host.addEventListener("wheel", (e) => { if (!inFull()) return; e.preventDefault(); stepZoom(e.deltaY < 0 ? 1 : -1, "wheel"); }, { passive: false });
+  const pts = new Map();
+  let base = 0;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  host.addEventListener("pointerdown", (e) => { if (!inFull()) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) base = dist(); });
+  host.addEventListener("pointermove", (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size !== 2 || !base) return;
+    const r = dist() / base;
+    if (r > 1.25) { stepZoom(1, "touch"); base = dist(); } else if (r < 0.8) { stepZoom(-1, "touch"); base = dist(); }
+  });
+  const up = (e) => { pts.delete(e.pointerId); base = 0; };
+  host.addEventListener("pointerup", up);
+  host.addEventListener("pointercancel", up);
+
+  tBtn.addEventListener("click", () => {
+    if (!writable) return;
+    const v = timer.toggle();
+    feedback?.pulse("tap");
+    timer.state.request(v);
+    onRequest?.("drive", v, "tap");
+    render();
+  });
+  cap.addEventListener("click", () => { if (writable) onAction?.("capture"); });
+  vBtn.addEventListener("click", () => onAction?.("voice"));
+  mBtn.addEventListener("click", () => { if (modeInfo?.state === "settable" && writable) onModePick?.(); });
+
+  const NO_WRITE = "Write is off. Start the app with --allow-write to use this.";
+  function render() {
+    timer.note();
+    const on = timer.isOn();
+    tBtn.className = `qp-round qp-fullctl-timer ${stateClass(timer.state.phase)}${on ? " on" : ""}`;
+    tBtn.setAttribute("aria-label", on ? "Self-timer on" : "Self-timer off");
+    tBtn.setAttribute("aria-pressed", String(on));
+    for (const b of [tBtn, cap]) { b.disabled = !writable; if (!writable) b.title = NO_WRITE; else b.removeAttribute("title"); }
+    const settable = modeInfo?.state === "settable" && writable;
+    mBtn.textContent = modeInfo?.short ?? modeInfo?.label ?? "";
+    mBtn.disabled = !settable;
+    mBtn.classList.toggle("readonly", !settable);
+    mBtn.setAttribute("aria-label", settable ? `Shooting mode ${modeInfo.label}: choose` : `Shooting mode ${modeInfo?.label ?? ""} (read only)`);
+    mBtn.title = settable ? "Choose a shooting mode" : (conn === "usb" ? "Set on the camera mode dial" : NO_WRITE);
+  }
+  render();
+  return {
+    el: root, render,
+    setWritable(on) { writable = !!on; render(); },
+    setConnection(k) { conn = k; render(); },
+    setMode(m) { modeInfo = m; render(); },
+    destroy() { clearTimeout(chipTimer); root.remove(); },
+  };
 }

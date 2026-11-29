@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, stopsFor } from "../../omcap/web/ds/precision.js";
-import { qcpSlots, valueRole } from "../../omcap/web/ds/panel.js";
+import { qcpSlots, valueRole, createDriveTimer, driveGroupOf } from "../../omcap/web/ds/panel.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
 
@@ -28,4 +28,43 @@ test("SCP roles keep read only, unknown and unavailable apart", () => {
   assert.equal(valueRole("shutter", FX.modes.A, null), "unavailable");        // no value on this connection
   const none = new ValueState(stopsFor("shutter", FX.props.shutspeedvalue.values), "nope");
   assert.equal(valueRole("shutter", FX.modes.M, none), none.shownIndex >= 0 ? "settable" : "unknown");
+});
+
+test("QCP contract of Figma 92:3832 for iAUTO, ART and Movie: only verified capabilities, ART slot reserved", () => {
+  assert.deepEqual(qcpSlots(FX.modes.iAuto), [null, null, null, null]);
+  assert.deepEqual(qcpSlots(FX.modes.ART), ["art", null, "iso", "wb"]);      // art = the unmapped ART filter slot (panel leaves it empty)
+  assert.deepEqual(qcpSlots(FX.modes.movie), [null, null, null, "wb"]);
+});
+
+function drive(value) {
+  const all = FX.drive.groups.flatMap((g) => g.values.map((v) => v.value));
+  return new ValueState(all, value);
+}
+
+test("one drive parameter: the timer is a member of the drive list; Off restores the previous non-timer drive", () => {
+  const st = drive("lowvib-normal");
+  const t = createDriveTimer(st, FX.drive.groups, FX.drive.default);
+  assert.equal(t.isOn(), false);
+  const on = t.toggle();
+  assert.equal(on, "lowvib-selftimer");                 // Anti-Shock keeps its kind
+  st.confirm(on);
+  assert.equal(t.isOn(), true);
+  assert.equal(t.toggle(), "lowvib-normal");             // back to the previous valid drive
+  st.confirm("silent-continuous-L");
+  assert.equal(t.toggle(), "silent-selftimer");
+  st.confirm("silent-selftimer");
+  assert.equal(t.toggle(), "silent-continuous-L");
+  // never a value the camera does not list
+  const all = FX.drive.groups.flatMap((g) => g.values.map((v) => v.value));
+  for (const v of ["normal", "continuous-H", "lowvib-normal"]) { st.confirm(v); assert.ok(all.includes(createDriveTimer(st, FX.drive.groups).toggle())); }
+  assert.equal(driveGroupOf(FX.drive.groups, "selftimer"), "timer");
+  assert.equal(driveGroupOf(FX.drive.groups, "continuous-H"), "sequential");
+  assert.equal(driveGroupOf(FX.drive.groups, "nope"), null);
+});
+
+test("fresh drive state that starts on a timer falls back to the default single when switched off", () => {
+  const st = drive("selftimer");
+  const t = createDriveTimer(st, FX.drive.groups, FX.drive.default);
+  assert.equal(t.isOn(), true);
+  assert.equal(t.toggle(), "normal");
 });
