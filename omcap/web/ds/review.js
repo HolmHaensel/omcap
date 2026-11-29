@@ -67,6 +67,24 @@ export function sweepRange(ids, base, from, to, add) {
   return out;
 }
 
+/**
+ * Single Frame zoom (Close-up playback, E-M1 manual p.32 / p.63: 2× to 14×, the arrow pad scrolls). The app zooms continuously
+ * from Fit (1) to 14×. A view {z, x, y}: scale z around the frame centre, then shift by x / y px. The zoomed image always covers
+ * the frame (no empty border); at Fit or below there is no shift.
+ */
+export const ZOOM_MAX = 14;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+export function clampPan(z, x, y, w, h) {
+  if (z <= 1) return { z, x: 0, y: 0 };
+  const mx = ((z - 1) * w) / 2, my = ((z - 1) * h) / 2;
+  return { z, x: clamp(x, -mx, mx), y: clamp(y, -my, my) };
+}
+/** Zoom view `v` by factor `f` around the point (px, py), relative to the frame centre; that image point stays under it. */
+export function zoomAt(v, f, px, py, w, h, { min = 1 } = {}) {
+  const z = clamp(v.z * f, min, ZOOM_MAX), k = z / v.z;
+  return clampPan(z, px - (px - v.x) * k, py - (py - v.y) * k, w, h);
+}
+
 const STATES = [
   ["status-pending", "Pending", "sent, waiting for the readback (never shown as confirmed)"],
   ["status-failed", "Failed", "not taken; the last confirmed value stays"],
@@ -89,7 +107,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   // Spoken marks follow the visible ones (Protect only with a proven readback on this connection)
   const marksLabel = (shot) => shotMarks(shot, { protectReadback: !!protectReadback[st.connection] }).map((m) => m.label.toLowerCase());
   const months = () => [...new Set(shots.map((s) => (s.date || "").slice(0, 7)).filter(Boolean))];
-  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null, compact: false, lastSel: null };
+  const st = { grid: 9, details: false, selecting: false, selected: new Set(), connection, single: null, compact: false, lastSel: null, zoom: { z: 1, x: 0, y: 0 } };
   const root = el("div", "qp-rv");
   const bar = el("div", "qp-rv-bar");
   const gridBtn = el("button", "qp-icon-btn qp-rv-grid");
@@ -125,18 +143,40 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
 
   // The grid icon cycles the level (hidden in Single Frame, where "Index" goes back)
   gridBtn.addEventListener("click", () => setGrid(nextGrid(st.grid)));
+  // Keys in Single Frame: Esc leaves the zoom first, then the Single Frame; + / - zoom, 0 back to Fit; arrows scroll the zoomed
+  // image (as the camera's arrow pad in close-up playback), at Fit left / right go to the neighbour
+  const PAN = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
   root.addEventListener("keydown", (e) => {
     if (!st.single) return;
-    if (e.key === "Escape") { e.preventDefault(); closeSingle(); }
+    const zoomed = st.zoom.z > 1, f = frameBox();
+    if (e.key === "Escape") { e.preventDefault(); if (zoomed) setZoom(FIT); else closeSingle(); }
+    else if (!st.compact && f && (e.key === "+" || e.key === "=" || e.key === "-")) { e.preventDefault(); setZoom(zoomAt(st.zoom, e.key === "-" ? 1 / 1.5 : 1.5, 0, 0, f.width, f.height)); }
+    else if (e.key === "0" && zoomed) { e.preventDefault(); setZoom(FIT); }
+    else if (zoomed && PAN[e.key] && f) { e.preventDefault(); const [dx, dy] = PAN[e.key]; setZoom(clampPan(st.zoom.z, st.zoom.x + dx * f.width * 0.1, st.zoom.y + dy * f.height * 0.1, f.width, f.height)); }
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); step(e.key === "ArrowRight" ? 1 : -1); }
   });
-  function openSingle(id) { st.single = id; render(); root.querySelector(".qp-rv-single")?.focus(); }
+  const FIT = { z: 1, x: 0, y: 0 };
+  const frameBox = () => root.querySelector(".qp-rv-single-frame")?.getBoundingClientRect() ?? null;
+  /** Apply a zoom view to the current Single Frame without rebuilding it (gestures run at frame rate). */
+  function setZoom(v) {
+    st.zoom = v;
+    const frame = root.querySelector(".qp-rv-single-frame");
+    const img = frame?.querySelector(".qp-rv-single-img");
+    if (img) img.style.transform = v.z === 1 ? "" : `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
+    frame?.toggleAttribute("data-zoomed", v.z > 1);
+    level.textContent = levelText();
+  }
+  const levelText = () => {
+    const pos = `${shots.findIndex((s) => s.id === st.single) + 1} / ${shots.length}`;
+    return st.zoom.z > 1.01 ? `${pos} \u00b7 ${st.zoom.z.toFixed(1)}\u00d7` : pos;
+  };
+  function openSingle(id) { st.single = id; st.zoom = FIT; render(); root.querySelector(".qp-rv-single")?.focus(); }
   // The watch has no Index (Single Frame only): Esc, "Index" and pinching in keep the place there
-  function closeSingle() { if (st.compact) return; const id = st.single; st.single = null; setGrid(st.grid, id); }
+  function closeSingle() { if (st.compact) return; const id = st.single; st.single = null; st.zoom = FIT; setGrid(st.grid, id); }
   function step(d) {
     const i = shots.findIndex((s) => s.id === st.single);
     const n = shots[i + d];
-    if (n) { st.single = n.id; render(); root.querySelector(".qp-rv-single")?.focus(); }
+    if (n) { st.single = n.id; st.zoom = FIT; render(); root.querySelector(".qp-rv-single")?.focus(); }
   }
 
   // Pinch on the grid, synchronous with the grid cycle: the content scales with the fingers (or the trackpad pinch) around
@@ -145,7 +185,12 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   const calm = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   let g = null;
   const setT = (sc) => { body.style.transform = sc === 1 ? "" : `scale(${sc})`; };
+  // Single Frame (not the watch): the pinch zooms the image around the point between the fingers and pans with them;
+  // pinching in at Fit (below 0.8) goes back to the Index, anything else below Fit springs back to Fit.
+  const zooming = () => st.single && !st.compact;
+  function rel(x, y) { const f = frameBox(); return f ? { px: x - (f.left + f.width / 2), py: y - (f.top + f.height / 2), w: f.width, h: f.height } : null; }
   function begin(x, y) {
+    if (zooming()) { const p = rel(x, y); g = { sc: 1, single: true, z0: { ...st.zoom }, m0: p }; return; }
     const r = body.getBoundingClientRect();
     body.style.transformOrigin = `${x - r.left}px ${y - r.top + body.scrollTop}px`;
     const hit = document.elementFromPoint?.(x, y)?.closest?.(".qp-rv-tile");
@@ -155,6 +200,11 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     if (!g) return;
     const { sc, anchor } = g;
     g = null;
+    if (zooming()) {   // (sc is the grid scale; the zoom view lives in st.zoom)
+      if (st.zoom.z < 0.8) closeSingle();
+      else if (st.zoom.z < 1) setZoom(FIT);
+      return;
+    }
     setT(1);
     if (st.single) { if (sc < 0.8) closeSingle(); return; }   // Single Frame: pinching in goes back to the Index (not on the watch)
     const target = pinchTarget(st.grid, sc);
@@ -167,9 +217,16 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     begin((t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
     g.d0 = dist(t);
   }, { passive: true });
+  function pinchSingle(f, x, y) {
+    const m = rel(x, y);
+    if (!g.m0 || !m) return;
+    const v = zoomAt(g.z0, f, g.m0.px, g.m0.py, m.w, m.h, { min: g.z0.z === 1 ? 0.6 : 1 });
+    setZoom(clampPan(v.z, v.x + (m.px - g.m0.px), v.y + (m.py - g.m0.py), m.w, m.h));
+  }
   body.addEventListener("touchmove", (e) => {
     if (!g || e.touches.length !== 2) return;
     e.preventDefault();
+    if (g.single) { const t = e.touches; pinchSingle(dist(t) / g.d0, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2); return; }
     g.sc = Math.max(0.35, Math.min(2.8, dist(e.touches) / g.d0));
     if (!calm.matches) setT(g.sc);
   }, { passive: false });
@@ -179,9 +236,20 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   // Trackpad pinch arrives as wheel events with ctrlKey; the gesture ends after a short pause
   let wheelEnd = null;
   body.addEventListener("wheel", (e) => {
-    if (!e.ctrlKey) return;                           // a plain wheel scrolls
+    if (!e.ctrlKey) {                                 // a plain wheel scrolls; on a zoomed Single Frame it pans the image
+      const f = zooming() && st.zoom.z > 1 && frameBox();
+      if (f) { e.preventDefault(); setZoom(clampPan(st.zoom.z, st.zoom.x - e.deltaX, st.zoom.y - e.deltaY, f.width, f.height)); }
+      return;
+    }
     e.preventDefault();
     if (!g) begin(e.clientX, e.clientY);
+    if (g.single) {
+      g.f = (g.f ?? 1) * Math.exp(-e.deltaY * 0.01);
+      pinchSingle(g.f, g.m0 ? g.m0.px + frameBox().left + frameBox().width / 2 : e.clientX, g.m0 ? g.m0.py + frameBox().top + frameBox().height / 2 : e.clientY);
+      clearTimeout(wheelEnd);
+      wheelEnd = setTimeout(finish, 180);
+      return;
+    }
     g.sc = Math.max(0.35, Math.min(2.8, g.sc * Math.exp(-e.deltaY * 0.01)));
     if (!calm.matches) setT(g.sc);
     clearTimeout(wheelEnd);
@@ -205,7 +273,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
   // sideways (a vertical move scrolls; the body is `pan-y` while selecting). Near the top / bottom edge the surface scrolls along.
   // Pointer capture sits on the root, which survives the re-render of the tiles; hit-testing goes by data-id.
   const ids = shots.map((s) => s.id);
-  let sweep = null, suppressClick = false;
+  let sweep = null, suppressClick = false, lastTap = null;
   const tileAt = (x, y) => document.elementFromPoint?.(x, y)?.closest?.(".qp-rv-tile")?.dataset.id ?? null;
   const scrollerOf = (n) => { for (; n && n !== document.body; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n; return null; };
   body.addEventListener("pointerdown", (e) => {
@@ -321,13 +389,51 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
       mk.setAttribute("aria-hidden", "true");
       frame.appendChild(mk);
     }
-    box.appendChild(frame);
-    // Swipe at Fit goes to the neighbour: the primary pointer only, never during a pinch
+    // Chevrons at the sides go to the previous / next shot (the same as a swipe or the arrow keys); not on the watch (swipe only),
+    // hidden while zoomed (one finger pans then), disabled at the first / last shot
+    const stage = el("div", "qp-rv-single-stage");
+    stage.appendChild(frame);
+    if (!st.compact) {
+      for (const [d, ic, lab] of [[-1, "chevron-left", "Previous shot"], [1, "chevron-right", "Next shot"]]) {
+        const nb = el("button", `qp-icon-btn qp-rv-nav qp-rv-nav-${d < 0 ? "prev" : "next"}`);
+        nb.type = "button";
+        nb.setAttribute("aria-label", lab);
+        nb.title = lab;
+        nb.disabled = !shots[i + d];
+        nb.appendChild(icon(ic));
+        nb.addEventListener("click", () => step(d));
+        stage.appendChild(nb);
+      }
+    }
+    box.appendChild(stage);
+    // One finger / mouse: at Fit a sideways swipe goes to the neighbour, zoomed it pans the image; a double tap toggles Fit <-> 2×
+    // at that point (the camera's first close-up step). The primary pointer only, never during a pinch.
+    if (st.zoom.z > 1) { img.style.transform = `translate(${st.zoom.x}px, ${st.zoom.y}px) scale(${st.zoom.z})`; frame.setAttribute("data-zoomed", ""); }
     let sw = null;
-    frame.addEventListener("pointerdown", (e) => { sw = e.isPrimary && !g ? { x: e.clientX, id: e.pointerId } : null; });
+    frame.addEventListener("pointerdown", (e) => {
+      sw = e.isPrimary && !g && e.button <= 0 ? { x: e.clientX, y: e.clientY, id: e.pointerId, pan: st.zoom.z > 1, v: { ...st.zoom } } : null;
+      if (sw?.pan) try { frame.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+    });
+    frame.addEventListener("pointermove", (e) => {
+      if (!sw?.pan || e.pointerId !== sw.id || g) return;
+      const f = frame.getBoundingClientRect();
+      setZoom(clampPan(sw.v.z, sw.v.x + e.clientX - sw.x, sw.v.y + e.clientY - sw.y, f.width, f.height));
+    });
     frame.addEventListener("pointerup", (e) => {
-      if (sw && e.pointerId === sw.id && !g && Math.abs(e.clientX - sw.x) > 40) step(e.clientX < sw.x ? 1 : -1);
+      if (!sw || e.pointerId !== sw.id || g) { sw = null; return; }
+      const dx = e.clientX - sw.x, moved = Math.hypot(dx, e.clientY - sw.y);
+      const pan = sw.pan;
       sw = null;
+      if (!pan && Math.abs(dx) > 40) { step(dx < 0 ? 1 : -1); return; }
+      if (moved < 10 && !st.compact) {
+        const now = e.timeStamp, last = lastTap;
+        lastTap = { t: now, x: e.clientX, y: e.clientY };
+        if (last && now - last.t < 320 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) {
+          lastTap = null;
+          const p = rel(e.clientX, e.clientY);
+          if (p) setZoom(st.zoom.z > 1 ? FIT : zoomAt(FIT, 2, p.px, p.py, p.w, p.h));
+        }
+      }
     });
     frame.addEventListener("pointercancel", () => { sw = null; });
     if (st.compact) {
@@ -359,7 +465,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     backBtn.hidden = !back;
     gridBtn.replaceChildren(icon(GRID_ICON[st.grid]));
     gridBtn.setAttribute("aria-label", `${GRID_LABEL[st.grid]}: next level`);
-    level.textContent = back ? `${shots.findIndex((s) => s.id === st.single) + 1} / ${shots.length}` : st.selecting ? `${st.selected.size} selected` : GRID_LABEL[st.grid];
+    level.textContent = back ? levelText() : st.selecting ? `${st.selected.size} selected` : GRID_LABEL[st.grid];
     root.toggleAttribute("data-selecting", st.selecting);
     select.hidden = back;
     filter.hidden = back;
@@ -436,7 +542,7 @@ export function mountReviewStudy(host, { shots: input = [], connection = "usb", 
     el: root, render,
     setConnection(c) { st.connection = c; render(); },
     /** Watch: Single Frame only with minimal details; leaving it restores the Index. */
-    setCompact(on) { st.compact = !!on; if (!on) st.single = null; render(); },
+    setCompact(on) { st.compact = !!on; st.zoom = FIT; if (!on) st.single = null; render(); },
     get state() { return { ...st, selected: new Set(st.selected) }; },
     destroy() { clearTimeout(wheelEnd); endSweep(); root.remove(); },
   };

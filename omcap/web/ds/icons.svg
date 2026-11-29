@@ -140,4 +140,7 @@
 <symbol id="i-status-readonly" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path stroke="var(--qp-readonly)" d="M21 12C21 17 17 21 12 21C7 21 3 17 3 12C3 7 7 3 12 3C17 3 21 7 21 12Z"/><path stroke="var(--qp-readonly)" d="M7.5 12H16.5"/></symbol>
 <symbol id="i-status-unknown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8C9 7.4 9.1 6.9 9.4 6.3C9.7 5.8 10.1 5.4 10.6 5.1C11.1 4.8 11.7 4.7 12.3 4.7C12.8 4.7 13.4 4.8 13.9 5.1C14.4 5.4 14.8 5.8 15.1 6.3C15.4 6.8 15.6 7.3 15.6 7.9C15.6 8.5 15.5 9.1 15.2 9.6C14.9 10.1 14.5 10.5 14 10.8C12.4 11.8 12 12.6 12 14M12 18H12"/></symbol>
 <symbol id="i-status-disabled" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path stroke="var(--qp-disabled)" d="M21 12C21 17 17 21 12 21C7 21 3 17 3 12C3 7 7 3 12 3C17 3 21 7 21 12Z"/><path stroke="var(--qp-disabled)" d="M6 6L18 18"/></symbol>
+<!-- PROPOSAL (not a Figma master yet): previous / next shot chevrons of the Single Frame -->
+<symbol id="i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5L8 12L15 19"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5L16 12L9 19"/></symbol>
 </svg>

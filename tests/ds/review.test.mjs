@@ -1,7 +1,7 @@
 // Review state study (Review & Playback V0.3): marks, grid cycle and format text (REQ-D06)
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel, sweepRange } from "../../omcap/web/ds/review.js";
+import { GRID_CYCLE, nextGrid, shotMarks, formatText, formatShort, pinchTarget, monthLabel, sweepRange, clampPan, zoomAt, ZOOM_MAX } from "../../omcap/web/ds/review.js";
 
 test("grid cycle: Calendar -> 5x5 -> 3x3 -> 2x2 -> Calendar", () => {
   assert.deepEqual(GRID_CYCLE, ["calendar", 25, 9, 4]);
@@ -71,4 +71,19 @@ test("sweep / range selection: the range in Index order gets one state, sweeping
   assert.deepEqual([...sweepRange(ids, new Set(ids), "b", "c", false)].sort(), ["a", "d", "e"]); // started on a selected tile: deselect
   assert.equal(base.size, 1);                                                                    // base untouched
   assert.deepEqual([...sweepRange(ids, base, "x", "c", true)], ["e"]);                          // unknown id: no change
+});
+
+test("single frame zoom: 14x limit, the image always covers the frame, the pinch point stays put", () => {
+  const W = 400, H = 300;
+  assert.deepEqual(clampPan(1, 50, 50, W, H), { z: 1, x: 0, y: 0 });                 // at Fit there is no shift
+  assert.deepEqual(clampPan(2, 999, -999, W, H), { z: 2, x: 200, y: -150 });          // edge of the image = edge of the frame
+  const a = zoomAt({ z: 1, x: 0, y: 0 }, 3, 0, 0, W, H);
+  assert.equal(a.z, 3);
+  assert.equal(zoomAt(a, 100, 0, 0, W, H).z, ZOOM_MAX);
+  assert.equal(zoomAt({ z: 1, x: 0, y: 0 }, 0.5, 0, 0, W, H).z, 1);                  // no zoom out below Fit by default
+  assert.equal(zoomAt({ z: 1, x: 0, y: 0 }, 0.5, 0, 0, W, H, { min: 0.6 }).z, 0.6);  // the pinch-in gesture may dip below Fit
+  // the image point under the fingers stays under them: point at frame x=100 (from centre) before and after
+  const v = zoomAt({ z: 1, x: 0, y: 0 }, 2, 100, 0, W, H);
+  assert.equal(v.x, -100);                                                           // image shifted left so that point stays at 100
+  assert.equal(v.x + 100 * 2 - 100 * 2 + 100, 0 + 0);                                  // (100 - x) / z = 100: image coordinate unchanged
 });

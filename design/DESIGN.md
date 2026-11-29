@@ -740,7 +740,15 @@ shrinks it); mouse / pen after 6 px, touch only when the first move is sideways 
 selecting; a second finger hands over to the pinch); near the top / bottom edge the surface scrolls along; the release does not
 toggle again. Shift + click selects the range from the last touched tile, Cmd / Ctrl + click toggles one; either starts Select.
 While selecting the bar shows "n selected".
-Not yet: filter panel, Single Frame pinch zoom and pan, Calendar details, light box.
+Single Frame navigation and zoom (Holm 2026-11-29: shot to shot by swipe or chevrons at the sides): a sideways swipe at Fit, the
+arrow keys and the chevrons at the left / right edge of the image (previous / next, disabled at the first / last shot; PROPOSAL
+icons `chevron-left` / `chevron-right`, no Figma master yet; none on the watch, swipe only) go to the neighbour and reset the zoom.
+Zoom follows the camera's close-up playback (E-M1 manual p.32 / p.63: 2× to 14×, arrow pad scrolls): the app zooms steplessly
+from Fit to 14× (`zoomAt`, `clampPan`, the image always covers the frame): pinch (touch, or trackpad pinch) around the point between
+the fingers, double tap / double click Fit <-> 2×, `+` / `-` / `0` keys; zoomed, one finger / mouse drag, the wheel and the arrow
+keys pan, the chevrons hide, the bar shows "n / N · z×"; Esc leaves the zoom first, then the Single Frame; pinching in at Fit
+(below 0.8) goes back to the Index, a lighter pinch below Fit springs back. No zoom on the watch. Sample only, no camera.
+Not yet: filter panel, Calendar details, light box.
 
 The list below describes the page as built (0.8.1 / main) until the redesign replaces it.
 
