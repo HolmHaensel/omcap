@@ -693,6 +693,15 @@ recording a movie, read only, Wi-Fi drop-out (last good frame kept, "No signal f
 
 ## Playback and picture info
 
+**Review & Playback V0.3 decisions (Codex `codex-review-playback-entscheidungen-2026-11-29.md`, approved by Holm 2026-11-29; design only, implementation and merge need their own approval):**
+1. Review is a global mode on equal footing with Capture, entered from the global header with the canonical Review icon (Figma 13:239); the Capture Rail stays Timer | Capture | Voice; Review has its own contextual Action Rail; Full View gets no extra navigation.
+2. Terms in the UI: **Delete** and **Index**; "Erase" and "Index display" only for manual and protocol references.
+3. Rating in 1.0: local, 0-5, separate from camera state, keyed by a persistent shot ID with RAW and JPEG grouped; XMP only as an explicit non-destructive export after a Lightroom check of rating import and the RAW + JPEG pair; originals and the card untouched.
+4. Capabilities: Protect only as read-only status where reliable readback is shown (otherwise no status, never imply "unlocked"); no Protect / Unlock action; no Delete over Wi-Fi; Share Order only where the connection reports that operation; the histogram is labelled **From preview**.
+5. Order: design baseline in the gallery first (Review icons and tokens, the global entry, a state study), then P0 page logic on an agreed branch from `main` (Grid Cycle, anchor retention, selection sweep and desktop modifiers, Index Details).
+
+The list below describes the page as built (0.8.1 / main) until the redesign replaces it.
+
 - **Index display:** thumbnail grid grouped by day, sizes S/M/L, multi-select (save to computer),
   "Share Order only" filter, badges ORF+JPG, movie length, Share. Optional one-line EXIF on each
   thumbnail (mode, shutter speed, aperture, ISO).
@@ -708,7 +717,7 @@ recording a movie, read only, Wi-Fi drop-out (last good frame kept, "No signal f
   length, lens, Picture Mode, color space, record mode, pixel count, date/time, file number) and,
   if the maker note records it, the AF target used. Buttons: Overlay on live view, HSL…, Save to
   computer. The same info opens from the last shot after Take picture.
-- Protect and Share Order editing stay on the camera. Erase works over USB only, in Select mode, with a confirm bar (Wi-Fi has no erase CGI).
+- Protect editing stays on the camera (no app action). Share Order: the list and Reset over Wi-Fi only. Erase (UI term Delete, decision 2) works over USB only, in Select mode, with a confirm bar (Wi-Fi has no erase CGI).
 - Watch-sized view: the status line (live view size, fps, "Camera not found") is hidden on purpose; the picture alone shows whether the live view runs.
 
 ## Terms (checked against the E-M1 manual)
@@ -734,7 +743,9 @@ recording a movie, read only, Wi-Fi drop-out (last good frame kept, "No signal f
 | Anti-Shock, Silent, Noise Reduct., BULB/TIME Timer, Digital Tele-converter | same | menus |
 | Time lapse, AE BKT, LIVE TIME, LIVECOMP | Time Lapse Settings, AE BKT, LIVE TIME, LIVECOMP | p.41, p.85, menus |
 | Press halfway / Take picture | "press the shutter button halfway" / "press fully" | p.20 |
-| Index display, Calendar display, single-frame playback, close-up playback | same | p.31–33, p.63 |
+| Index, Calendar, single-frame playback, close-up playback (UI; decision 2) | Index display, Calendar display, single-frame playback, close-up playback | p.31–33, p.63 |
+| Delete (UI; decision 2) | Erase | p.33 |
+| Histogram "From preview" in Review | not a camera function (computed from the preview image) | – |
 | Image only / Simplified display / Overall display | INFO button cycle during playback | p.62 |
 | View zoom 1×–4× (smooth; buttons 1×/2×/4×) | not a camera function (the camera's own is Magnify / Zoom frame AF, ×3–×14); label it as the app's view zoom | – |
 | White balance presets: Auto, Sunny, Shade, Cloudy, Tungsten, Fluorescent, Underwater, Flash, One-touch WB 1–4, Custom WB (CWB 2000–14000 K) | same; CWB = custom white balance in Kelvin | p.58 |
