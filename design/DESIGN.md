@@ -453,6 +453,12 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   duration, a camera self-timer in the drive locks it. (6) Partial Color: under the ART filter list an angular ring of
   the camera's 18 steps (`colorphase` step0-17, names from main), choice only, name in the centre. (7) Record mode:
   USB editable selector, Wi-Fi a muted read-only "\u2014" (a deliberate exception to "hide what the connection cannot do": the camera reports no record mode over Wi-Fi). Partial Color ring: ART + Partial Color over Wi-Fi only here; the ring for Picture Mode Partial Color in P/A/S/M (main shows it there) and the USB ring (modified firmware, `d0b3`) are not designed yet; a tap on the confirmed Partial Color keeps the instrument open so the ring stays reachable. The crown goes to the Partial Color ring while that filter is the confirmed one. The duration shows in the shutter; only the watch repeats it left of the shutter (Holm). Open: Off labels (Codex marks the approval open).
+- Timer feedback (Figma 111:4578 "Timer feedback and lock", Codex; Holm 2026-11-29): the Timer stays a toggle beside the
+  shutter (Off -> 2 s -> 12 s -> Off) and the shutter controls it. Everywhere as on the watch: the Timer button shows the
+  stopwatch glyph when Off and "2s" / "12s" in its place when set; the shutter shows nothing when Off, "2" / "12" when set
+  (breathing, steady under Reduce Motion) and the countdown while running. One status line under the shutter in the rail's
+  label row: "Tap shutter to start", "Tap shutter to cancel", "Cancelled · 12 s armed" (2.5 s), "App timer locked"
+  (a camera self-timer is the drive; the shutter stays available); empty when Off, hidden on the watch.
 - Watch (Holm 2026-11-29): the setting screen is frameless and full screen (no app header, no panel frame or side padding), so the value and its scale show at once and the positions row is the only part that scrolls; no Full View toggle (header and Full View); the watch changes its states by its own gesture
   (open, Codex): until it exists the watch cannot leave Full View or reach mode, ISO and WB from the UI (the gallery's view buttons and the audit enter the panel screen through the store); not final for main without it. Rail and Full View: Timer | Capture | Voice grouped at the centre without labels; a set timer shows
   its seconds ("2 s", "12 s", the countdown) in place of the glyph, left of the shutter.

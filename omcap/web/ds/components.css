@@ -51,13 +51,18 @@
   font-variant-numeric: tabular-nums; color: var(--qp-ground); }
 /* Timer set (Codex 2026-11-29): the chosen duration breathes gently in the shutter, steady under Reduce Motion; Off shows
    the shutter without a number; running shows the countdown (above); tapping cancels and keeps the duration */
-.qp-capture[data-set]:not([data-set=""])::after { content: attr(data-set) "s"; display: grid; place-items: center; font: var(--qp-body);
+.qp-capture[data-set]:not([data-set=""])::after { content: attr(data-set); display: grid; place-items: center; font: var(--qp-body);
   font-variant-numeric: tabular-nums; color: var(--qp-ground); animation: qp-breathe 2.8s ease-in-out infinite; }
 @keyframes qp-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .qp-capture[data-set]:not([data-set=""])::after { animation: none; } }
 .qp-fullctl-timer { position: relative; }
-.qp-fullctl-timer-s { display: none; position: absolute; right: -2px; bottom: -2px; font: var(--qp-label-m); color: var(--qp-accent); }
-.qp-shell[data-device="watch"] .qp-fullctl-timer-s:empty { display: none; }
+/* Timer button (Holm 2026-11-29, as on the watch): stopwatch glyph when Off, "2s" / "12s" in its place when set; the shutter shows 2 / 12 */
+.qp-fullctl-timer-s { font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
+.qp-fullctl-timer-s:empty { display: none; }
+.qp-fullctl-timer:has(.qp-fullctl-timer-s:not(:empty)) .qp-icon { display: none; }
+.qp-rail-timer-s { display: none; font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); min-height: 24px; line-height: 24px; }
+.qp-rail-timer.on .qp-icon { display: none; }
+.qp-rail-timer.on .qp-rail-timer-s { display: block; }
 .qp-capture:disabled::before { border-color: var(--qp-disabled); }
 .qp-capture:disabled::after { background: var(--qp-capture-disabled-fill); border-color: var(--qp-disabled); }
 .qp-icon-btn:disabled { color: var(--qp-disabled); cursor: default; }
@@ -379,8 +384,6 @@
    left of the shutter shows its seconds instead of the glyph while set or counting; timer and voice sit close to it */
 .qp-app[data-device="watch"] .qp-view-toggle, .qp-shell[data-device="watch"] .qp-full-exit { display: none; }
 .qp-shell[data-device="watch"] .qp-fullctl-row { gap: 6px; bottom: 10px; }
-.qp-shell[data-device="watch"] .qp-fullctl-timer-s { display: block; position: static; font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
-.qp-shell[data-device="watch"] .qp-fullctl-timer:has(.qp-fullctl-timer-s:not(:empty)) .qp-icon { display: none; }
 /* Watch setting screen (Holm 2026-11-29): frameless and full screen so the scale shows at once with as little scrolling as
    possible: no app header (brand and connection), no side padding, no panel frame or radius */
 .qp-app[data-device="watch"] .qp-apphead { display: none; }
@@ -390,9 +393,6 @@
    "12 s" (or the countdown) in place of its glyph, left of the shutter */
 .qp-ucp[data-density="watch"] .qp-rail { grid-template-columns: repeat(3, auto); justify-content: center; gap: 6px; }
 .qp-ucp[data-density="watch"] .qp-rail-label { display: none; }
-.qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-icon { display: none; }
-.qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-rail-label { display: block; font-size: 0; }
-.qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-rail-label::after { content: attr(data-s); font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
 /* The capture bar never moves (Holm 2026-11-28): pinned to the bottom edge of the panel in every layout (desktop
    and phone landscape: bottom of the side panel; phone portrait: bottom of the screen). Only the content above it
    scrolls, so switching QCP/SCP or opening an instrument leaves AF, capture and review where the thumb is. */
@@ -454,3 +454,9 @@
 .qp-partcolor .qp-color-value, .qp-partcolor .qp-color-axis { display: none; }
 .qp-ucp-insthost:has(> .qp-ucp-back) > .qp-active-label, .qp-ucp-insthost:has(> .qp-ucp-back) .qp-selector-head > .qp-active-label { padding-inline: var(--qp-touch-min); }
 .qp-ucp-insthost:has(> .qp-ucp-back) > .qp-ucp-note { padding-inline: var(--qp-touch-min); }
+
+/* Shutter column of the rail: the capture button and one status line in the label row (Timer feedback, Figma 111:4578) */
+.qp-rail-cap { display: grid; justify-items: center; gap: 4px; }
+.qp-capture-status { min-height: 1.2em; white-space: nowrap; text-align: center; }
+.qp-capture-status:empty { visibility: hidden; }
+.qp-ucp[data-density="watch"] .qp-capture-status { display: none; }

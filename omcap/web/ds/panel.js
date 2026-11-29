@@ -46,6 +46,7 @@ export function createAppTimer(driveState, groups = []) {
   let camTimers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
   let sec = 0;
   let id = null;
+  let cancelledUntil = 0, cancelTo = null;
   const subs = new Set();
   const emit = () => subs.forEach((f) => f());
   const api = {
@@ -72,7 +73,15 @@ export function createAppTimer(driveState, groups = []) {
       emit();
       return true;
     },
-    cancel() { if (id === null) return; clearInterval(id); id = null; api.remaining = 0; emit(); },
+    cancel() {
+      if (id === null) return;
+      clearInterval(id); id = null; api.remaining = 0;
+      cancelledUntil = Date.now() + 2500; // "Timer cancelled, n s remains armed" for a moment (Figma 111:4578)
+      clearTimeout(cancelTo); cancelTo = setTimeout(emit, 2600);
+      emit();
+    },
+    /** True for a moment after a cancel: the set duration stays armed. */
+    justCancelled: () => Date.now() < cancelledUntil,
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
   };
   return api;
@@ -641,13 +650,22 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
     return b;
   };
   const tBtn = mk("qp-rail-timer", "self-timer", "Timer");
+  const tSec = el("span", "qp-rail-timer-s qp-num"); // "2s" / "12s" in place of the glyph while set (as on the watch)
+  tBtn.insertBefore(tSec, tBtn.querySelector(".qp-rail-label"));
   const cap = el("button", "qp-capture");
   cap.type = "button";
   cap.setAttribute("aria-label", "Capture");
   cap.dataset.action = "capture";
   const vBtn = mk("qp-rail-voice", "voice", voiceLabel);
   vBtn.dataset.action = "voice";
-  bar.append(tBtn, cap, vBtn);
+  // Timer feedback under the shutter (Figma 111:4578): Tap shutter to start / to cancel, cancelled with the duration still armed,
+  // App timer locked by a camera timer; empty when the timer is off. Announced politely.
+  const capCol = el("div", "qp-rail-cap");
+  const capStatus = el("span", "qp-rail-label qp-capture-status");
+  capStatus.setAttribute("role", "status");
+  capStatus.setAttribute("aria-live", "polite");
+  capCol.append(cap, capStatus);
+  bar.append(tBtn, capCol, vBtn);
   host?.appendChild(bar);
   let writable = true;
   tBtn.addEventListener("click", () => { if (writable && timer) { feedback?.pulse("tap"); timer.cycle(); } });
@@ -659,13 +677,13 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
     tBtn.className = `qp-rail-btn qp-rail-timer${tv.on ? " on" : ""}`;
     tBtn.setAttribute("aria-pressed", String(tv.on));
     tBtn.setAttribute("aria-label", tv.aria);
-    const tLab = tBtn.querySelector(".qp-rail-label");
-    tLab.textContent = "Timer";   // the duration lives in the shutter (Codex); the watch shows it here too
-    tLab.dataset.s = tv.on || timer?.running ? tv.text.replace(" s", "s") : "";
+    tSec.textContent = tv.on || timer?.running ? tv.text.replace(" s", "s") : "";
     cap.classList.toggle("counting", !!timer?.running);
     cap.dataset.count = timer?.running ? timer.remaining : "";
     cap.dataset.set = !timer?.running && timer?.isOn() ? timer.seconds() : ""; // the chosen duration rests in the shutter
     cap.setAttribute("aria-label", timer?.running ? `Cancel self-timer (${timer.remaining} s)` : "Capture");
+    capStatus.textContent = !timer || timer.gated || !writable ? "" : timer.locked() ? "App timer locked"
+      : timer.running ? "Tap shutter to cancel" : timer.justCancelled() ? `Cancelled \u00b7 ${timer.seconds()} s armed` : timer.isOn() ? "Tap shutter to start" : "";
     for (const b of [tBtn, cap]) { b.disabled = !writable; if (!writable) b.title = NO_WRITE; else b.removeAttribute("title"); }
     if (writable && timer?.locked()) { tBtn.disabled = true; tBtn.title = TIMER_LOCKED; }
     if (writable && timer?.running) tBtn.disabled = true;
