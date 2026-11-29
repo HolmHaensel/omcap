@@ -1314,6 +1314,8 @@ def hsl_save_my_look(look):
         raise ValueError("look must be an object")
     prof = hsl.validate_profile(look)
     name = prof["name"].strip() or "My look"
+    if any(p["name"].lower() == name.lower() for p in hsl.load_presets()):
+        raise ValueError("Cannot overwrite a built-in look: %s" % name)
     lid = str(look.get("id") or ("my_%d" % int(time.time() * 1000)))
     entry = {"id": lid, "name": name, "sectors": prof["sectors"]}
     with _hsl_store_lock:

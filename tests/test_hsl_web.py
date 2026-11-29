@@ -37,6 +37,8 @@ class HslWebTests(unittest.TestCase):
         server.hsl_auto.update(self.old[2])
         server.allowed_hosts.clear()
         server.allowed_hosts.update(self.old[3])
+        with server.hsl_lock:
+            server._hsl_preview_cache.clear()
         self.tmp.cleanup()
 
     def call(self, path, body=None):
@@ -87,6 +89,13 @@ class HslWebTests(unittest.TestCase):
             "name": "a.jpg", "profile": "Teal & orange", "intensity": 0.5, "max_width": 64
         })
         self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+        # Editor sends an inline profile dict as well
+        code, b = self.call("/api/hsl/preview", {
+            "name": "a.jpg",
+            "profile": {"name": "Custom", "sectors": {"red": {"h": 2, "s": 3, "l": -1}}},
+            "intensity": 0.8, "max_width": 64,
+        })
+        self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
 
     def test_my_looks_and_slots(self):
         p = {"name": "Sunset", "sectors": {"orange": {"h": 1, "s": 4, "l": 1}}}
@@ -117,6 +126,9 @@ class HslWebTests(unittest.TestCase):
         with open(f, "w", encoding="utf-8") as fh:
             json.dump({"name": "Leak", "sectors": {}}, fh)
         code, _ = self.call("/api/hsl", {"name": "a.jpg", "profile": f})
+        self.assertEqual(code, 502)
+        # Built-in preset names cannot be overwritten as user looks
+        code, _ = self.call("/api/hsl/looks", {"action": "save", "look": {"name": "Neutral", "sectors": {}}})
         self.assertEqual(code, 502)
         # slot index out of bounds
         code, _ = self.call("/api/hsl/slots", {"slot": 3, "profile": {"name": "X", "sectors": {}}})
