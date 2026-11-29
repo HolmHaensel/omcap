@@ -56,8 +56,8 @@
 @keyframes qp-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .qp-capture[data-set]:not([data-set=""])::after { animation: none; } }
 .qp-fullctl-timer { position: relative; }
-.qp-fullctl-timer-s { position: absolute; right: -2px; bottom: -2px; font: var(--qp-label-m); color: var(--qp-accent); }
-.qp-fullctl-timer-s:empty { display: none; }
+.qp-fullctl-timer-s { display: none; position: absolute; right: -2px; bottom: -2px; font: var(--qp-label-m); color: var(--qp-accent); }
+.qp-shell[data-device="watch"] .qp-fullctl-timer-s:empty { display: none; }
 .qp-capture:disabled::before { border-color: var(--qp-disabled); }
 .qp-capture:disabled::after { background: var(--qp-capture-disabled-fill); border-color: var(--qp-disabled); }
 .qp-icon-btn:disabled { color: var(--qp-disabled); cursor: default; }
@@ -379,7 +379,7 @@
    left of the shutter shows its seconds instead of the glyph while set or counting; timer and voice sit close to it */
 .qp-app[data-device="watch"] .qp-view-toggle, .qp-shell[data-device="watch"] .qp-full-exit { display: none; }
 .qp-shell[data-device="watch"] .qp-fullctl-row { gap: 6px; bottom: 10px; }
-.qp-shell[data-device="watch"] .qp-fullctl-timer-s { position: static; font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
+.qp-shell[data-device="watch"] .qp-fullctl-timer-s { display: block; position: static; font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
 .qp-shell[data-device="watch"] .qp-fullctl-timer:has(.qp-fullctl-timer-s:not(:empty)) .qp-icon { display: none; }
 /* Watch setting screen (Holm 2026-11-29): frameless and full screen so the scale shows at once with as little scrolling as
    possible: no app header (brand and connection), no side padding, no panel frame or radius */
@@ -391,7 +391,8 @@
 .qp-ucp[data-density="watch"] .qp-rail { grid-template-columns: repeat(3, auto); justify-content: center; gap: 6px; }
 .qp-ucp[data-density="watch"] .qp-rail-label { display: none; }
 .qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-icon { display: none; }
-.qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-rail-label { display: block; font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
+.qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-rail-label { display: block; font-size: 0; }
+.qp-ucp[data-density="watch"] .qp-rail-timer.on .qp-rail-label::after { content: attr(data-s); font: var(--qp-body); font-variant-numeric: tabular-nums; color: var(--qp-accent); }
 /* The capture bar never moves (Holm 2026-11-28): pinned to the bottom edge of the panel in every layout (desktop
    and phone landscape: bottom of the side panel; phone portrait: bottom of the screen). Only the content above it
    scrolls, so switching QCP/SCP or opening an instrument leaves AF, capture and review where the thumb is. */
@@ -443,7 +444,7 @@
 .qp-pager-dot:focus-visible { outline: 2px solid var(--qp-accent); border-radius: 50%; }
 .qp-app[data-device="watch"][data-view="panel"] .qp-watch-exit { position: absolute; top: 0; right: 4px; z-index: 4; display: grid; place-items: center;
   width: var(--qp-touch); height: var(--qp-touch-min); border: 0; background: none; color: var(--qp-muted); font: 400 24px/1 var(--qp-font); cursor: pointer; }
-.qp-app[data-device="watch"] .qp-shell[data-view="panel"] .qp-side { padding-top: 26px; }
+.qp-app[data-device="watch"] .qp-shell[data-view="panel"] .qp-side { padding-top: var(--qp-touch-min); }
 
 /* Partial Color ring under the ART filter list (one angular control, no value, name in the centre) */
 .qp-partcolor { display: grid; place-items: center; padding-top: 12px; }

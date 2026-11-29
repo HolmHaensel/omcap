@@ -104,3 +104,11 @@ test("panel level is a view preference: tabs and resize change layout only; the 
   assert.equal(reduce(s, { type: "panel", panel: "scp" }).panel, "qcp");
   assert.throws(() => reduce(s, { type: "panel", panel: "big" }));
 });
+
+import { swipeView } from "../../omcap/web/ds/views.js";
+test("watch pager: a horizontal swipe picks the page, a tap or vertical move picks none", () => {
+  assert.equal(swipeView(-60, 4), "panel");
+  assert.equal(swipeView(60, -4), "full");
+  assert.equal(swipeView(10, 0), null);
+  assert.equal(swipeView(-40, 70), null);
+});

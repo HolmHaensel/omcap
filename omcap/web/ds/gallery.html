@@ -382,7 +382,7 @@ const recordTile = { key: "record", label: caps.record.label, state: states.reco
 // ART filter over USB: the camera reports ART as P (d006), so the filter is Wi-Fi only in practice; read only here
 const settableFor = (c, m) => (c === "usb" ? caps.modes[m].filter((k) => k !== "art") : caps.modes[m]);
 // Over Wi-Fi the camera reports no record mode: a muted read-only "\u2014" (Codex decision 2026-11-29), not hidden
-const recordReadonly = { key: "record", label: caps.record.label, readonly: true, state: null, fmt: () => "\u2014" };
+const recordReadonly = { key: "record", label: caps.record.label, readonly: true };
 const footerFor = (c, m) => ({ record: ["P", "A", "S", "M"].includes(m) ? (c === "usb" ? recordTile : recordReadonly) : null,
   right: m === "movie" ? "24:13 left" : "842 shots" });
 const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : null }); // Wi-Fi: no Kelvin property

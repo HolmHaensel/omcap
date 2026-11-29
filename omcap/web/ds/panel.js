@@ -288,7 +288,9 @@ export function mountControlPanel(host, opts) {
         return { render() {}, crown: () => 0, destroy() {} };
       }
       const sel = mountSelector(instHost, { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)],
-        columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent, onActiveTap: () => api.close(),
+        columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent,
+        // Partial Color keeps the instrument open: its ring sits below the list and would be hidden by closing
+        onActiveTap: () => { if (!(o.art.partColor && o.art.state.shown === "partcolor")) api.close(); },
         display: (op) => ({ big: op.label, sub: op.short }), onRequest: req("art") });
       // Partial Color (Codex 2026-11-29): one angular ring under the filter list while Partial Color is the filter. The camera's
       // own list (18 steps, `colorphase` step0-17) decides the segments; the colour names come from the wheel's data.
@@ -358,7 +360,7 @@ export function mountControlPanel(host, opts) {
     instHost.textContent = "";
     if (active) shown = { id: want, api: mountInstrument(active) };
     // SCP: a visible Back (Codex decision 1, also Esc); the QCP has no back, one position is always open
-    if (active && o.panel === "scp" && o.panel !== "watch" && root.dataset.density !== "watch") {
+    if (active && o.panel === "scp" && root.dataset.density !== "watch") {
       const back = el("button", "qp-ucp-back", "\u00d7");
       back.type = "button";
       back.setAttribute("aria-label", "Back to the overview");
@@ -512,9 +514,8 @@ export function mountControlPanel(host, opts) {
     if (rec) {
       const text = rec.readonly ? "\u2014" : rec.fmt ? rec.fmt(rec.state) : rec.state?.shown ?? UNKNOWN;
       recBtn.disabled = !!rec.readonly;
-      recBtn.classList.toggle("readonly", !!rec.readonly);
       recBtn.textContent = text;
-      recBtn.className = `qp-scp-foot-record qp-num ${rec.state ? stateClass(rec.state.phase) : ""}${active === "record" ? " selected" : ""}`;
+      recBtn.className = `qp-scp-foot-record qp-num ${rec.state ? stateClass(rec.state.phase) : ""}${active === "record" ? " selected" : ""}${rec.readonly ? " readonly" : ""}`;
       recBtn.setAttribute("aria-label", `${rec.label}: ${text}`);
       recBtn.title = rec.readonly ? `${rec.label}: not reported over Wi-Fi` : rec.label;
       recBtn.setAttribute("aria-pressed", String(active === "record"));
@@ -653,7 +654,9 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
     tBtn.className = `qp-rail-btn qp-rail-timer${tv.on ? " on" : ""}`;
     tBtn.setAttribute("aria-pressed", String(tv.on));
     tBtn.setAttribute("aria-label", tv.aria);
-    tBtn.querySelector(".qp-rail-label").textContent = tv.text;
+    const tLab = tBtn.querySelector(".qp-rail-label");
+    tLab.textContent = "Timer";   // the duration lives in the shutter (Codex); the watch shows it here too
+    tLab.dataset.s = tv.on || timer?.running ? tv.text.replace(" s", "s") : "";
     cap.classList.toggle("counting", !!timer?.running);
     cap.dataset.count = timer?.running ? timer.remaining : "";
     cap.dataset.set = !timer?.running && timer?.isOn() ? timer.seconds() : ""; // the chosen duration rests in the shutter

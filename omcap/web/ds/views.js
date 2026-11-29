@@ -60,6 +60,12 @@ export function splitForPanel(px, size) {
   return clampSplit(size > 0 ? 1 - px / size : SPLIT_DEFAULT);
 }
 
+/** Watch pager: the page a swipe goes to ("panel" = Instrument, "full"), or null for a tap or a mostly vertical move. */
+export function swipeView(dx, dy) {
+  if (Math.abs(dx) < 28 || Math.abs(dx) < Math.abs(dy) * 1.5) return null;
+  return dx < 0 ? "panel" : "full";
+}
+
 /** Default view per device and display orientation (Figma "Device / default state"). */
 export function defaultView(device, display) {
   if (device === "desktop") return "panel";
@@ -259,13 +265,16 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   wExit.textContent = "\u00d7";
   wExit.addEventListener("click", () => store.dispatch({ type: "view", view: "full" }));
   let swipe = null;
-  pager.addEventListener("pointerdown", (e) => { swipe = { x: e.clientX, y: e.clientY }; try { pager.setPointerCapture(e.pointerId); } catch { /* synthetic */ } });
+  // Capture only once the finger has moved: a plain tap must still reach the dot button
+  pager.addEventListener("pointerdown", (e) => { swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, captured: false }; });
+  pager.addEventListener("pointermove", (e) => {
+    if (swipe && !swipe.captured && Math.abs(e.clientX - swipe.x) > 8) { swipe.captured = true; try { pager.setPointerCapture(e.pointerId); } catch { /* synthetic */ } }
+  });
   pager.addEventListener("pointerup", (e) => {
     if (!swipe) return;
-    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+    const v = swipeView(e.clientX - swipe.x, e.clientY - swipe.y);
     swipe = null;
-    if (Math.abs(dx) < 28 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-    store.dispatch({ type: "view", view: dx < 0 ? "panel" : "full" }); // swipe left: next page (Instrument), right: back
+    if (v) store.dispatch({ type: "view", view: v }); // swipe left: next page (Instrument), right: back
   });
   pager.addEventListener("pointercancel", () => { swipe = null; });
   app.append(head, root, pager, wExit);
