@@ -131,7 +131,7 @@ class Tokens(unittest.TestCase):
 class Icons(unittest.TestCase):
     def test_gallery_icons_exist_in_sprite(self):
         ids = set(re.findall(r'<symbol id="i-([a-z0-9-]+)"', read("icons.svg")))
-        self.assertEqual(len(ids), 92)
+        self.assertEqual(len(ids), 96)
         gallery = re.search(r"const ICONS = \[(.*?)\];", read("gallery.html"), re.S).group(1)
         used = set(re.findall(r'"([a-z0-9-]+)"', gallery))
         self.assertEqual(used - ids, set())

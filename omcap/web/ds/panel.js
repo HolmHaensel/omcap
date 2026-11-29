@@ -232,7 +232,7 @@ export function mountControlPanel(host, opts) {
   const recBtn = el("button", "qp-scp-foot-record");
   recBtn.type = "button";
   recBtn.dataset.key = "record";
-  recBtn.addEventListener("click", () => api.open("record"));
+  recBtn.addEventListener("click", () => { if (!o.footer?.record?.readonly) api.open("record"); });
   const footLeft = el("span");
   const footRight = el("span", "qp-num");
   foot.append(recBtn, footLeft, footRight);
@@ -277,7 +277,7 @@ export function mountControlPanel(host, opts) {
         return { render() {}, crown: () => 0, destroy() {} };
       }
       return mountWbSelector(instHost, { state: o.values.wb, options: o.wb.options, kelvin: o.values.kelvin || null,
-        kelvinNote: o.wb.kelvinNote, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent,
+        kelvinNote: o.wb.kelvinNote, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent, onActiveTap: () => api.close(),
         onRequest: (key, v, src) => { o.onRequest?.(key, v, src); render(); } });
     }
     if (k === "mode") return mountModeInstrument();
@@ -288,13 +288,13 @@ export function mountControlPanel(host, opts) {
         return { render() {}, crown: () => 0, destroy() {} };
       }
       return mountSelector(instHost, { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)],
-        columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent,
+        columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent, onActiveTap: () => api.close(),
         display: (op) => ({ big: op.label, sub: op.short }), onRequest: req("art") });
     }
     const t = tile(k);
     const ins = t?.instrument;
     if (ins?.kind === "selector" && t.available) {
-      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, groups: ins.groups, columns: ins.columns, label: t.label.toUpperCase(),
+      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, groups: ins.groups, columns: ins.columns, label: t.label.toUpperCase(), onActiveTap: () => api.close(),
         feedback: o.feedback, detent: o.detent, display: ins.display || ((op) => ({ big: op.short || op.label, sub: "" })),
         onRequest: req(k) });
       if (ins.note) instHost.appendChild(el("p", "qp-ucp-note", ins.note));
@@ -322,7 +322,7 @@ export function mountControlPanel(host, opts) {
       if (!modeState) modeState = new ValueState(o.modes.map((m) => m.value), curMode());
       return mountSelector(instHost, { state: modeState, options: o.modes.map((m) => ({ value: m.value, label: m.label, short: m.label })),
         groups: [o.modes.map((m) => m.value)], label: "SHOOTING MODE", feedback: o.feedback, detent: o.detent,
-        display: (op) => ({ big: op.label, sub: "" }), onRequest: (v) => { if (modeState.send() !== null) o.onModeApply?.(v); render(); } });
+        display: (op) => ({ big: op.label, sub: "" }), onRequest: (v) => { if (modeState.send() !== null) o.onModeApply?.(v); render(); api.close(); } }); // one tap applies and closes
     }
     const big = el("output", "qp-big qp-num qp-readonly", o.mode || UNKNOWN);
     instHost.append(el("div", "qp-active-label", "SHOOTING MODE"), big,
@@ -331,12 +331,20 @@ export function mountControlPanel(host, opts) {
   }
 
   function showInstrument() {
-    const want = active ? `${active}:${(active in EXPO || active === "wb" || active === "art") && !can(active)}` : "";
+    const want = active ? `${active}:${(active in EXPO || active === "wb" || active === "art") && !can(active)}:${o.panel}` : "";
     if (shown?.id === want) { shown.api.render(); return; }
     shown?.api.destroy();
     shown = null;
     instHost.textContent = "";
     if (active) shown = { id: want, api: mountInstrument(active) };
+    // SCP: a visible Back (Codex decision 1, also Esc); the QCP has no back, one position is always open
+    if (active && o.panel === "scp" && o.panel !== "watch" && root.dataset.density !== "watch") {
+      const back = el("button", "qp-ucp-back", "\u00d7");
+      back.type = "button";
+      back.setAttribute("aria-label", "Back to the overview");
+      back.addEventListener("click", () => api.close());
+      instHost.prepend(back);
+    }
   }
 
   // ---- overview: QCP positions ----
@@ -482,11 +490,13 @@ export function mountControlPanel(host, opts) {
     footRight.textContent = o.footer?.right ?? "";
     recBtn.hidden = !rec;
     if (rec) {
-      const text = rec.fmt ? rec.fmt(rec.state) : rec.state?.shown ?? UNKNOWN;
+      const text = rec.readonly ? "\u2014" : rec.fmt ? rec.fmt(rec.state) : rec.state?.shown ?? UNKNOWN;
+      recBtn.disabled = !!rec.readonly;
+      recBtn.classList.toggle("readonly", !!rec.readonly);
       recBtn.textContent = text;
       recBtn.className = `qp-scp-foot-record qp-num ${rec.state ? stateClass(rec.state.phase) : ""}${active === "record" ? " selected" : ""}`;
       recBtn.setAttribute("aria-label", `${rec.label}: ${text}`);
-      recBtn.title = rec.label;
+      recBtn.title = rec.readonly ? `${rec.label}: not reported over Wi-Fi` : rec.label;
       recBtn.setAttribute("aria-pressed", String(active === "record"));
     }
     syncDensity();
@@ -626,6 +636,7 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
     tBtn.querySelector(".qp-rail-label").textContent = tv.text;
     cap.classList.toggle("counting", !!timer?.running);
     cap.dataset.count = timer?.running ? timer.remaining : "";
+    cap.dataset.set = !timer?.running && timer?.isOn() ? timer.seconds() : ""; // the chosen duration rests in the shutter
     cap.setAttribute("aria-label", timer?.running ? `Cancel self-timer (${timer.remaining} s)` : "Capture");
     for (const b of [tBtn, cap]) { b.disabled = !writable; if (!writable) b.title = NO_WRITE; else b.removeAttribute("title"); }
     if (writable && timer?.locked()) { tBtn.disabled = true; tBtn.title = TIMER_LOCKED; }
@@ -741,6 +752,7 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
     tNum.textContent = tv.on || timer?.running ? tv.text.replace(" s", "s") : "";
     cap.classList.toggle("counting", !!timer?.running);
     cap.dataset.count = timer?.running ? timer.remaining : "";
+    cap.dataset.set = !timer?.running && timer?.isOn() ? timer.seconds() : ""; // the chosen duration rests in the shutter
     cap.setAttribute("aria-label", timer?.running ? `Cancel self-timer (${timer.remaining} s)` : "Shutter");
     for (const b of [tBtn, cap]) { b.disabled = !writable; if (!writable) b.title = NO_WRITE; else b.removeAttribute("title"); }
     if (writable && timer?.locked()) { tBtn.disabled = true; tBtn.title = TIMER_LOCKED; }

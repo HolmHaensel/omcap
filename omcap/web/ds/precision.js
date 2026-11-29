@@ -656,6 +656,8 @@ export function mountAxis(host, opts) {
  *               and icon:false where the large value already says what the glyph would (WB AUTO)
  *   groups:     optional [[value, ...], ...]: semantic groups shown as separate rows (WB presets / custom WB);
  *               the detent order stays the camera order
+ *   onActiveTap: called when the already confirmed option is tapped (or Enter / Space on it): the caller closes the
+ *               selector without another write (Codex decision 2026-11-29). Not called while a wish is pending.
  *   columns:    optional fixed column count for every group; groups are then laid out cell by cell and null in a
  *               group is an empty cell (drive: Normal | Anti-Shock | Silent, a missing variant stays a gap)
  * A categorical selector has no scale ticks: the active option is amber with a short underline.
@@ -770,7 +772,9 @@ export function mountSelector(host, opts) {
     drag = null;
     if (d.moved) return;
     const b = d.target.closest?.(".qp-option");
-    if (b) engine.jump(+b.dataset.i, "tap");
+    if (!b) return;
+    if (+b.dataset.i === o.state.shownIndex && o.state.phase === "confirmed" && o.onActiveTap) { o.onActiveTap(); return; }
+    engine.jump(+b.dataset.i, "tap");
   });
   row.addEventListener("pointercancel", () => { drag = null; });
   row.addEventListener("wheel", (e) => {
@@ -779,6 +783,8 @@ export function mountSelector(host, opts) {
     engine.wheel(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, "wheel");
   }, { passive: false });
   row.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && o.onActiveTap && e.target.closest?.(".qp-option")
+      && +e.target.closest(".qp-option").dataset.i === o.state.shownIndex && o.state.phase === "confirmed") { e.preventDefault(); o.onActiveTap(); return; }
     // A fixed grid (columns): Up / Down go to the option above / below in the same column, gaps skipped
     if (o.columns && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
@@ -880,7 +886,7 @@ export function mountWbSelector(host, opts) {
   const groups = [o.options.filter((op) => !custom(op)), o.options.filter(custom)].filter((g) => g.length).map((g) => g.map((op) => op.value));
   const sel = mountSelector(root, {
     state: o.state, options: o.options.map((op) => ({ ...op, caption: caption(op) })), groups, label: o.label, feedback: o.feedback, detent: o.detent,
-    display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote, o.state.phase),
+    display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote, o.state.phase), onActiveTap: o.onActiveTap,
     onRequest: (v, src) => { o.onRequest?.("wb", v, src); sync(); },
   });
   // The Kelvin scale belongs to the value: directly under the large Kelvin figure, above the WB choices (same order
