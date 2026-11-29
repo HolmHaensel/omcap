@@ -440,6 +440,7 @@ def power_zoom(move):
         token = zoom_state["token"]
         zoom_state["moving"] = move
         _cancel_zoom_timer()
+    state["wifi_af"] = None  # zooming releases the AF frame of a tap focus
     if move in ("widemove", "telemove"):
         try:
             c.zoom(move)

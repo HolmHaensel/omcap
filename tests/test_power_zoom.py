@@ -54,6 +54,21 @@ class CameraZoomTest(unittest.TestCase):
             ],
         )
 
+    def test_tap_focus_frame_is_released_before_the_next_zoom(self):
+        """Camera test 2026-11-29: after assignafframe/takeready the E-M1 refuses ctrlzoom until releaseafframe."""
+        c = self._cam(commands={"exec_takemisc", "exec_takemotion"})
+        seen = []
+        c._open = lambda cgi, query=None, data=None, timeout=None: (
+            seen.append(query.get("move") or query.get("com")), _FakeReply(b"<response/>")
+        )[1]
+        c.touch_frame = lambda: {"base_w": 640, "base_h": 480}
+        c.af_focus(0.5, 0.5)
+        del seen[:]
+        c.zoom("off")  # a stop is never delayed
+        c.zoom("telemove")
+        c.zoom("widemove")
+        self.assertEqual(seen, ["off", "releaseafframe", "telemove", "widemove"])
+
     def test_term_moves_use_extended_timeout(self):
         c = self._cam()
         seen = []

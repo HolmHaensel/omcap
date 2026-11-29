@@ -131,6 +131,7 @@ class Camera:
         self._commands = None
         self._touch = None  # (lvqty, touch_frame()); the camera only changes it together with lvqty
         self.af_point = None  # last tapped AF point "XXXXxYYYY" (base_w x base_h grid), used by shoot()
+        self._af_framed = False  # a tap focus left an AF frame assigned: the camera then refuses to zoom
 
     # --- Transport -------------------------------------------------------
     def _open(self, cgi, query=None, data=None, timeout=None):
@@ -306,6 +307,7 @@ class Camera:
         q = {"mode": mode}
         if mode == "rec":
             self._touch = None  # re-read once after every mode switch
+            self._af_framed = False
             if lvqty and lvqty != self.lvqty:
                 self.af_point = None  # the touch grid depends on the live view size
             self.lvqty = lvqty or self.lvqty
@@ -344,6 +346,10 @@ class Camera:
         """
         if move not in ZOOM_MOVES:
             raise CameraError("Unknown zoom move: %r" % move)
+        if move != "off" and self._af_framed:
+            # after a tap focus the camera refuses ctrlzoom until the frame is released (camera test 2026-11-29)
+            self.write("exec_takemotion", com="releaseafframe")
+            self._af_framed = False
         if move in ("wideterm", "teleterm"):
             timeout = max(self.timeout, ZOOM_TERM_TIMEOUT)
         return self.write("exec_takemisc", timeout=timeout, com="ctrlzoom", move=move)
@@ -362,6 +368,7 @@ class Camera:
             raise CameraError("AF point is outside the picture")
         point = "%04dx%04d" % (x, y)
         self.af_point = point
+        self._af_framed = True
         reply = self.write("exec_takemotion", com="assignafframe", point=point)
         self.write("exec_takemotion", com="takeready", point=point)
         try:
