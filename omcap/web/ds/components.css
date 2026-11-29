@@ -53,7 +53,7 @@
    the shutter without a number; running shows the countdown (above); tapping cancels and keeps the duration */
 .qp-capture[data-set]:not([data-set=""])::after { content: attr(data-set) "s"; display: grid; place-items: center; font: var(--qp-body);
   font-variant-numeric: tabular-nums; color: var(--qp-ground); animation: qp-breathe 2.8s ease-in-out infinite; }
-@keyframes qp-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .62; } }
+@keyframes qp-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .qp-capture[data-set]:not([data-set=""])::after { animation: none; } }
 .qp-fullctl-timer { position: relative; }
 .qp-fullctl-timer-s { position: absolute; right: -2px; bottom: -2px; font: var(--qp-label-m); color: var(--qp-accent); }
