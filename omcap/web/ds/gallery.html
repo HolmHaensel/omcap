@@ -344,26 +344,27 @@ const tilesFor = (c, m = "M") => [
   { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE" },
   { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET" },
   { key: "wb", icon: "wb", label: "WHITE BALANCE", redundant: true },
-  selectorTile("metering", caps.selectors.metering, states.metering, { informative: true }),
-  { key: "drive", icon: "drive", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", informative: true, // manual p.57
+  selectorTile("metering", caps.selectors.metering, states.metering),
+  { key: "drive", icon: "drive", label: "Sequential shooting/Self-timer", short: "SEQ./SELF-TIMER", // manual p.57
     state: states.drive, fmt: (s) => driveShort[s.value] || s.label,
     instrument: { kind: "selector", state: states.drive, options: driveOptions, groups: caps.drive.groups.map((g) => g.values.map((v) => v.value)),
       display: (op) => ({ big: op.short || op.label, sub: op.short && op.short !== op.label ? op.label : "" }) } },
-  { key: "flash", icon: "flash", value: "Off", label: "FLASH", informative: true },
+  { key: "flash", icon: "flash", value: "Off", label: "FLASH" },
   { key: "aspect", icon: "aspect", label: "ASPECT RATIO", state: states.aspect, fmt: (s) => s.label,
     instrument: { kind: "selector", state: states.aspect, options: aspectOptions, display: (op) => ({ big: op.label, sub: "" }) } },
   selectorTile("is", caps.selectors.stabilizer, states.is),
   { key: "picture", icon: "picture-mode", value: "Natural", label: "PICTURE MODE" },
   { key: "tone", icon: "tone", value: "0", label: "TONE", unavailableAlways: true, reason: "Example of a disabled function: a placeholder, not operable" },
-  { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY", informative: true },
-  { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING", informative: true },
+  { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY" },
+  { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING" },
 ].map((t) => ({ ...t, available: !t.unavailableAlways,
   // unsupported on this connection or in this shooting mode = not shown (index.html FEATURES; fixture modes.gating)
   unsupported: (c === "wifi" && USB_ONLY.has(t.key)) || (caps.modes.gating.pasm_only.includes(t.key) && !["P", "A", "S", "M"].includes(m))
     || (t.key === "drive" && caps.modes.gating.no_drive_in.includes(m)) }));
-// USB: the mode follows the dial (d006 read only). Wi-Fi can change it (takemode, tested) but this panel does not yet.
-const MODE_NOTE = { usb: "Set on the camera's mode dial; over USB the app cannot change it.",
-  wifi: "Choose a mode and apply it (takemode)." };
+// Footer (E-M1 manual p.18, p.35/36): record mode is USB only and P/A/S/M only (index.html FEATURES); movie shows the
+// available recording time instead of storable pictures. Sample values.
+const footerFor = (c, m) => ({ left: c === "usb" && ["P", "A", "S", "M"].includes(m) ? "RAW + JPEG" : "",
+  right: m === "movie" ? "24:13 left" : "842 shots" });
 const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : null }); // Wi-Fi: no Kelvin property
 
 const panelHost = document.createElement("div");
@@ -371,8 +372,8 @@ const ucp = mountControlPanel(panelHost, {
   connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: caps.modes[mode], values: valuesFor(conn),
   timer: driveTimer, modes: MODES, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
   onModeApply: (v) => applyMode(v),
-  wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel, modeNote: MODE_NOTE[conn],
-  tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: { left: "RAW + JPEG", right: "842 shots" },
+  wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel,
+  tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: footerFor(conn, mode),
   onPanel: (p) => shell.setPanel(p),
   onRequest: (k) => simulateCamera(k),
   onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
@@ -389,6 +390,7 @@ function applyMode(v) {
     mode = v;
     gateTimer();
     ucp.setMode(caps.modes.labels[v], caps.modes[v], tilesFor(conn, v));
+    ucp.setFooter(footerFor(conn, v));
     fullCtl.setMode(modeInfo());
     log(`camera(sim) -> takemode = ${v}  (confirmed readback; positions recomputed)`);
   }, $("#simSlow").checked ? 900 : 120);
@@ -419,10 +421,10 @@ store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
 ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
 
 // Sample controls (QA tools of the page): mode dial, connection, device, labels. None of them sends anything.
-segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], caps.modes[m], tilesFor(conn, m)); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${caps.modes[m].join(", ") || "nothing"} (gallery only, no camera command)`); });
+segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], caps.modes[m], tilesFor(conn, m)); ucp.setFooter(footerFor(conn, m)); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${caps.modes[m].join(", ") || "nothing"} (gallery only, no camera command)`); });
 segButtons($("#connSeg"), (c) => {
   conn = c;
-  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), modeNote: MODE_NOTE[c] });
+  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), footer: footerFor(c, mode) });
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);
   fullCtl.setMode(modeInfo());

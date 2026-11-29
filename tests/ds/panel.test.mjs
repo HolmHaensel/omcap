@@ -92,3 +92,21 @@ test("density follows the panel's width AND height, not the device type or the o
   assert.equal(densityFor(364, 580, "qcp", "compact"), "desktop");
   assert.equal(densityFor(364, 559, "qcp", "desktop"), "compact");
 });
+
+test("shooting mode selector: a tap on the current mode sends nothing; send/confirm/fail like every value", () => {
+  const modes = ["iAuto", "P", "A", "S", "M", "ART", "movie"];
+  const s = new ValueState(modes, "M");
+  // tap on the confirmed mode: the panel only writes when send() returns a value
+  assert.equal(s.request("M"), true);
+  assert.equal(s.send(), null);
+  // a real change: requested -> pending -> confirmed
+  s.request("A");
+  assert.equal(s.phase, "requested");
+  assert.equal(s.send(), "A");
+  assert.equal(s.phase, "pending");
+  assert.equal(s.confirm("A"), true);
+  assert.equal(s.phase, "confirmed");
+  // refused: the current mode stays
+  s.request("S"); s.send(); s.fail("refused");
+  assert.equal(s.shown, "A");
+});

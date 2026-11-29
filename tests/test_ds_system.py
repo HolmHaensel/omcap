@@ -1,5 +1,6 @@
 """Design system 1.0 (Quiet Precision V4.0): tokens match Figma, icons resolve, /ds/ route is safe,
 and the JS unit tests of the components pass (REQ-D06)."""
+import json
 import os
 import re
 import shutil
@@ -134,6 +135,9 @@ class Icons(unittest.TestCase):
         gallery = re.search(r"const ICONS = \[(.*?)\];", read("gallery.html"), re.S).group(1)
         used = set(re.findall(r'"([a-z0-9-]+)"', gallery))
         self.assertEqual(used - ids, set())
+        fixture = json.loads(read("fixtures/em1-capabilities-sample.json"))
+        drive = {v["icon"] for g in fixture["drive"]["groups"] for v in g["values"]}
+        self.assertEqual(drive - ids, set(), "fixture drive icons")
         for mod in ("precision.js", "panel.js"):
             js = set(re.findall(r'icon\("([a-z0-9-]+)"', read(mod)))
             self.assertEqual(js - ids, set(), mod)

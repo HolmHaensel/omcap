@@ -390,8 +390,9 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   placeholder "—" (e.g. Tone); unsupported on this connection = not shown (USB-only tiles on Wi-Fi). Without write
   permission (`writable: false`, the server without `--allow-write`): READ ONLY in the local header, every value in
   the read-only token, no selection accent, instruments visible but inert, AF and Capture disabled (Full View: timer,
-  capture, zoom too), Review stays. Labels only where the value alone is ambiguous (`informative`: metering, drive,
-  flash, face priority, Focus Stacking; Figma). Astro Red audit in the browser: every computed colour of the frame,
+  capture, zoom too), Review stays. SCP tile labels are strictly on or off (Holm 2026-11-29; was: labels only where
+  the value alone is ambiguous). Open: Flash / Face Priority / Focus Stacking / S-IS all read "Off" and rely on the icon
+  when labels are off (qa-checker); test the icons-only reading before 1.0. Astro Red audit in the browser: every computed colour of the frame,
   the panel and the reference states is red-dominant or black (the live image is not tinted). The twelve reference
   states (3 themes x QCP/SCP x write/read only) are in the gallery, "Theme QA V1.1", on their own sample values.
   Review-agent decisions (2026-11-29): Full View zoom depends on the connection (USB: Zoom frame AF x3-x14, a camera
@@ -442,8 +443,7 @@ Replaces the V4.2 notes above where they differ (WB chip, WB selector look, sepa
   Apply / Cancel, no extra note), requested / pending / confirmed like every value; a refused request returns to the
   current mode. Where it cannot be set (USB: physical dial; no write permission) the instrument is the mode and one note
   line, like the USB connection note ("Set on the camera mode dial", over USB in P: "... iAUTO / ART / SCN / PHOTO STORY
-  may read as P"). The wish is a camera write; positions and tiles are recomputed from the new mode. Over USB: READ ONLY, "Set on camera mode
-  dial" (a P report: "iAUTO / ART / SCN / PHOTO STORY may be reported as P. Do not infer the physical dial position").
+  may read as P"). The wish is a camera write; positions and tiles are recomputed from the new mode. A tap on the current mode sends nothing.
   QCP contract (capability-gated, derived from `FEATURES`): P: EV · — · ISO · WB; A: aperture · EV · ISO · WB; S:
   shutter · EV · ISO · WB; M: aperture · shutter · ISO · WB; iAUTO: none; ART: ART filter slot (empty until the
   mapping is validated) · — · ISO · WB (EV is settable in ART per `FEATURES` and stays in the SCP); Movie: WB only (ISO in movie M not verified).

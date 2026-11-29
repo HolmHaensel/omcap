@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-- DS gallery: Drive Mode icons from Figma (V3.3 families: Mechanical/Anti-Shock/Silent x Single, Seq. L/H, Custom timer) in the drive selector with short captions; SCP tile labels are strictly on or off (REQ-D06)
-
+- Design system: drive selector with the Figma Drive Mode icons and short captions ("Silent" written out); SCP tile labels strictly on or off; SCP footer in the status type, record mode only over USB in P/A/S/M, recording time in movie (REQ-D06).
+- Design system: Shooting Mode Selector reduced to the Aspect Ratio pattern: one tap switches over Wi-Fi (no Apply), requested / pending / confirmed, USB and read only show the mode and one note (REQ-D06).
+- Design system: density from the panel size only (no jumps when an instrument opens), one dominant-value size (Display XL); a wide SCP keeps the instrument on top and uses six tile columns (REQ-D06).
 - Design system: Adaptive Component Sizing V1.0 (density from panel width and height: desktop / compact / watch tokens) and a layout and collision audit (`ds/audit.js`, 0 findings over about 550 contexts and 375 resize steps) with the fixes it drove (REQ-D06).
-- Design system: Capture Rail V1.4 (Timer | Capture | Voice across the panel bottom), Full View V1.5 (five controls, gesture zoom), one drive parameter shared by timer and selector, Shooting Mode Selector with Apply over Wi-Fi, mode-gated QCP positions and tiles (REQ-D06).
+- Design system: Capture Rail V1.4 (Timer | Capture | Voice across the panel bottom), Full View V1.5 (five controls, gesture zoom), one drive parameter shared by timer and selector, Shooting Mode Selector over Wi-Fi, mode-gated QCP positions and tiles (REQ-D06).
 - Design system: Precision Value Formatting V1.0 system wide (0 neutral without sign, real minus, plus, em dash for unknown values) (REQ-D06).
 - Design system: Theme QA V1.1 (read-only / disabled / capture-disabled tokens, write permission state, global header with Full View, twelve reference states, Astro Red audit), Full View capture controls (self-timer, capture, zoom), capture bar pinned (REQ-D06).
 - Design system: Unified Control Panel V1.1 in the gallery: one panel for QCP and SCP (tabs, shared instruments), mode-aware QCP positions from the body's capabilities, WB Selector V2.0 (preset and custom groups, no ticks, no repeated words), Aspect Ratio selector (five Figma variants), panel switching by resize and tabs with hysteresis, snap sizes, close to Full View and phone portrait pull-up; `index.html` not migrated (REQ-D06).

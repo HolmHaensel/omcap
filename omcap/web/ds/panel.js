@@ -117,8 +117,7 @@ const ROLE_NOTE = {
 
 /**
  * mountControlPanel(host, opts)
- *   title, connection {kind:"usb"|"wifi", label?}, mode ("P"|"A"|"S"|"M"|...), modeNote (how the mode is changed on
- *   this connection), settable: keys settable now
+ *   title, connection {kind:"usb"|"wifi", label?}, mode ("P"|"A"|"S"|"M"|...), settable: keys settable now
  *   values:  {aperture, shutter, iso, ev, wb, kelvin}: ValueState or null (one set for QCP and SCP)
  *   wb:      {options, kelvinNote?}: WB options (with group "custom" for WB 1-4 / CWB); Kelvin from values.kelvin
  *   tiles:   SCP tiles [{key, icon, label, short?, redundant?, value? | state+fmt?, available, reason?,
@@ -265,17 +264,22 @@ export function mountControlPanel(host, opts) {
   // physical dial decides; no write permission) the instrument is the mode and one note line, like the USB connection note.
   let modeState = null;
   const curMode = () => o.modes?.find((m) => m.label === o.mode)?.value;
+  // One source for the mode note (instrument line and the MODE item's tooltip)
+  function modeNote() {
+    if (o.connection?.kind === "wifi") return o.writable && o.modes?.length ? "" : NO_WRITE;
+    return o.mode === "P" ? "Set on the camera mode dial \u00b7 iAUTO / ART / SCN / PHOTO STORY may read as P" : "Set on the camera mode dial";
+  }
   function mountModeInstrument() {
     const wifi = o.connection?.kind === "wifi";
     if (wifi && o.writable && o.modes?.length) {
       if (!modeState) modeState = new ValueState(o.modes.map((m) => m.value), curMode());
       return mountSelector(instHost, { state: modeState, options: o.modes.map((m) => ({ value: m.value, label: m.label, short: m.label })),
         groups: [o.modes.map((m) => m.value)], label: "SHOOTING MODE", feedback: o.feedback, detent: o.detent,
-        display: (op) => ({ big: op.label, sub: "" }), onRequest: (v) => { modeState.send(); o.onModeApply?.(v); render(); } });
+        display: (op) => ({ big: op.label, sub: "" }), onRequest: (v) => { if (modeState.send() !== null) o.onModeApply?.(v); render(); } });
     }
     const big = el("output", "qp-big qp-num qp-readonly", o.mode || UNKNOWN);
     instHost.append(el("div", "qp-active-label", "SHOOTING MODE"), big,
-      el("p", "qp-ucp-note", wifi ? NO_WRITE : (o.mode === "P" ? "Set on the camera mode dial \u00b7 iAUTO / ART / SCN / PHOTO STORY may read as P" : "Set on the camera mode dial")));
+      el("p", "qp-ucp-note", modeNote()));
     return { render() { big.textContent = o.mode || UNKNOWN; }, crown: () => 0, destroy() {} };
   }
 
@@ -335,7 +339,7 @@ export function mountControlPanel(host, opts) {
 
   let drawn = "";
   function render() {
-    const key = JSON.stringify([o.panel, o.labels, slots(), o.tiles.map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant, !!t.informative, !!t.unsupported])]);
+    const key = JSON.stringify([o.panel, o.labels, slots(), o.tiles.map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant, !!t.unsupported])]);
     if (key !== drawn) {
       // Redrawing the overview keeps keyboard focus on the same position or tile
       const had = over.contains(document.activeElement) ? document.activeElement.dataset.key : null;
@@ -385,7 +389,7 @@ export function mountControlPanel(host, opts) {
       }
       b.dataset.role = role;
       b.disabled = role === "unavailable";
-      b.title = role === "settable" ? "" : (k === "mode" ? (o.modeNote || "Set on the camera's mode dial") : ROLE_NOTE[role]);
+      b.title = role === "settable" ? "" : (k === "mode" ? modeNote() : ROLE_NOTE[role]);
       if (k === "mode" && role === "settable") b.title = "Choose and apply a shooting mode";
       b.setAttribute("aria-label", `${k === "mode" ? "Mode" : EXPO[k].label}: ${v.textContent}${role === "settable" ? "" : ` (${b.title.toLowerCase()})`}`);
       b.classList.toggle("selected", k === active);
@@ -434,14 +438,13 @@ export function mountControlPanel(host, opts) {
   function syncDensity() {
     const w = root.clientWidth;
     if (!w) return;
-    const constrained = !!root.closest(".qp-side");           // a panel in the app frame has a given height
+    // Coupling: a panel inside the app frame's side area (.qp-side, views.js) has a given height; elsewhere it grows
+    const constrained = !!root.closest(".qp-side");
     const d = densityFor(w, constrained ? root.clientHeight : null, o.panel, root.dataset.density);
     if (root.dataset.density !== d) root.dataset.density = d;
   }
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { root.dataset.wide = String(root.clientWidth >= WIDE); syncDensity(); }) : null;
   ro?.observe(root);
-  const ro2 = typeof ResizeObserver === "function" ? new ResizeObserver(syncDensity) : null;
-  ro2?.observe(body);
 
   const api = {
     el: root,
@@ -492,6 +495,8 @@ export function mountControlPanel(host, opts) {
       render();
     },
     setLabels(on) { o.labels = !!on; render(); },
+    /** Footer: record mode left (USB, P/A/S/M only), storable pictures or recording time right. */
+    setFooter(f) { o.footer = f; render(); },
     /** The camera did not take the requested mode: the instrument shows the current mode again. */
     modeFailed() { modeState?.fail("refused"); render(); },
     /** Rail label of the Voice button ("Voice", "Coach" in portrait). */
@@ -507,7 +512,7 @@ export function mountControlPanel(host, opts) {
     setVariant(v) { o.variant = v; shown?.api.destroy(); shown = null; render(); },
     /** Rotary input acts on the open instrument only. */
     crown(delta, native = false) { return o.writable ? (shown?.api.crown?.(delta, native) ?? 0) : 0; }, // read only: no wish
-    destroy() { ro?.disconnect(); ro2?.disconnect(); shown?.api.destroy(); root.remove(); },
+    destroy() { ro?.disconnect(); shown?.api.destroy(); root.remove(); },
   };
 
   root.addEventListener("keydown", (e) => {
