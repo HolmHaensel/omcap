@@ -295,7 +295,7 @@ function fakeCamera(key) {
     }, $("#simSlow").checked ? 900 : 120);
   });
 }
-const gates = Object.fromEntries(Object.keys(states).map((k) => [k, createCommandGate(states[k], fakeCamera(k), { onReadback: refresh, onError: refresh })]));
+const gates = Object.fromEntries(Object.keys(states).filter((k) => k !== "screenzoom").map((k) => [k, createCommandGate(states[k], fakeCamera(k), { onReadback: refresh, onError: refresh })]));
 function simulateCamera(key) { gates[key].wish().then(refresh); refresh(); }
 window.__qp = { states, cameraWrites, fb, gates };
 
@@ -369,7 +369,9 @@ back.addEventListener("click", () => store.dispatch({ type: "view", view: "panel
 shell.el.querySelector(".qp-stage").appendChild(back);
 // Full View: self-timer | capture | zoom over the image (Apple Watch camera remote pattern)
 const fullCtl = mountFullControls(shell.el.querySelector(".qp-stage"), { timer: states.timer, zoom: states.zoom, screenZoom: states.screenzoom, kind: conn, feedback: fb,
-  onRequest: (k) => simulateCamera(k), onAction: (a) => log(`full view action "${a}" (gallery: logged only, no camera call)`) });
+  // Screen zoom (Wi-Fi) is a view of the app: it is confirmed locally and never reaches the camera
+  onRequest: (k, v) => { if (k === "screenzoom") { states.screenzoom.confirm(v); log(`screen zoom ${v}x (app view, no camera command)`); refresh(); } else simulateCamera(k); },
+  onAction: (a) => log(`full view action "${a}" (gallery: logged only, no camera call)`) });
 views.add(fullCtl.render);
 store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
 ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
