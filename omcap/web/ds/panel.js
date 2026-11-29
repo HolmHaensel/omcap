@@ -43,13 +43,15 @@ export const APP_TIMER = ["0", "2", "12"];
  * and a countdown whose drive turned into a camera self-timer is cancelled instead of firing (no double delay).
  */
 export function createAppTimer(driveState, groups = []) {
-  const camTimers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
+  let camTimers = new Set(groups.filter((g) => g.key === "timer").flatMap((g) => g.values.map((v) => String(v.value))));
   let sec = 0;
   let id = null;
   const subs = new Set();
   const emit = () => subs.forEach((f) => f());
   const api = {
     gated: false,
+    /** The camera's own self-timer values (they differ per connection: Wi-Fi strings, USB codes). */
+    setTimerValues(vals) { camTimers = new Set([...vals].map(String)); emit(); },
     remaining: 0,
     get running() { return id !== null; },
     locked: () => !!driveState && camTimers.has(String(driveState.shown)),
@@ -287,10 +289,11 @@ export function mountControlPanel(host, opts) {
         instHost.append(el("div", "qp-active-label", "ART FILTER"), el("p", "qp-ucp-note", ROLE_NOTE[valueRole("art", o.settable, o.art.state)]));
         return { render() {}, crown: () => 0, destroy() {} };
       }
+      const isPartialColor = () => o.art.options.find((x) => x.value === o.art.state.shown)?.label === "Partial Color";
       const sel = mountSelector(instHost, { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)],
         columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent,
         // Partial Color keeps the instrument open: its ring sits below the list and would be hidden by closing
-        onActiveTap: () => { if (!(o.art.partColor && o.art.state.shown === "partcolor")) api.close(); },
+        onActiveTap: () => { if (!(o.art.partColor && isPartialColor())) api.close(); },
         display: (op) => ({ big: op.label, sub: op.short }), onRequest: req("art") });
       // Partial Color (Codex 2026-11-29): one angular ring under the filter list while Partial Color is the filter. The camera's
       // own list (18 steps, `colorphase` step0-17) decides the segments; the colour names come from the wheel's data.
@@ -301,7 +304,7 @@ export function mountControlPanel(host, opts) {
       let ring = null;
       const phaseOf = () => pc.state.phase;
       const sync = () => {
-        const want = o.art.state.shown === "partcolor";
+        const want = isPartialColor();
         box.hidden = !want;
         if (want && !ring) {
           ring = mountColorRing(box, { kind: "mono", label: "Partial Color", noValue: true, axis: "angle", active: Math.max(0, pc.state.shownIndex),
@@ -565,6 +568,8 @@ export function mountControlPanel(host, opts) {
       active = k;
       render();
     },
+    /** The open instrument is rebuilt (its value list changed, e.g. the shutter list after a mode change). */
+    refreshInstrument() { shown?.api.destroy(); shown = null; render(); },
     /** SCP: close the instrument, the overview stays. QCP: nothing to close (one position is always open). */
     close() {
       if (o.panel === "qcp") return;
