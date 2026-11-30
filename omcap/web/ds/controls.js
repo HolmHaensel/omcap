@@ -102,3 +102,23 @@ export function wheelPhase(kind, wheels) {
   const ph = states.filter(Boolean).map((s) => s.phase);
   return ["failed", "requested", "pending"].find((p) => ph.includes(p)) ?? "confirmed";
 }
+
+/**
+ * Which view an item shows: "adjust" (its wheel) or "choose" (its selector). `own` is the user's last switch (or undefined).
+ * A wheel the body does not offer never replaces the selector; a wheel-only tile always shows its wheel.
+ */
+export function resolveView({ wheelKind, tile = false, available, own }) {
+  if (!wheelKind) return "choose";
+  if (tile) return "adjust";
+  return available ? own ?? "adjust" : "choose";
+}
+
+/**
+ * What happens to a pending reveal (a new mode was chosen and the wheel waits for the camera):
+ * "wait" (still requested / pending), "drop" (refused, or the item is no longer open), "reveal" (confirmed and mapped), "stay" (confirmed, no wheel).
+ */
+export function revealOutcome({ open, phase, label }) {
+  if (!open || phase === "failed") return "drop";
+  if (phase !== "confirmed") return "wait";
+  return wheelForLabel(label) ? "reveal" : "stay";
+}

@@ -9,7 +9,7 @@ import {
   el, icon, stateClass, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort, mountColorRing,
   connectionBadge, actionButton, QCP_PARAMS, ValueState,
 } from "./precision.js";
-import { WHEELS, WHEEL_FOR_TILE, WHEEL_NOTE, wheelForLabel, wheelAvailable, toggledView, ringSpec, wishFor, wheelPhase } from "./controls.js";
+import { WHEELS, WHEEL_FOR_TILE, WHEEL_NOTE, wheelForLabel, wheelAvailable, toggledView, resolveView, revealOutcome, ringSpec, wishFor, wheelPhase } from "./controls.js";
 
 const EXPO = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p]));
 
@@ -279,8 +279,7 @@ export function mountControlPanel(host, opts) {
   }
   /** Wheel kind the selection shows (the tile itself, or the label of the chosen mode), or null. */
   const wheelOf = (k) => WHEEL_FOR_TILE[k] ?? (choiceOf(k) ? wheelForLabel(choiceOf(k).labelOf(choiceOf(k).state.shown)) : null);
-  // A wheel the body does not offer never replaces the selector (the note sits under it)
-  const viewFor = (k) => (!wheelOf(k) ? "choose" : k in WHEEL_FOR_TILE ? "adjust" : !wheelAvailable(wheelOf(k), o.wheels) ? "choose" : viewOf[k] ?? "adjust");
+  const viewFor = (k) => resolveView({ wheelKind: wheelOf(k), tile: k in WHEEL_FOR_TILE, available: wheelAvailable(wheelOf(k), o.wheels), own: viewOf[k] });
 
   function mountWheel(kind) {
     const meta = WHEELS[kind];
@@ -491,15 +490,10 @@ export function mountControlPanel(host, opts) {
     root.dataset.instrument = active ? "open" : "closed";
     for (const k of [...reveal]) {
       const ch = k === active ? choiceOf(k) : null;
-      if (!ch || ch.state.phase === "failed") { reveal.delete(k); continue; }
-      if (ch.state.phase !== "confirmed") continue;
+      const r = revealOutcome({ open: !!ch, phase: ch?.state.phase, label: ch?.labelOf(ch.state.shown) });
+      if (r === "wait") continue;
       reveal.delete(k);
-      if (wheelForLabel(ch.labelOf(ch.state.shown))) viewOf[k] = "adjust";
-    }
-    for (const [p, b] of Object.entries(tabBtn)) {
-      b.setAttribute("aria-selected", String(p === o.panel));
-      b.classList.toggle("selected", p === o.panel);
-      b.tabIndex = p === o.panel ? 0 : -1;
+      if (r === "reveal") viewOf[k] = "adjust";
     }
     showInstrument();
     // QCP positions

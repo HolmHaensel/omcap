@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState } from "../../omcap/web/ds/precision.js";
-import { WHEEL_FOR_LABEL, WHEEL_FOR_TILE, wheelForLabel, wheelAvailable, toggledView, ringSpec, wishFor, wheelPhase }
+import { WHEEL_FOR_LABEL, WHEEL_FOR_TILE, wheelForLabel, wheelAvailable, toggledView, resolveView, revealOutcome, ringSpec, wishFor, wheelPhase }
   from "../../omcap/web/ds/controls.js";
 import { pictureModel } from "../../omcap/web/ds/adapter.js";
 
@@ -121,4 +121,21 @@ test("E-M1 fixtures: Color Creator and the B&W filter have no remote property, P
   assert.ok(PROPS.wifi.colorphase);
   assert.equal(PROPS.usb.colorphase, undefined);             // USB only with the patched firmware (d0b3)
   for (const c of ["wifi", "usb"]) for (const k of ["colorcreatorhue", "colorcreatorsat", "monofilter"]) assert.equal(PROPS[c][k], undefined, `${c}.${k}`);
+});
+
+test("view resolution: unavailable wheel keeps the selector, a wheel-only tile always shows its wheel, the user's switch wins", () => {
+  assert.equal(resolveView({ wheelKind: null, available: false }), "choose");
+  assert.equal(resolveView({ wheelKind: "creator", available: false }), "choose");        // note under the selector, no dead wheel
+  assert.equal(resolveView({ wheelKind: "creator", available: true }), "adjust");         // fresh open shows the mode's wheel
+  assert.equal(resolveView({ wheelKind: "creator", available: true, own: "choose" }), "choose");
+  assert.equal(resolveView({ wheelKind: "profile", tile: true, available: true, own: "choose" }), "adjust");
+});
+
+test("pending reveal: waits for the camera, drops on refusal or when the item closed, reveals only mapped modes", () => {
+  assert.equal(revealOutcome({ open: true, phase: "requested", label: "Color Creator" }), "wait");
+  assert.equal(revealOutcome({ open: true, phase: "pending", label: "Color Creator" }), "wait");
+  assert.equal(revealOutcome({ open: true, phase: "confirmed", label: "Color Creator" }), "reveal");
+  assert.equal(revealOutcome({ open: true, phase: "confirmed", label: "Natural" }), "stay");
+  assert.equal(revealOutcome({ open: true, phase: "failed", label: "Color Creator" }), "drop");
+  assert.equal(revealOutcome({ open: false, phase: "confirmed", label: "Color Creator" }), "drop");
 });

@@ -199,7 +199,7 @@
     -4,
     3
    ],
-   "_source": "E-M1 manual p.60 (front dial hue, rear dial saturation); ranges from firmware analysis 2026-11-24 (settings 0x269/0x26a), not validated on the body; no USB or Wi-Fi property, set on the camera."
+   "_source": "E-M1 manual p.60 (front dial hue, rear dial saturation); ranges from firmware analysis 2026-11-24 (settings 0x269/0x26a), not validated on the body; no USB or Wi-Fi property on the stock firmware, set on the camera. Camera 2 (patched firmware, 2026-11-28) has USB d0b4 hue 0-29 and d0b5 saturation -4..+3 (HANDOVER); the gallery models it as the body \"Camera 2\"."
   },
   "profile": {
    "native": false,
