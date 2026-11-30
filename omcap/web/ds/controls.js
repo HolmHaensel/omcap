@@ -9,7 +9,7 @@
 export const WHEELS = {
   partcolor: { title: "PARTIAL COLOR", ring: "mono", axis: "angle" },       // ART 14: hue to keep, no saturation
   creator: { title: "COLOR CREATOR", ring: "creator" },                      // angle = hue, radius = saturation
-  mono: { title: "MONOCHROME", ring: "mono" },                               // angle = B&W filter, radius = strength (only if reported)
+  mono: { title: "B&W FILTER", ring: "mono" },                               // angle = B&W filter, radius = strength (only if reported)
   profile: { title: "COLOR PROFILE", ring: "profile" },                      // 12 colours, saturation per colour (app, software)
 };
 
@@ -21,7 +21,7 @@ export const WHEEL_FOR_TILE = { colorprofile: "profile" };
 /** What the user sees where no operable wheel can be offered (never a dead control). */
 export const WHEEL_NOTE = {
   partcolor: "Partial Color hue is not settable over this connection",
-  creator: "Set Color Creator on the camera: front dial hue, rear dial saturation (E-M1 manual p.60)",
+  creator: "Set Color Creator on the camera: assign Fn2 to Color Creator first (p.23), then Fn2 in the viewfinder, front dial hue, rear dial saturation (E-M1 manual p.60)",
   mono: "B&W Filter is set on the camera (E-M1 manual p.80): the camera has no remote property for it",
   profile: "Color Profile is computed by the app on captured files and is not available here",
 };
@@ -46,9 +46,6 @@ export function wheelAvailable(kind, wheels) {
 }
 
 /** Instrument views of a selection that can show a wheel: "choose" (the selector) or "adjust" (the wheel). */
-export const defaultView = (wheelKind) => (wheelKind ? "adjust" : "choose");
-/** A confirmed selection of a mapped mode reveals its wheel; an unmapped one stays in the selector. */
-export const viewAfterChoice = (label) => defaultView(wheelForLabel(label));
 /** Tapping the open item again: switch between its wheel and its selector. null = nothing to switch. */
 export const toggledView = (wheelKind, view) => (wheelKind ? (view === "adjust" ? "choose" : "adjust") : null);
 
@@ -80,6 +77,9 @@ export function ringSpec(kind, wheels) {
   return { kind: "profile", segments: w.segments, active: w.active ?? 0, values: w.values.slice(), min: w.min, max: w.max, noValue: false, axis: "radial" };
 }
 
+// Camera keys: `colorphase` is the Wi-Fi/USB property; `colorcreatorhue` / `colorcreatorsat` are gallery names for USB d0b4 / d0b5 (patched
+// firmware) that the adapter maps; `monofilter` / `monostrength` exist only for the gallery's hypothetical body (E-M1: no property, no levels).
+// Creator hues are drawn evenly (12 degrees apart) for the swatches only; the camera's real hue order is not validated.
 /**
  * Camera wish for a ring turn: [camera key, value, ValueState to request on | null] or null (a wish no capability can take).
  * Only values of the camera's own stops are ever returned.

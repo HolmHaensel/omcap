@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState } from "../../omcap/web/ds/precision.js";
-import { WHEEL_FOR_LABEL, WHEEL_FOR_TILE, wheelForLabel, wheelAvailable, defaultView, viewAfterChoice, toggledView, ringSpec, wishFor, wheelPhase }
+import { WHEEL_FOR_LABEL, WHEEL_FOR_TILE, wheelForLabel, wheelAvailable, toggledView, ringSpec, wishFor, wheelPhase }
   from "../../omcap/web/ds/controls.js";
 import { pictureModel } from "../../omcap/web/ds/adapter.js";
 
@@ -44,14 +44,10 @@ test("a wheel exists only where the capability is reported (nothing invented)", 
   assert.equal(ringSpec("creator", {}), null);
 });
 
-test("view switching: a mapped selection shows its wheel, re-tapping the open item toggles wheel and selector", () => {
-  assert.equal(defaultView("creator"), "adjust");
-  assert.equal(defaultView(null), "choose");
-  assert.equal(viewAfterChoice("Color Creator"), "adjust");
-  assert.equal(viewAfterChoice("Natural"), "choose");
+test("view switching: re-tapping the open item toggles wheel and selector; no wheel, nothing to switch", () => {
   assert.equal(toggledView("creator", "adjust"), "choose");
   assert.equal(toggledView("creator", "choose"), "adjust");
-  assert.equal(toggledView(null, "choose"), null);       // no wheel: nothing to switch, the panel closes or stays as before
+  assert.equal(toggledView(null, "choose"), null);
 });
 
 test("Partial Color: angular only, no saturation, the camera's 18 steps", () => {

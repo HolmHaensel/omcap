@@ -549,6 +549,32 @@ hue/saturation have no USB or Wi-Fi property (firmware study 2026-11-24), Kamera
 USB `d0b4`/`d0b5`; Color Profile and the Monochrome filter strength are PEN-F
 functions and would be computed by the app (software HSL), never written to the camera.
 
+## Contextual Precision Controls (branch `claude/ds-precision-controls`, 2026-11-30)
+
+Brief: "OMCAP - Contextual Precision Controls im SCP" (pasted 2026-11-30). Principle **Select -> Reveal -> Adjust**. Gallery only
+(`index.html` not migrated); no camera test.
+
+- **One container.** `mountControlPanel` is the Contextual Precision Control Container: one instrument area for scales, selectors and
+  wheels, one state, one command path (`onRequest`). No second system; the wheels are the existing `mountColorRing` (V9.1), unchanged.
+- **Declarative mapping** in `ds/controls.js` (pure, tested): Picture Mode / ART label -> wheel (`Partial Color` -> Partial Color wheel,
+  `Color Creator` -> Color Creator wheel, `Monotone` -> Monochrome wheel), tile `colorprofile` -> Color Profile wheel V9. Everything else
+  (aperture, shutter, ISO, EV, WB, other picture modes) keeps its scale or selector.
+- **Capability gated.** A wheel is offered only where the host passes the capability (`wheels.partcolor | creator | mono | profile`).
+  Where the body or connection has none, the instrument area shows the wheel's title and one note (never a dead wheel).
+- **Behaviour.** A new mode chosen in the selector reveals its wheel once the camera confirmed it (`requested -> pending -> confirmed`,
+  Snap to Reality); re-selecting the active mode reopens the wheel; opening the Picture Mode tile shows the control of the current
+  mode; tapping the open tile (QCP: the open ART position) switches wheel <-> selector (no extra button); a mode without a wheel stays
+  in the selector. The wheel replaces the selector, never sits beside it. Values come from the camera's own states when the wheel opens
+  and after every readback (a wish in flight is not overwritten).
+- **Wheels.** Partial Color: angle only, 18 camera steps (`colorphase`), no saturation, I/II/III stay separate effect parameters (not
+  mapped). Color Creator: angle = hue (30), radius = saturation (-4..+3), two camera values (`colorcreatorhue`, `colorcreatorsat`),
+  neutral position not invented (the ring shows what the camera reports). B&W Filter (E-M1 manual p.80; "Monotone" is the picture mode): filter ring (N, Y, O, R, G); strength only where
+  the body reports it (E-M1: none). Color Profile: 12 colours, +-5, computed by the app on captured files (no camera write).
+- **Themes.** Same components in Dark, Daylight, Astro Red; in Astro Red the segments are red and identified by index / hue number /
+  filter initial (existing V9.1 rule).
+- **Gallery.** QA control "Sample body": E-M1 as tested (fixtures: Partial Color over Wi-Fi only), Camera 2 (patched USB: Partial Color
+  and Color Creator), Simulated body (adds B&W filter and strength, which no E-M1 has). Screenshots (local): `out/ds-precision-controls-2026-11-30/`.
+
 ## Incumbent design (0.4.0 – 0.8.x, still implemented)
 
 Everything below describes the page as built today and stays binding until a migration step replaces it.

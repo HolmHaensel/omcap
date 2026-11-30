@@ -133,7 +133,7 @@
       <button data-v="usb" aria-pressed="true">USB</button><button data-v="wifi">Wi-Fi</button>
     </span>
     <span class="g-seg" id="bodySeg" role="group" aria-label="Sample body (colour instruments)" title="Which precision wheels the body offers">
-      <button data-v="e-m1" aria-pressed="true">E-M1 as tested</button><button data-v="k2">Camera 2 (patched USB)</button><button data-v="sim">Simulated body</button>
+      <button data-v="e-m1" aria-pressed="true">E-M1 as tested</button><button data-v="k2">Camera 2 (patched USB)</button><button data-v="sim">Simulated body (hypothetical)</button>
     </span>
     <span class="g-seg" id="devSeg" role="group" aria-label="Sample device">
       <button data-v="desktop" aria-pressed="true">Desktop</button><button data-v="portrait">Phone portrait</button><button data-v="landscape">Phone landscape</button><button data-v="watch">Watch</button>
@@ -408,7 +408,7 @@ const wheelsFor = (c, b = body) => {
   const patched = b !== "e-m1" && (c === "usb" || b === "sim");
   const w = { profile: { segments: hues12, values: profileValues, min: caps.color.profile.range[0], max: caps.color.profile.range[1], active: 0 } };
   if (PROPS[c].colorphase || patched) w.partcolor = { state: states.colorphase, segments: caps.art.partcolor.steps.map((s) => ({ name: s.name, hue: s.hue })) };
-  if (patched) w.creator = { hue: { state: states.colorcreatorhue }, sat: { state: states.colorcreatorsat } };
+  if (patched && c === "usb") w.creator = { hue: { state: states.colorcreatorhue }, sat: { state: states.colorcreatorsat } };
   if (b === "sim") w.mono = { filter: { state: states.monofilter, segments: caps.color.mono.filters.map((n, i) => ({ name: n, short: caps.color.mono.filters_short[i], hue: { Neutral: null, Yellow: 52, Orange: 28, Red: 0, Green: 140 }[n] })) }, strength: { state: states.monostrength } };
   return w;
 };
@@ -437,7 +437,7 @@ const tilesFor = (c, m = "M") => [
   { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING" },
 ].map((t) => ({ ...t, available: !t.unavailableAlways,
   // unsupported on this connection or in this shooting mode = not shown (index.html FEATURES; fixture modes.gating)
-  unsupported: (c === "wifi" && USB_ONLY.has(t.key)) || (t.key === "colorprofile" && (!wheelsFor(c).profile || !["P", "A", "S", "M"].includes(m))) || (caps.modes.gating.pasm_only.includes(t.key) && !["P", "A", "S", "M"].includes(m))
+  unsupported: (c === "wifi" && USB_ONLY.has(t.key)) || (t.key === "colorprofile" && !["P", "A", "S", "M"].includes(m)) // software: follows the Picture Mode tile || (caps.modes.gating.pasm_only.includes(t.key) && !["P", "A", "S", "M"].includes(m))
     || (t.key === "drive" && caps.modes.gating.no_drive_in.includes(m)) }));
 // Footer (E-M1 manual p.18, p.35/36): record mode is USB only and P/A/S/M only (index.html FEATURES); movie shows the
 // available recording time instead of storable pictures. Sample values.

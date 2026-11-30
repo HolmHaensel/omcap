@@ -9,7 +9,7 @@ import {
   el, icon, stateClass, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort, mountColorRing,
   connectionBadge, actionButton, QCP_PARAMS, ValueState,
 } from "./precision.js";
-import { WHEELS, WHEEL_FOR_TILE, WHEEL_NOTE, wheelForLabel, toggledView, ringSpec, wishFor, wheelPhase } from "./controls.js";
+import { WHEELS, WHEEL_FOR_TILE, WHEEL_NOTE, wheelForLabel, wheelAvailable, toggledView, ringSpec, wishFor, wheelPhase } from "./controls.js";
 
 const EXPO = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p]));
 
@@ -279,7 +279,8 @@ export function mountControlPanel(host, opts) {
   }
   /** Wheel kind the selection shows (the tile itself, or the label of the chosen mode), or null. */
   const wheelOf = (k) => WHEEL_FOR_TILE[k] ?? (choiceOf(k) ? wheelForLabel(choiceOf(k).labelOf(choiceOf(k).state.shown)) : null);
-  const viewFor = (k) => (!wheelOf(k) ? "choose" : k in WHEEL_FOR_TILE ? "adjust" : viewOf[k] ?? "adjust");
+  // A wheel the body does not offer never replaces the selector (the note sits under it)
+  const viewFor = (k) => (!wheelOf(k) ? "choose" : k in WHEEL_FOR_TILE ? "adjust" : !wheelAvailable(wheelOf(k), o.wheels) ? "choose" : viewOf[k] ?? "adjust");
 
   function mountWheel(kind) {
     const meta = WHEELS[kind];
@@ -306,7 +307,7 @@ export function mountControlPanel(host, opts) {
         const ph = wheelPhase(kind, o.wheels);
         const k = JSON.stringify([s.active, s.values]);
         // the camera's value wins once confirmed (readback, another client); a wish in flight is not overwritten
-        if (ph === "confirmed" && k !== last) {
+        if ((ph === "confirmed" || ph === "failed") && k !== last) { // after a refusal the camera's value is shown again
           last = k;
           if (s.kind !== "creator" && s.kind !== "profile") ring.setActive(s.active);
           if (s.kind !== "mono" || !s.noValue) ring.confirm(s.values);
@@ -362,12 +363,14 @@ export function mountControlPanel(host, opts) {
     if (ch) {
       const wk = wheelOf(k);
       if (wk && viewFor(k) === "adjust") return mountWheel(wk);
-      return mountSelector(instHost, { state: ch.state, options: ch.options, groups: ch.groups, columns: ch.columns, label: ch.label, feedback: o.feedback,
+      const sel = mountSelector(instHost, { state: ch.state, options: ch.options, groups: ch.groups, columns: ch.columns, label: ch.label, feedback: o.feedback,
         detent: o.detent, display: ch.display,
         // Re-selecting the active mode opens its wheel again; a mode without one closes as before
         onActiveTap: () => { if (wk) { viewOf[k] = "adjust"; render(); } else api.close(); },
         // A choice that has a wheel reveals it once the camera confirmed it (the wheel acts on the camera's real mode)
-        onRequest: (v, src) => { if (wheelForLabel(ch.labelOf(ch.state.shown))) reveal.add(k); else reveal.delete(k); o.onRequest?.(k, v, src); render(); } });
+        onRequest: (v, src) => { /* the selector stays until the camera confirmed */ if (wheelForLabel(ch.labelOf(ch.state.shown))) reveal.add(k); else reveal.delete(k); viewOf[k] = "choose"; o.onRequest?.(k, v, src); render(); } });
+      if (wk && !wheelAvailable(wk, o.wheels)) instHost.appendChild(el("p", "qp-ucp-note", WHEEL_NOTE[wk]));
+      return sel;
     }
     const t = tile(k);
     const ins = t?.instrument;
@@ -411,10 +414,12 @@ export function mountControlPanel(host, opts) {
   function showInstrument() {
     const want = active ? `${active}:${(active in EXPO || active === "wb" || active === "art") && !can(active)}:${o.panel}:${viewFor(active)}:${wheelOf(active) ?? ""}` : "";
     if (shown?.id === want) { shown.api.render(); return; }
+    const hadFocus = instHost.contains(document.activeElement);
     shown?.api.destroy();
     shown = null;
     instHost.textContent = "";
     if (active) shown = { id: want, api: mountInstrument(active) };
+    if (hadFocus) instHost.querySelector(".qp-color, .qp-option[aria-checked=true], .qp-option")?.focus(); // keep the keyboard where it was
     // SCP: a visible Back (Codex decision 1, also Esc); the QCP has no back, one position is always open
     if (active && o.panel === "scp" && root.dataset.density !== "watch") {
       const back = el("button", "qp-ucp-back", "\u00d7");
@@ -626,7 +631,8 @@ export function mountControlPanel(host, opts) {
       if (o.panel === "qcp") { if (!slots().includes(k)) return; lastQcp = k; }
       if (active === k) {
         // The open item again: a selection with a wheel switches between its wheel and its selector
-        const next = toggledView(k in WHEEL_FOR_TILE ? null : wheelOf(k), viewFor(k));
+        const wk = wheelOf(k);
+        const next = toggledView(k in WHEEL_FOR_TILE || !wheelAvailable(wk, o.wheels) ? null : wk, viewFor(k));
         if (next) { viewOf[k] = next; render(); return; }
         if (o.panel === "scp") { api.close(); return; }
       } else delete viewOf[k];            // a freshly opened selection shows the control of its current mode
