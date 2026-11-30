@@ -210,8 +210,8 @@
 .qp-selector-row.qp-selector-center, .qp-selector-row.qp-selector-center.scrolls { position: relative; grid-auto-columns: 88px; gap: 0; scroll-snap-type: x proximity;
   padding-inline: calc(50% - 44px); -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
 .qp-selector-center .qp-option { scroll-snap-align: center; align-content: start; padding-inline: 3px; }
-/* Name above the icon for every option; long names wrap inside the cell (two lines, never over the neighbour) */
-.qp-selector-center .qp-option-caption { order: -1; display: flex; align-items: flex-end; justify-content: center; min-height: 2.4em; max-width: 100%;
+/* Name under the icon for every option; long names wrap inside the cell (two lines, never over the neighbour) */
+.qp-selector-center .qp-option-caption { display: flex; align-items: flex-start; justify-content: center; min-height: 2.4em; max-width: 100%;
   line-height: 1.15; text-align: center; white-space: normal; overflow-wrap: break-word; }
 .qp-option { display: grid; justify-items: center; align-content: end; gap: 10px; min-height: var(--qp-touch); padding: 4px 0;
   color: var(--qp-text); }
