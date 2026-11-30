@@ -272,7 +272,8 @@ export function mountControlPanel(host, opts) {
     const t = tile(k);
     const ins = t?.instrument;
     if (k !== "picture" || ins?.kind !== "selector" || !t.available) return null;
-    return { state: ins.state, options: ins.options, label: t.label.toUpperCase(),
+    // Every option is an icon with its name above; Figma has no master for e-Portrait and Underwater: the generic Picture Mode glyph stands in (placeholder)
+    return { state: ins.state, options: ins.options.map((op) => ({ ...op, icon: op.icon || "picture-mode", caption: op.short || op.label })), label: t.label.toUpperCase(),
       display: (op) => ({ ...(ins.display ? ins.display(op) : { big: op.short || op.label, sub: "" }), icon: false }), labelOf: (v) => ins.options.find((x) => String(x.value) === String(v))?.label };
   }
   /** Wheel of the mode the camera has confirmed (a wish in flight keeps the previous wheel until the camera answers). */
