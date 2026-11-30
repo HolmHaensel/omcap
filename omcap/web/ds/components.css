@@ -206,6 +206,10 @@
   touch-action: pan-y; scrollbar-width: none; overscroll-behavior-x: contain; }
 /* Scrolling row: fade at the edge shows there is more */
 .qp-selector-row.scrolls { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+/* Center Lock selector (Picture Mode, ART): one row, the chosen option in the middle, neighbours visible, fading at both sides */
+.qp-selector-row.qp-selector-center, .qp-selector-row.qp-selector-center.scrolls { position: relative; grid-auto-columns: 72px; gap: 0; scroll-snap-type: x proximity;
+  padding-inline: calc(50% - 36px); -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.qp-selector-center .qp-option { scroll-snap-align: center; }
 .qp-option { display: grid; justify-items: center; align-content: end; gap: 10px; min-height: var(--qp-touch); padding: 4px 0;
   color: var(--qp-text); }
 .qp-option-icon { width: 28px; height: 28px; }
@@ -323,6 +327,10 @@
   min-height: var(--qp-touch-min); padding: 0 2px; border-bottom: 2px solid transparent; border-radius: 0; }
 .qp-panel .qp-tab.selected { color: var(--qp-text); border-bottom-color: var(--qp-accent); }
 .qp-ucp-body { display: grid; gap: 8px; align-items: start; }
+/* One rule for every SCP tile (Holm 2026-11-30, to be tested): the instrument stays on top; while a tile's instrument is open the tile grid
+   shrinks to that one tile, the header of the instrument. Tap it again to close and get the full grid back. The exposure row stays. */
+.qp-ucp[data-panel="scp"][data-tile-open="true"] .qp-scp-grid { grid-template-columns: minmax(0, 1fr); }
+.qp-ucp[data-panel="scp"][data-tile-open="true"] .qp-scp-tile:not(.selected) { display: none; }
 .qp-ucp-note { font: var(--qp-status); color: var(--qp-muted); text-align: center; margin: 12px 0 0; }
 .qp-param-free { visibility: hidden; }
 .qp-scp-expo-item .qp-param-bar { background: transparent; }
@@ -449,6 +457,7 @@
 /* Precision wheels in the instrument area (Contextual Precision Control Container): the wheel replaces the selector/scale, never sits beside it */
 .qp-wheel { display: grid; place-items: center; padding-top: 12px; }
 .qp-wheel .qp-color { width: min(260px, 100%); }
+.qp-wheel-slot { padding-bottom: 12px; }
 /* Partial Color: one angular control, no value, the colour name in the centre */
 .qp-wheel-partcolor .qp-color-name { font: 300 22px/1.2 var(--qp-font); letter-spacing: 0; color: var(--qp-text); text-transform: none; }
 .qp-wheel-partcolor .qp-color-value, .qp-wheel-partcolor .qp-color-axis { display: none; }

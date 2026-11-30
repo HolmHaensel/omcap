@@ -561,11 +561,16 @@ Brief: "OMCAP - Contextual Precision Controls im SCP" (pasted 2026-11-30). Princ
   (aperture, shutter, ISO, EV, WB, other picture modes) keeps its scale or selector.
 - **Capability gated.** A wheel is offered only where the host passes the capability (`wheels.partcolor | creator | mono | profile`).
   Where the body or connection has none, the instrument area shows the wheel's title and one note (never a dead wheel).
-- **Behaviour.** A new mode chosen in the selector reveals its wheel once the camera confirmed it (`requested -> pending -> confirmed`,
-  Snap to Reality); re-selecting the active mode reopens the wheel; opening the Picture Mode tile shows the control of the current
-  mode; tapping the open tile (QCP: the open ART position) switches wheel <-> selector (no extra button); a mode without a wheel stays
-  in the selector. The wheel replaces the selector, never sits beside it. Values come from the camera's own states when the wheel opens
-  and after every readback (a wish in flight is not overwritten).
+- **Behaviour (revised 2026-11-30, brief "Picture Mode Selector: Layout-Korrektur", variant "Mittelweg" under test).** Picture Mode and ART
+  show a horizontal **Center Lock selector** (`mountSelector(..., {centerLock: true})`: the chosen mode in the middle, neighbours visible and
+  fading, swipe, scroll, tap, arrow keys; a swipe sends one request when it comes to rest) and, **directly under it**, the wheel of the
+  mode the camera confirmed. The selector stays, so the mode can change at any time; no confirm step, no opening button for the wheel.
+  Modes without a wheel show nothing under the selector (no placeholder); a wheel the body does not offer shows one note.
+- **One layout rule for every SCP tile (to be tested):** the instrument stays on top (as for scales, WB, Aspect, Drive); while a tile's
+  instrument is open the tile grid shrinks to that one tile as its header, the exposure row stays; tapping the tile closes and brings the
+  grid back. The variant "selector below the tile grid" was built first and dropped: small panels scroll the selector out of view, the
+  position depends on the grid height, and it would be the only instrument not on top. If the Mittelweg fails the test, go back to the plain
+  "instrument on top, full grid below" rule.
 - **Wheels.** Partial Color: angle only, 18 camera steps (`colorphase`), no saturation, I/II/III stay separate effect parameters (not
   mapped). Color Creator: angle = hue (30), radius = saturation (-4..+3), two camera values (`colorcreatorhue`, `colorcreatorsat`),
   neutral position not invented (the ring shows what the camera reports). B&W Filter (E-M1 manual p.80; "Monotone" is the picture mode): filter ring (N, Y, O, R, G); strength only where

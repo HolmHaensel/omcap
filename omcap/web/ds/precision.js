@@ -660,6 +660,8 @@ export function mountAxis(host, opts) {
  *               selector without another write (Codex decision 2026-11-29). Not called while a wish is pending.
  *   columns:    optional fixed column count for every group; groups are then laid out cell by cell and null in a
  *               group is an empty cell (drive: Normal | Anti-Shock | Silent, a missing variant stays a gap)
+ *   centerLock: one horizontal row (no groups) whose chosen option sits in the middle with its neighbours visible, as on the
+ *               Precision Scale: swipe, scroll or tap; the centred option is the choice (one request, after the swipe settles)
  * A categorical selector has no scale ticks: the active option is amber with a short underline.
  */
 export function mountSelector(host, opts) {
@@ -673,7 +675,7 @@ export function mountSelector(host, opts) {
   const big = el("output", "qp-selector-big qp-num"); // the radio group announces the choice
   const sub = el("div", "qp-selector-sub");
   head.append(lab, ic, big, sub);
-  const row = el("div", o.groups ? "qp-selector-groups" : "qp-selector-row");
+  const row = el("div", o.groups ? "qp-selector-groups" : `qp-selector-row${o.centerLock ? " qp-selector-center" : ""}`);
   row.setAttribute("role", "radiogroup");
   row.setAttribute("aria-label", o.label);
   const groupRows = (o.groups || []).map((g) => {
@@ -728,6 +730,31 @@ export function mountSelector(host, opts) {
       b.tabIndex = k === Math.max(0, i) ? 0 : -1;
       b.classList.toggle("active", k === i);
     });
+    if (o.centerLock) centerActive(false);
+  }
+
+  // Center Lock: the chosen option sits in the middle of the row. Our own scrolling does not count as a swipe.
+  let quiet = 0;
+  function centerActive(smooth) {
+    const b = btns[Math.max(0, o.state.shownIndex)];
+    if (!b || !row.clientWidth) return;
+    const left = b.offsetLeft + b.offsetWidth / 2 - row.clientWidth / 2;
+    if (Math.abs(row.scrollLeft - left) < 1) return;
+    quiet = Date.now() + (smooth ? 450 : 120);
+    row.scrollTo({ left, behavior: smooth ? "smooth" : "auto" });
+  }
+  let settle = null;
+  if (o.centerLock) {
+    row.addEventListener("scroll", () => {
+      if (Date.now() < quiet) return;
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        const mid = row.scrollLeft + row.clientWidth / 2;
+        let best = 0;
+        btns.forEach((b, k) => { if (Math.abs(b.offsetLeft + b.offsetWidth / 2 - mid) < Math.abs(btns[best].offsetLeft + btns[best].offsetWidth / 2 - mid)) best = k; });
+        if (best !== engine.index) engine.jump(best, "touch"); // one request for the option the swipe came to rest on
+      }, 140);
+    }, { passive: true });
   }
 
   const engine = createDetent({
@@ -739,6 +766,7 @@ export function mountSelector(host, opts) {
       const s = o.state.stops[i];
       o.state.request(s.value);
       render();
+      if (o.centerLock) centerActive(true);
       o.onRequest?.(s.value, source);
     },
   });
@@ -746,7 +774,7 @@ export function mountSelector(host, opts) {
   // A row wider than its box scrolls natively (tap to pick); a row that fits picks by dragging across it.
   const overflows = () => row.scrollWidth > row.clientWidth + 1;
   const fitMode = () => { row.style.touchAction = overflows() ? "pan-x pan-y" : "pan-y"; row.classList.toggle("scrolls", overflows()); };
-  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fitMode) : null;
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { fitMode(); if (o.centerLock) centerActive(false); }) : null;
   ro?.observe(row);
   // Rows may wrap (White Balance): a hit needs both coordinates
   const hitIndex = (x, y) => btns.findIndex((b) => { const r = b.getBoundingClientRect(); return x >= r.left && x < r.right && y >= r.top && y < r.bottom; });
@@ -814,7 +842,7 @@ export function mountSelector(host, opts) {
   return {
     el: root, render, engine,
     crown(delta, native = false) { return engine.crown(delta, native ? "crown-native" : "crown"); },
-    destroy() { ro?.disconnect(); root.remove(); },
+    destroy() { ro?.disconnect(); clearTimeout(settle); root.remove(); },
   };
 }
 

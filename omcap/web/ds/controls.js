@@ -2,8 +2,7 @@
 // Pure (no DOM), so the mapping is tested without a browser. The panel (panel.js) is the one container that mounts
 // what this module names; there is no second precision-control system.
 //
-// Principle: Select -> Reveal -> Adjust. A selection that has a wheel reveals it in the instrument area that the
-// scales use; nothing is invented: a wheel exists only where the body (or the app, for software) reports the capability.
+// Principle: Select -> Reveal -> Adjust. The Picture Mode / ART selector stays; the wheel of the chosen mode appears directly under it; nothing is invented: a wheel exists only where the body (or the app, for software) reports the capability.
 
 /** Wheel kinds of Precision Color Controls V9.1. */
 export const WHEELS = {
@@ -44,10 +43,6 @@ export function wheelAvailable(kind, wheels) {
   if (kind === "profile") return Array.isArray(w.segments) && Array.isArray(w.values);
   return !!w.state;
 }
-
-/** Instrument views of a selection that can show a wheel: "choose" (the selector) or "adjust" (the wheel). */
-/** Tapping the open item again: switch between its wheel and its selector. null = nothing to switch. */
-export const toggledView = (wheelKind, view) => (wheelKind ? (view === "adjust" ? "choose" : "adjust") : null);
 
 /**
  * Ring options for a wheel kind from its capability (the DOM mounting stays in panel.js).
@@ -103,22 +98,3 @@ export function wheelPhase(kind, wheels) {
   return ["failed", "requested", "pending"].find((p) => ph.includes(p)) ?? "confirmed";
 }
 
-/**
- * Which view an item shows: "adjust" (its wheel) or "choose" (its selector). `own` is the user's last switch (or undefined).
- * A wheel the body does not offer never replaces the selector; a wheel-only tile always shows its wheel.
- */
-export function resolveView({ wheelKind, tile = false, available, own }) {
-  if (!wheelKind) return "choose";
-  if (tile) return "adjust";
-  return available ? own ?? "adjust" : "choose";
-}
-
-/**
- * What happens to a pending reveal (a new mode was chosen and the wheel waits for the camera):
- * "wait" (still requested / pending), "drop" (refused, or the item is no longer open), "reveal" (confirmed and mapped), "stay" (confirmed, no wheel).
- */
-export function revealOutcome({ open, phase, label }) {
-  if (!open || phase === "failed") return "drop";
-  if (phase !== "confirmed") return "wait";
-  return wheelForLabel(label) ? "reveal" : "stay";
-}
