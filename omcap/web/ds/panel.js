@@ -267,13 +267,13 @@ export function mountControlPanel(host, opts) {
   function choiceOf(k) {
     if (k === "art" && o.art) {
       const labelOf = (v) => o.art.options.find((x) => x.value === v)?.label;
-      return { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), label: "ART FILTER", display: (op) => ({ big: op.label, sub: op.short }), labelOf };
+      return { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), label: "ART FILTER", display: (op) => ({ big: op.label, sub: op.short, icon: false }), labelOf }; // no icon over the name: the centred option shows it
     }
     const t = tile(k);
     const ins = t?.instrument;
     if (k !== "picture" || ins?.kind !== "selector" || !t.available) return null;
     return { state: ins.state, options: ins.options, label: t.label.toUpperCase(),
-      display: ins.display || ((op) => ({ big: op.short || op.label, sub: "" })), labelOf: (v) => ins.options.find((x) => String(x.value) === String(v))?.label };
+      display: (op) => ({ ...(ins.display ? ins.display(op) : { big: op.short || op.label, sub: "" }), icon: false }), labelOf: (v) => ins.options.find((x) => String(x.value) === String(v))?.label };
   }
   /** Wheel of the mode the camera has confirmed (a wish in flight keeps the previous wheel until the camera answers). */
   const wheelOf = (k) => { const c = choiceOf(k); return c ? wheelForLabel(c.labelOf(c.state.confirmed)) : null; };
