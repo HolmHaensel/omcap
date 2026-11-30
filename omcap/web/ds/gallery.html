@@ -132,6 +132,9 @@
     <span class="g-seg" id="connSeg" role="group" aria-label="Sample connection">
       <button data-v="usb" aria-pressed="true">USB</button><button data-v="wifi">Wi-Fi</button>
     </span>
+    <span class="g-seg" id="bodySeg" role="group" aria-label="Sample body (colour instruments)" title="Which precision wheels the body offers">
+      <button data-v="e-m1" aria-pressed="true">E-M1 as tested</button><button data-v="k2">Camera 2 (patched USB)</button><button data-v="sim">Simulated body</button>
+    </span>
     <span class="g-seg" id="devSeg" role="group" aria-label="Sample device">
       <button data-v="desktop" aria-pressed="true">Desktop</button><button data-v="portrait">Phone portrait</button><button data-v="landscape">Phone landscape</button><button data-v="watch">Watch</button>
     </span>
@@ -282,6 +285,12 @@ const states = {
   art: new ValueState(caps.art.values.map((v) => v.value), caps.art.default), // Wi-Fi artfilter; USB untested in ART
   picture: new ValueState(caps.picture.groups.flatMap((g) => g.values.map((v) => v.value)), caps.picture.default), // Picture Mode (colortone)
   colorphase: new ValueState(caps.art.partcolor.steps.map((s) => s.value), caps.art.partcolor.default), // Partial Color, 18 steps
+  // Color Creator (E-M1 manual p.60; Camera 2 USB d0b4 hue 0-29, d0b5 saturation -4..+3) - simulated values here
+  colorcreatorhue: new ValueState(Array.from({ length: caps.color.creator.hues }, (_, i) => String(i)), "5"),
+  colorcreatorsat: new ValueState(Array.from({ length: caps.color.creator.saturation[1] - caps.color.creator.saturation[0] + 1 }, (_, i) => String(caps.color.creator.saturation[0] + i)), "0"),
+  // B&W filter / strength: the E-M1 has no remote property; these two exist only for the "Simulated body" (a body that would report them)
+  monofilter: new ValueState(caps.color.mono.filters.map((n) => n.toLowerCase()), "yellow"),
+  monostrength: new ValueState(["-2", "-1", "0", "1", "2"], "0"),
   record: new ValueState(caps.record.groups.flatMap((g) => g.values.map((v) => v.value)), caps.record.default), // USB d00d
   // Live view zoom (p.56: x3-x14, USB camera write)
   zoom: new ValueState(["1", "3", "5", "7", "10", "14"], "1"),
@@ -389,6 +398,20 @@ function syncShutter() {
 const gateTimer = () => { syncShutter(); driveTimer.gated = caps.modes.gating.no_drive_in.includes(mode); if (driveTimer.gated) driveTimer.cancel(); ucp.render?.(); fullCtl?.render(); };
 const MODES = ["iAuto", "P", "A", "S", "M", "ART", "movie"].map((v) => ({ value: v, label: caps.modes.labels[v], short: { iAuto: "iA", movie: "Mov" }[v] || caps.modes.labels[v] }));
 const modeInfo = () => ({ label: caps.modes.labels[mode], short: MODES.find((m) => m.value === mode).short, state: conn === "wifi" ? "settable" : "readonly" });
+// Precision Color Controls: which wheels the body offers (never invented): Partial Color = `colorphase` (Wi-Fi; USB with the patched
+// firmware, d0b3), Color Creator = USB d0b4/d0b5 with the patched firmware only, Monochrome = no E-M1 property (simulated body only),
+// Color Profile = the app's own software HSL (any connection)
+const hues12 = Array.from({ length: 12 }, (_, i) => ({ name: `${i * 30}°`, hue: i * 30 })); // names are a design question (Figma shows "BLUE")
+const profileValues = Array(12).fill(0);
+let body = "e-m1";
+const wheelsFor = (c, b = body) => {
+  const patched = b !== "e-m1" && (c === "usb" || b === "sim");
+  const w = { profile: { segments: hues12, values: profileValues, min: caps.color.profile.range[0], max: caps.color.profile.range[1], active: 0 } };
+  if (PROPS[c].colorphase || patched) w.partcolor = { state: states.colorphase, segments: caps.art.partcolor.steps.map((s) => ({ name: s.name, hue: s.hue })) };
+  if (patched) w.creator = { hue: { state: states.colorcreatorhue }, sat: { state: states.colorcreatorsat } };
+  if (b === "sim") w.mono = { filter: { state: states.monofilter, segments: caps.color.mono.filters.map((n, i) => ({ name: n, short: caps.color.mono.filters_short[i], hue: { Neutral: null, Yellow: 52, Orange: 28, Red: 0, Green: 140 }[n] })) }, strength: { state: states.monostrength } };
+  return w;
+};
 const tilesFor = (c, m = "M") => [
   { key: "afmode", icon: "s-af", value: "S-AF", label: "AF MODE" },
   { key: "aftarget", icon: "af-single", value: "Single", label: "AF TARGET" },
@@ -408,12 +431,13 @@ const tilesFor = (c, m = "M") => [
         fmt: (s) => pictureVals.find((v) => v.value === s.value)?.short ?? "\u2014",
         instrument: { kind: "selector", state: states.picture, options: pictureVals.map((v) => (v.icon ? { ...v, caption: v.short } : v)),
           groups: pictureGroups, columns: 5, display: (op) => ({ big: op.short, sub: "" }) } },
+  { key: "colorprofile", icon: "color-profile", value: "App", label: "COLOR PROFILE", short: "COLOR PROFILE" },
   { key: "tone", icon: "tone", value: "0", label: "TONE", unavailableAlways: true, reason: "Example of a disabled function: a placeholder, not operable" },
   { key: "face", icon: "face-af", value: "Off", label: "FACE PRIORITY" },
   { key: "stack", icon: "focus-stacking", value: "Off", label: "FOCUS STACKING" },
 ].map((t) => ({ ...t, available: !t.unavailableAlways,
   // unsupported on this connection or in this shooting mode = not shown (index.html FEATURES; fixture modes.gating)
-  unsupported: (c === "wifi" && USB_ONLY.has(t.key)) || (caps.modes.gating.pasm_only.includes(t.key) && !["P", "A", "S", "M"].includes(m))
+  unsupported: (c === "wifi" && USB_ONLY.has(t.key)) || (t.key === "colorprofile" && (!wheelsFor(c).profile || !["P", "A", "S", "M"].includes(m))) || (caps.modes.gating.pasm_only.includes(t.key) && !["P", "A", "S", "M"].includes(m))
     || (t.key === "drive" && caps.modes.gating.no_drive_in.includes(m)) }));
 // Footer (E-M1 manual p.18, p.35/36): record mode is USB only and P/A/S/M only (index.html FEATURES); movie shows the
 // available recording time instead of storable pictures. Sample values.
@@ -435,12 +459,13 @@ const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : nul
 const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
   connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: settableFor(conn, mode), values: valuesFor(conn),
-  timer: driveTimer, modes: MODES, art: { state: states.art, options: artOptions, partColor: { state: states.colorphase, segments: caps.art.partcolor.steps.map((s) => ({ name: s.name, hue: s.hue })) } }, voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
+  timer: driveTimer, modes: MODES, art: { state: states.art, options: artOptions }, wheels: wheelsFor(conn), voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
   onModeApply: (v) => applyMode(v),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel,
   tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: footerFor(conn, mode),
   onPanel: (p) => shell.setPanel(p),
-  onRequest: (k) => simulateCamera(k),
+  // Color Profile is app software (no camera write): the panel kept the values; everything else goes through the simulated camera
+  onRequest: (k, v) => { if (k === "colorprofile") log(`Color Profile segment ${v.segment} = ${v.value} (app software, no camera command)`); else simulateCamera(k); },
   onAction: (a) => log(`panel action "${a}" (gallery: logged only, no camera call)`),
 });
 views.add(ucp.render);
@@ -493,11 +518,17 @@ segButtons($("#connSeg"), (c) => {
   setDriveModel(c);
   setPictureModel(c);
   syncShutter();
-  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), footer: footerFor(c, mode), settable: settableFor(c, mode), art: { state: states.art, options: artOptions, partColor: { state: states.colorphase, segments: caps.art.partcolor.steps.map((s) => ({ name: s.name, hue: s.hue })) } } });
+  ucp.setConnection({ kind: c }, { values: valuesFor(c), tiles: tilesFor(c, mode), footer: footerFor(c, mode), settable: settableFor(c, mode), art: { state: states.art, options: artOptions }, wheels: wheelsFor(c) });
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);
   fullCtl.setMode(modeInfo());
   log(`sample connection ${c} (gallery only)`);
+});
+segButtons($("#bodySeg"), (b) => {
+  body = b;
+  ucp.setMode(caps.modes.labels[mode], settableFor(conn, mode), tilesFor(conn, mode));
+  ucp.setWheels(wheelsFor(conn));
+  log(`sample body ${b}: wheels ${Object.keys(wheelsFor(conn)).join(", ")} (gallery only)`);
 });
 const DEV = { desktop: ["desktop", "landscape"], portrait: ["mobile", "portrait"], landscape: ["mobile", "landscape"], watch: ["watch", "landscape"] };
 segButtons($("#devSeg"), (d) => {
@@ -643,7 +674,6 @@ mountRelative($("#relHost"), { label: "FOCUS · WI-FI", steps: rel.usb.steps, di
 
 // Colour instruments with the E-M1 capability noted
 const C = caps.color;
-const hues12 = Array.from({ length: 12 }, (_, i) => ({ name: `${i * 30}°`, hue: i * 30 })); // names are a design question (Figma shows "BLUE")
 const colorDefs = [
   { kind: "profile", title: "Color Profile", segments: hues12, values: [0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0], active: 8, min: C.profile.range[0], max: C.profile.range[1],
     cap: "Not an E-M1 function: software only (app HSL on captured files)." },

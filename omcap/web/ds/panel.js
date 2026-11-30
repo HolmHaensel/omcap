@@ -9,6 +9,7 @@ import {
   el, icon, stateClass, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort, mountColorRing,
   connectionBadge, actionButton, QCP_PARAMS, ValueState,
 } from "./precision.js";
+import { WHEELS, WHEEL_FOR_TILE, WHEEL_NOTE, wheelForLabel, toggledView, ringSpec, wishFor, wheelPhase } from "./controls.js";
 
 const EXPO = Object.fromEntries(QCP_PARAMS.map((p) => [p.key, p]));
 
@@ -166,14 +167,16 @@ const ROLE_NOTE = {
  *   onPanel(panel): a tab was chosen (the view shell resizes and calls setPanel); without it the panel switches itself
  *   chrome:  true (default) shows brand and connection in the panel header; false inside the app frame, whose header
  *            already carries them (the panel header is then the tabs alone)
- *   art:     {state, options:[{value,label,short,icon}], partColor?: {state, segments:[{name,hue}]}}: the ART filter selector (QCP position 1 in ART; Wi-Fi artfilter)
+ *   art:     {state, options:[{value,label,short,icon}]}: the ART filter selector (QCP position 1 in ART; Wi-Fi artfilter)
+ *   wheels:  capabilities of the Precision Color Controls (controls.js): {partcolor, creator, mono, profile}; an absent entry is
+ *            a function this body or connection does not offer (the container shows a note, never a dead wheel)
  *   timer:   createAppTimer(...) shared with the Full View controls (app countdown, no camera write)
  *   modes:   [{value, label, short}] the camera's shooting modes (Shooting Mode Selector V1.0); onModeApply(value)
  *            over Wi-Fi after the user confirmed; USB: read only
  *   voiceLabel ("Voice" | "Coach"), onRequest(key, value, source), onAction("capture"|"voice"), feedback, detent
  */
 export function mountControlPanel(host, opts) {
-  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, chrome: true, writable: true, settable: [], tiles: [], ...opts };
+  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, chrome: true, writable: true, settable: [], tiles: [], wheels: {}, ...opts };
   o.wb = { options: [], ...o.wb };
   const root = el("section", "qp-panel qp-ucp");
   root.setAttribute("aria-label", "Control panel");
@@ -258,6 +261,63 @@ export function mountControlPanel(host, opts) {
   const slots = () => qcpSlots(o.settable).map((k) => (k === "art" && !o.art ? null : k));
   const tile = (k) => (k === "record" && o.footer?.record) || o.tiles.find((t) => t.key === k);
 
+  // ---- Contextual Precision Control Container: one instrument area for scales, selectors and wheels ----
+  // Selections that can show a wheel: the ART filter and the Picture Mode. What they open comes from controls.js.
+  const viewOf = {};       // key -> "choose" | "adjust" (the selector or the wheel of the chosen mode)
+  const reveal = new Set(); // keys whose newly chosen mode shows its wheel as soon as the camera confirmed it
+  function choiceOf(k) {
+    if (k === "art" && o.art) {
+      const labelOf = (v) => o.art.options.find((x) => x.value === v)?.label;
+      return { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)], columns: 5,
+        label: "ART FILTER", display: (op) => ({ big: op.label, sub: op.short }), labelOf };
+    }
+    const t = tile(k);
+    const ins = t?.instrument;
+    if (k !== "picture" || ins?.kind !== "selector" || !t.available) return null;
+    return { state: ins.state, options: ins.options, groups: ins.groups, columns: ins.columns, label: t.label.toUpperCase(),
+      display: ins.display || ((op) => ({ big: op.short || op.label, sub: "" })), labelOf: (v) => ins.options.find((x) => String(x.value) === String(v))?.label };
+  }
+  /** Wheel kind the selection shows (the tile itself, or the label of the chosen mode), or null. */
+  const wheelOf = (k) => WHEEL_FOR_TILE[k] ?? (choiceOf(k) ? wheelForLabel(choiceOf(k).labelOf(choiceOf(k).state.shown)) : null);
+  const viewFor = (k) => (!wheelOf(k) ? "choose" : k in WHEEL_FOR_TILE ? "adjust" : viewOf[k] ?? "adjust");
+
+  function mountWheel(kind) {
+    const meta = WHEELS[kind];
+    instHost.append(el("div", "qp-active-label", meta.title));
+    const spec = ringSpec(kind, o.wheels);
+    if (!spec) { instHost.append(el("p", "qp-ucp-note", WHEEL_NOTE[kind])); return { render() {}, crown: () => 0, destroy() {} }; }
+    const box = el("div", `qp-wheel qp-wheel-${kind}`);
+    instHost.appendChild(box);
+    let last = JSON.stringify([spec.active, spec.values]);
+    const ring = mountColorRing(box, { ...spec, label: meta.title, phase: wheelPhase(kind, o.wheels), feedback: o.feedback, detent: o.detent,
+      onRequest: (r) => {
+        const w = wishFor(kind, o.wheels, r);
+        if (!w) return;
+        const [key, value, st] = w;
+        if (st) st.request(value);
+        else { o.wheels[kind].values[r.segment] = r.value; o.wheels[kind].active = r.segment; } // software wheel: the app keeps the values
+        o.onRequest?.(key, value, r.source);
+        render();
+      } });
+    return {
+      render() {
+        const s = ringSpec(kind, o.wheels);
+        if (!s) return;
+        const ph = wheelPhase(kind, o.wheels);
+        const k = JSON.stringify([s.active, s.values]);
+        // the camera's value wins once confirmed (readback, another client); a wish in flight is not overwritten
+        if (ph === "confirmed" && k !== last) {
+          last = k;
+          if (s.kind !== "creator" && s.kind !== "profile") ring.setActive(s.active);
+          if (s.kind !== "mono" || !s.noValue) ring.confirm(s.values);
+          if (s.kind === "profile") ring.setActive(s.active);
+        }
+        ring.setPhase(ph);
+      },
+      crown: (d, n) => ring.crown(d, n), destroy() { ring.destroy(); },
+    };
+  }
+
   // ---- instruments (the existing ones; nothing is rebuilt per panel) ----
   function mountInstrument(k) {
     instHost.textContent = "";
@@ -292,38 +352,22 @@ export function mountControlPanel(host, opts) {
         onRequest: (key, v, src) => { o.onRequest?.(key, v, src); render(); } });
     }
     if (k === "mode") return mountModeInstrument();
-    // ART filter (QCP position 1 in ART, SCP tile "art"): icon + name per filter, ART 1-14 and ART BKT as on the camera
-    if (k === "art" && o.art) {
-      if (!can("art")) {
-        instHost.append(el("div", "qp-active-label", "ART FILTER"), el("p", "qp-ucp-note", ROLE_NOTE[valueRole("art", o.settable, o.art.state)]));
-        return { render() {}, crown: () => 0, destroy() {} };
-      }
-      const isPartialColor = () => o.art.options.find((x) => x.value === o.art.state.shown)?.label === "Partial Color";
-      const sel = mountSelector(instHost, { state: o.art.state, options: o.art.options.map((op) => ({ ...op, caption: op.label })), groups: [o.art.options.map((op) => op.value)],
-        columns: 5, label: "ART FILTER", feedback: o.feedback, detent: o.detent,
-        // Partial Color keeps the instrument open: its ring sits below the list and would be hidden by closing
-        onActiveTap: () => { if (!(o.art.partColor && isPartialColor())) api.close(); },
-        display: (op) => ({ big: op.label, sub: op.short }), onRequest: req("art") });
-      // Partial Color (Codex 2026-11-29): one angular ring under the filter list while Partial Color is the filter. The camera's
-      // own list (18 steps, `colorphase` step0-17) decides the segments; the colour names come from the wheel's data.
-      const pc = o.art.partColor;
-      if (!pc) return sel;
-      const box = el("div", "qp-partcolor");
-      instHost.appendChild(box);
-      let ring = null;
-      const phaseOf = () => pc.state.phase;
-      const sync = () => {
-        const want = isPartialColor();
-        box.hidden = !want;
-        if (want && !ring) {
-          ring = mountColorRing(box, { kind: "mono", label: "Partial Color", noValue: true, axis: "angle", active: Math.max(0, pc.state.shownIndex),
-            segments: pc.segments, values: pc.segments.map(() => 0), feedback: o.feedback, detent: o.detent, phase: phaseOf(),
-            onRequest: ({ segment, source }) => { const st = pc.state.stops[segment]; if (!st) return; pc.state.request(st.value); o.onRequest?.("colorphase", st.value, source); render(); } });
-        } else if (!want && ring) { ring.destroy(); ring = null; }
-        if (ring) { ring.setActive(Math.max(0, pc.state.shownIndex)); ring.setPhase(phaseOf()); }
-      };
-      sync();
-      return { render() { sel.render(); sync(); }, crown: (d, n) => (ring ? ring.crown(d, n) : sel.crown(d, n)), destroy() { ring?.destroy(); sel.destroy(); } };
+    // ART filter (QCP position 1 in ART) and Picture Mode (SCP): one selector that can reveal a wheel (Select -> Reveal -> Adjust)
+    if (k === "art" && o.art && !can("art")) {
+      instHost.append(el("div", "qp-active-label", "ART FILTER"), el("p", "qp-ucp-note", ROLE_NOTE[valueRole("art", o.settable, o.art.state)]));
+      return { render() {}, crown: () => 0, destroy() {} };
+    }
+    if (k in WHEEL_FOR_TILE) return mountWheel(WHEEL_FOR_TILE[k]);
+    const ch = choiceOf(k);
+    if (ch) {
+      const wk = wheelOf(k);
+      if (wk && viewFor(k) === "adjust") return mountWheel(wk);
+      return mountSelector(instHost, { state: ch.state, options: ch.options, groups: ch.groups, columns: ch.columns, label: ch.label, feedback: o.feedback,
+        detent: o.detent, display: ch.display,
+        // Re-selecting the active mode opens its wheel again; a mode without one closes as before
+        onActiveTap: () => { if (wk) { viewOf[k] = "adjust"; render(); } else api.close(); },
+        // A choice that has a wheel reveals it once the camera confirmed it (the wheel acts on the camera's real mode)
+        onRequest: (v, src) => { if (wheelForLabel(ch.labelOf(ch.state.shown))) reveal.add(k); else reveal.delete(k); o.onRequest?.(k, v, src); render(); } });
     }
     const t = tile(k);
     const ins = t?.instrument;
@@ -365,7 +409,7 @@ export function mountControlPanel(host, opts) {
   }
 
   function showInstrument() {
-    const want = active ? `${active}:${(active in EXPO || active === "wb" || active === "art") && !can(active)}:${o.panel}` : "";
+    const want = active ? `${active}:${(active in EXPO || active === "wb" || active === "art") && !can(active)}:${o.panel}:${viewFor(active)}:${wheelOf(active) ?? ""}` : "";
     if (shown?.id === want) { shown.api.render(); return; }
     shown?.api.destroy();
     shown = null;
@@ -440,6 +484,13 @@ export function mountControlPanel(host, opts) {
     root.dataset.panel = o.panel;
     syncWrite();
     root.dataset.instrument = active ? "open" : "closed";
+    for (const k of [...reveal]) {
+      const ch = k === active ? choiceOf(k) : null;
+      if (!ch || ch.state.phase === "failed") { reveal.delete(k); continue; }
+      if (ch.state.phase !== "confirmed") continue;
+      reveal.delete(k);
+      if (wheelForLabel(ch.labelOf(ch.state.shown))) viewOf[k] = "adjust";
+    }
     for (const [p, b] of Object.entries(tabBtn)) {
       b.setAttribute("aria-selected", String(p === o.panel));
       b.classList.toggle("selected", p === o.panel);
@@ -573,10 +624,17 @@ export function mountControlPanel(host, opts) {
      *  open item closes it again (the overview stays). */
     open(k) {
       if (o.panel === "qcp") { if (!slots().includes(k)) return; lastQcp = k; }
-      else if (active === k) { api.close(); return; }
+      if (active === k) {
+        // The open item again: a selection with a wheel switches between its wheel and its selector
+        const next = toggledView(k in WHEEL_FOR_TILE ? null : wheelOf(k), viewFor(k));
+        if (next) { viewOf[k] = next; render(); return; }
+        if (o.panel === "scp") { api.close(); return; }
+      } else delete viewOf[k];            // a freshly opened selection shows the control of its current mode
       active = k;
       render();
     },
+    /** New capability set of the colour wheels (body, connection or mode changed). */
+    setWheels(w) { o.wheels = w; shown?.api.destroy(); shown = null; render(); },
     /** The open instrument is rebuilt (its value list changed, e.g. the shutter list after a mode change). */
     refreshInstrument() { shown?.api.destroy(); shown = null; render(); },
     /** SCP: close the instrument, the overview stays. QCP: nothing to close (one position is always open). */
