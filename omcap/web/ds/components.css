@@ -446,12 +446,12 @@
   width: var(--qp-touch); height: var(--qp-touch-min); border: 0; background: none; color: var(--qp-muted); font: 400 24px/1 var(--qp-font); cursor: pointer; }
 .qp-app[data-device="watch"] .qp-shell[data-view="panel"] .qp-side { padding-top: var(--qp-touch-min); }
 
-/* Partial Color ring under the ART filter list (one angular control, no value, name in the centre) */
-.qp-partcolor { display: grid; place-items: center; padding-top: 12px; }
-.qp-partcolor[hidden] { display: none; }
-.qp-partcolor .qp-color { width: min(260px, 100%); }
-.qp-partcolor .qp-color-name { font: 300 22px/1.2 var(--qp-font); letter-spacing: 0; color: var(--qp-text); text-transform: none; }
-.qp-partcolor .qp-color-value, .qp-partcolor .qp-color-axis { display: none; }
+/* Precision wheels in the instrument area (Contextual Precision Control Container): the wheel replaces the selector/scale, never sits beside it */
+.qp-wheel { display: grid; place-items: center; padding-top: 12px; }
+.qp-wheel .qp-color { width: min(260px, 100%); }
+/* Partial Color: one angular control, no value, the colour name in the centre */
+.qp-wheel-partcolor .qp-color-name { font: 300 22px/1.2 var(--qp-font); letter-spacing: 0; color: var(--qp-text); text-transform: none; }
+.qp-wheel-partcolor .qp-color-value, .qp-wheel-partcolor .qp-color-axis { display: none; }
 .qp-ucp-insthost:has(> .qp-ucp-back) > .qp-active-label, .qp-ucp-insthost:has(> .qp-ucp-back) .qp-selector-head > .qp-active-label { padding-inline: var(--qp-touch-min); }
 .qp-ucp-insthost:has(> .qp-ucp-back) > .qp-ucp-note { padding-inline: var(--qp-touch-min); }
 
