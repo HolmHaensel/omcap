@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Playback single-frame view: integrated the Looks & HSL color wheel editor directly into the viewer (side panel + synchronized zoom/swipe before/after divider over the picture, inline preview for card shots via `POST /api/hsl/preview`, auto-save of the original on Apply, and opening local files in the viewer from **On the computer**) (REQ-I01, REQ-I04).
 - Looks and HSL color wheel editor, stage 1 (REQ-I01, REQ-I04): look cards with server thumbnails, intensity blend (`0–100%`), 12-sector OM-style color wheel (H/S/L `−7…+7`, All mode; scope intentionally widened to include Undo/Redo and an LCh color eyedropper), `COLOR1–3` computer slots and user looks ("My looks") stored on the computer (`POST /api/hsl/looks`, `POST /api/hsl/slots`), fast downscaled server preview (`POST /api/hsl/preview`), and RAW "Brightness like camera JPG" option (`auto_bright`). Offline-tested; editor camera test pending.
 
 ## 0.8.2 – 2026-11-30

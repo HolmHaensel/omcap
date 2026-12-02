@@ -288,8 +288,8 @@ Over USB at 1024×768 the webcam gets the full 30 fps.
 ## HSL color profiles
 
 Modelled on the PEN-F front-dial COLOR mode (12 sectors, hue/saturation/lightness −7…+7, three profile slots),
-applied on the computer to ORF or JPG files. In the app (stage 1): **HSL** button in the single-frame view of Playback
-or under **On the computer** opens the Looks & HSL color wheel editor (`COLOR1–3` slots and own looks are stored by the app on the computer, not in the camera). On the command line
+applied on the computer to ORF or JPG files. In the app (stage 1): **HSL** in the single-frame view of Playback
+or under **On the computer** opens the Looks & HSL color wheel editor directly beside the picture with a synced before/after divider (`COLOR1–3` slots and own looks are stored by the app on the computer, not in the camera). On the command line
 (needs `pip install ".[film]"`):
 
 ```sh

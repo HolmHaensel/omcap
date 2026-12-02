@@ -6,6 +6,7 @@
 The connection (USB or Wi-Fi) is chosen on the start screen.
 """
 import argparse
+import base64
 import collections
 import contextlib
 import errno
@@ -1406,32 +1407,68 @@ def hsl_presets_payload():
     }
 
 
-def hsl_preview(name, profile, max_width=960, intensity=1.0, auto_bright=False):
-    """Render a downscaled JPEG preview of an image in captures/ with the given HSL profile."""
+def _hsl_decode_inline(image, max_width, hsl):
+    s = str(image)
+    if "," in s and s.startswith("data:"):
+        s = s.split(",", 1)[1]
+    if len(s) > 12_000_000:
+        raise ValueError("Preview image too large")
+    raw_bytes = base64.b64decode(s)
+    import imageio.v2 as imageio
+    import numpy as np
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(raw_bytes)) as im:
+            if im.width * im.height > 30_000_000:
+                raise ValueError("Preview image too many pixels")
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            if max(im.size) > max_width:
+                im.thumbnail((max_width, max_width))
+            return np.asarray(im, dtype=np.float32) / np.float32(255.0)
+    except ImportError:
+        img = np.asarray(imageio.imread(io.BytesIO(raw_bytes)))[..., :3]
+        if img.shape[0] * img.shape[1] > 30_000_000:
+            raise ValueError("Preview image too many pixels")
+        rgb = img.astype(np.float32) / np.float32(255.0)
+        return hsl._resize_max_width(rgb, max_width)
+
+
+def hsl_preview(name=None, profile=None, max_width=960, intensity=1.0, auto_bright=False, image=None):
+    """Render a downscaled JPEG preview in memory (writes nothing to disk).
+
+    Source is either a file in captures/ (name) or an inline base64 JPEG (image, for shots still on the camera).
+    """
     hsl = _hsl_module()
-    src = capture_path(name)
     prof = _resolve_hsl_profile(hsl, profile)
     mw = max(64, min(1600, int(max_width or 960)))
     k = _clamp01(intensity)
     ab = bool(auto_bright)
-    st_mtime = os.stat(src).st_mtime_ns
-    key = (src, st_mtime, mw, ab)
     import imageio.v2 as imageio
-    with hsl_lock:
-        rgb = _hsl_preview_cache.get(key)
-        if rgb is None:
-            for ckey, crgb in reversed(_hsl_preview_cache.items()):
-                if ckey[0] == src and ckey[1] == st_mtime and ckey[3] == ab and ckey[2] >= mw:
-                    rgb = hsl._resize_max_width(crgb, mw)
-                    break
-        if rgb is None:
-            rgb, _ = hsl.read_preview_source(src, max_width=mw, auto_bright=ab)
-            _hsl_preview_cache[key] = rgb
-            while len(_hsl_preview_cache) > _HSL_CACHE_MAX:
-                _hsl_preview_cache.popitem(last=False)
-        elif key in _hsl_preview_cache:
-            _hsl_preview_cache.move_to_end(key)
-        u8 = hsl.render_preview(rgb, prof, intensity=k)
+    if name:
+        src = capture_path(name)
+        st_mtime = os.stat(src).st_mtime_ns
+        key = (src, st_mtime, mw, ab)
+        with hsl_lock:
+            rgb = _hsl_preview_cache.get(key)
+            if rgb is None:
+                for ckey, crgb in reversed(_hsl_preview_cache.items()):
+                    if ckey[0] == src and ckey[1] == st_mtime and ckey[3] == ab and ckey[2] >= mw:
+                        rgb = hsl._resize_max_width(crgb, mw)
+                        break
+            if rgb is None:
+                rgb, _ = hsl.read_preview_source(src, max_width=mw, auto_bright=ab)
+                _hsl_preview_cache[key] = rgb
+                while len(_hsl_preview_cache) > _HSL_CACHE_MAX:
+                    _hsl_preview_cache.popitem(last=False)
+            elif key in _hsl_preview_cache:
+                _hsl_preview_cache.move_to_end(key)
+            u8 = hsl.render_preview(rgb, prof, intensity=k)
+    elif image:
+        with hsl_lock:
+            rgb = _hsl_decode_inline(image, mw, hsl)
+            u8 = hsl.render_preview(rgb, prof, intensity=k)
+    else:
+        raise ValueError("Need name or image for HSL preview")
     buf = io.BytesIO()
     imageio.imwrite(buf, u8, format="JPEG", quality=85)
     return buf.getvalue()
@@ -2044,10 +2081,11 @@ class Handler(BaseHTTPRequestHandler):
         try:
             b = self._body()
             if self.path == "/api/hsl/preview":
-                jpg = hsl_preview(b["name"], b.get("profile"),
-                                  max_width=b.get("max_width", 960),
+                jpg = hsl_preview(b.get("name"), b.get("profile"),
+                                  max_width=b.get("max_width") or b.get("max_px") or 960,
                                   intensity=b.get("intensity", 1.0),
-                                  auto_bright=bool(b.get("auto_bright", False)))
+                                  auto_bright=bool(b.get("auto_bright", False)),
+                                  image=b.get("image"))
                 return self._send(jpg, "image/jpeg")
             extra = self._action(self.path, b)
             if extra is False:

@@ -1,4 +1,5 @@
 """Server-side HSL (omcap.server hsl_apply and the HTTP routes) with synthetic images only."""
+import base64
 import json
 import os
 import tempfile
@@ -96,6 +97,22 @@ class HslWebTests(unittest.TestCase):
             "intensity": 0.8, "max_width": 64,
         })
         self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+
+    def test_preview_local_and_inline_writes_nothing(self):
+        code, b = self.call("/api/hsl/preview", {
+            "name": "a.jpg", "profile": "Neutral", "max_width": 64
+        })
+        self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+        self.assertFalse(os.path.exists(server.HSL_OUT))  # preview never writes to out/hsl
+        with open(os.path.join(server.CAPTURES, "a.jpg"), "rb") as f:
+            data_url = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode("ascii")
+        code, b2 = self.call("/api/hsl/preview", {
+            "image": data_url, "profile": "Teal & orange", "intensity": 0.7, "max_width": 64
+        })
+        self.assertEqual((code, b2[:2]), (200, b"\xff\xd8"))
+        self.assertFalse(os.path.exists(server.HSL_OUT))
+        code, _ = self.call("/api/hsl/preview", {"profile": "Neutral"})
+        self.assertEqual(code, 502)
 
     def test_my_looks_and_slots(self):
         p = {"name": "Sunset", "sectors": {"orange": {"h": 1, "s": 4, "l": 1}}}
