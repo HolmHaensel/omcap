@@ -70,7 +70,8 @@ More in [Start and stop](#start-and-stop).
 | Electric Zoom (power zoom lenses, e.g. 14–42 EZ) | 🟡 | – (display focal length only 🟡) |
 | Tap to focus on the 9×9 AF grid | ✅ | ✅ |
 | AF Area, focus ring, Focus Stacking, level gauge | – | ✅ |
-| Star AF (live star-size aid) | 🟡 | ✅ |
+| Star AF (live star-size aid, HFR tone by ear) | 🟡 | ✅ |
+| Focus distance and depth of field of a shot (Overall display, read-only) | 🟡 | ✅ |
 | Auto Star AF with Focus Lock | – | ✅ |
 | Take picture, Press halfway, self-timer, BULB/LIVE TIME/LIVECOMP | ✅ | ✅ |
 | Movie recording | ✅ | ✅ |
