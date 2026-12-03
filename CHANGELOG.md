@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Windows and E-M1 Mark II code from PR #6 (bobczan), taken without its interface part, **Windows and Mark II not tested by us** (no Windows PC, no Mark II). E-M1 Mark I over USB on macOS camera-tested 2026-12-03 (body 1, firmware 4.6, read-only then live view with `--allow-write`): detection, connect 1.9 s, reading settings, live view 23 fps with 230 of 230 complete frames; Wi-Fi not tested: own PTP layer is the USB backend on Windows (libusb via `libusb-package`), model name probe only on Windows, `killall ptpcamerad` only on macOS, UTF-8 file I/O, local port not reused on Windows, OM Workspace path and launcher on Windows (`Popen`, no wait), `parse_capacity` ignores the 0xFFFFFFFF sentinel, `trim_jpeg` drops the Mark II "AddIndex" tail from live view frames (short tail only), more PIDs to try (0x0135, 0x0136, 0x012F, 0x0131; reported, not tested). Changed from the PR after review: Wi-Fi `props()` never switches the camera mode by itself (Mark I also answers 520 in mode "shutter"), the Windows probe is skipped while our own session holds the camera, mass-storage PID 0x012E left out (REQ-G06, REQ-G07, REQ-G08).
+
 ## 0.8.2 – 2026-11-30
 
 - Playback **Overall display**: focus distance and depth of field of the shot, read from the Olympus MakerNote FocusInfo (`0x2050`, tag `0x0305`, centimetres; infinity shown as ∞, then the near limit is the hyperfocal distance; values under 1 m in cm) with the shot's focal length and aperture (circle of confusion 0.015 mm, as ExifTool). Read-only, same on USB and Wi-Fi; not shown when the lens records no distance (REQ-F75).

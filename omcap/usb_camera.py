@@ -8,15 +8,17 @@ The values were determined on the real camera:
   d00c  AF mode: 33024 All, 33025 Single, 33026 Group (3x3), 33027 Small
   d051  AF field 1..81, row by row from top left; for Group the centre of the block
 """
+import os
 import re
 import subprocess
+import sys
 import threading
 import time
 
 from .color_names import CC_HUE_NAMES, CC_SAT_NAMES, COLORPHASE_NAMES
 from .camera import CameraError, WriteBlocked
 from .ptp import (LOUPE_X_GAIN, LOUPE_MOVES, LOUPE_OFF, LOUPE_ON, LOUPE_RATIOS, OP_LOUPE_MOVE, OP_LOUPE_POINT,
-                  loupe_grid, loupe_point)
+                  loupe_grid, loupe_point, trim_jpeg)
 
 
 def _check_usb_path(path):
@@ -135,13 +137,27 @@ def _gp():
 
 
 def detect_name():
-    """Name of the first camera on USB according to libgphoto2 (e.g. "Olympus E-M1") or None.
+    """Name of the first camera on USB, or None.
 
-    Does not claim the camera.
+    libgphoto2 answers first when it is installed (macOS, Linux). On Windows there is no libgphoto2, so the
+    own libusb layer enumerates the Olympus vendor id instead - otherwise the start screen said "not found"
+    for a camera the app can drive (E-M1 Mark II, Windows, 2026-11-24).
+
+    Does not claim the camera on macOS and Linux (libgphoto2 only lists). On Windows the fallback opens a short
+    PTP session, so callers must not use it while their own session holds the camera.
     """
     try:
         found = _gp().Camera.autodetect()
-        return found.get_name(0) if found.count() > 0 else None
+        name = found.get_name(0) if found.count() > 0 else None
+        if name:
+            return name
+    except Exception:
+        pass
+    if os.name != "nt":
+        return None  # the probe claims the camera (and kills ptpcamerad on macOS): Windows only
+    try:
+        from . import ptp
+        return ptp.usb_model_name()
     except Exception:
         return None
 
@@ -445,7 +461,10 @@ class UsbLive:
         claims the bus, which blocked other apps - but a quiet check every 2 s without claiming the camera, and a
         rebuild once it is back. Camera there but the rebuild fails: wait 5, 10, 20 ... 60 s before the next try.
         Returns True when a rebuild was tried (the failure count starts again)."""
-        if detect_name() is None:
+        # Windows: the probe opens a session and cannot claim a camera our own session still holds, so it would
+        # call a live camera "gone". Only probe once the session is given up.
+        held = os.name == "nt" and not self.camera.gone
+        if not held and detect_name() is None:
             if not self.camera.gone:
                 print("USB: camera gone, waiting for it (cable, power, USB menu)", flush=True)
                 # give up the dead session now, while the camera is away: a handle still open on the vanished
@@ -604,8 +623,10 @@ class UsbCamera:
         self._reset_focal_cache()
         error = None
         for _ in range(tries):
-            # The macOS service ptpcamerad claims the camera as soon as it is plugged in.
-            subprocess.run(["killall", "-9", "ptpcamerad"], capture_output=True)
+            # The macOS service ptpcamerad claims the camera as soon as it is plugged in. Windows has no
+            # killall, and calling it aborted every USB connect there (E-M1 Mark II, 2026-11-24).
+            if sys.platform == "darwin":
+                subprocess.run(["killall", "-9", "ptpcamerad"], capture_output=True)
             try:
                 self._c.init()
                 self._c.get_single_config("d00c")  # session fully established?
@@ -1016,6 +1037,7 @@ class UsbCamera:
             try:
                 f = self._c.capture_preview()
                 data = bytes(memoryview(f.get_data_and_size()))
+                data = trim_jpeg(data) if data[:2] == b"\xff\xd8" else data
                 # no valid images during and right after shooting
                 ok = data[:2] == b"\xff\xd8" and b"\xff\xd9" in data[-64:]
                 self.lv_reason = None if ok else "incomplete JPEG (%d bytes)" % len(data)

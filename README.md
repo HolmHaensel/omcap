@@ -94,7 +94,7 @@ setting the shooting mode and Electric Zoom (`0x948D` absent; current focal leng
 no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only
 when the firmware exposes their properties; stock bodies hide them.
 
-**Planned:** Mac app with a menu bar icon, Windows over Wi-Fi, movie settings over USB, subject detection
+**Planned:** Mac app with a menu bar icon, Windows tested on a real PC, movie settings over USB, subject detection
 (face/eye) and film looks. Wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discussions).
 
 ## Why this project
@@ -145,14 +145,14 @@ Measured with the E-M1 Mark I (firmware 4.6), a Mac and about 2950 pictures on t
 | | Wi-Fi | USB |
 |---|---|---|
 | Camera | OM-D E-M1 Mark I (tested: firmware 4.6) | same |
-| Computer | macOS (tested), Python 3.9 or newer; Linux and Windows should work (not tested) | macOS (tested); Linux over libgphoto2 (not tested); not Windows |
+| Computer | macOS (tested), Python 3.9 or newer; Linux and Windows should work (not tested) | macOS (tested); Linux over libgphoto2 (not tested); Windows through the own PTP layer (code from PR #6, reported on an E-M1 Mark II, not tested by us) |
 | Extra software | none (Python standard library only) | `pip install ".[usb]"` (gphoto2 package with libgphoto2 and libusb) |
 | Connection | the camera's own Wi-Fi | USB cable |
 
 
 ## Start and stop
 
-**Start:** double-click `E-M1 Capture.command` (macOS) or `E-M1 Capture.bat` (Windows, Wi-Fi only, not tested).
+**Start:** double-click `E-M1 Capture.command` (macOS) or `E-M1 Capture.bat` (Windows, not tested by us; Wi-Fi and USB, USB reported on an E-M1 Mark II).
 Or in the Terminal (Linux too):
 
 ```sh
