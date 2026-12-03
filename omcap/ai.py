@@ -17,6 +17,7 @@ import io
 import json
 import math
 import os
+import struct
 import threading
 import time
 
@@ -79,18 +80,82 @@ def sigma_for_iso(iso, strength=0.5):
     return round(max(1.0, min(50.0, sigma)), 2)
 
 
+def _read_tiff_iso(data):
+    """Read ISOSpeedRatings (0x8827) from TIFF/ORF headers (II\\x2a\\x00, Olympus IIRO, MM\\x00\\x2a)."""
+    if len(data) < 16:
+        return None
+    if data[:2] == b"II" and data[2:4] in (b"\x2a\x00", b"RO"):
+        endian = "<"
+    elif data[:4] == b"MM\x00\x2a":
+        endian = ">"
+    else:
+        return None
+    ifd0_off = struct.unpack_from(endian + "I", data, 4)[0]
+
+    def _scan_ifd(off):
+        if off <= 0 or off + 2 > len(data):
+            return {}
+        n = struct.unpack_from(endian + "H", data, off)[0]
+        tags = {}
+        pos = off + 2
+        for _ in range(min(n, 256)):
+            if pos + 12 > len(data):
+                break
+            tag, typ, cnt = struct.unpack_from(endian + "HHI", data, pos)
+            val_bytes = data[pos + 8:pos + 12]
+            tags[tag] = (typ, cnt, val_bytes)
+            pos += 12
+        return tags
+
+    def _int_val(entry):
+        typ, cnt, vb = entry
+        if cnt < 1:
+            return None
+        if typ == 3:  # SHORT
+            if cnt <= 2:
+                return struct.unpack_from(endian + "H", vb, 0)[0]
+            off = struct.unpack_from(endian + "I", vb, 0)[0]
+            if off + 2 <= len(data):
+                return struct.unpack_from(endian + "H", data, off)[0]
+        elif typ == 4:  # LONG
+            if cnt == 1:
+                return struct.unpack_from(endian + "I", vb, 0)[0]
+            off = struct.unpack_from(endian + "I", vb, 0)[0]
+            if off + 4 <= len(data):
+                return struct.unpack_from(endian + "I", data, off)[0]
+        return None
+
+    ifd0 = _scan_ifd(ifd0_off)
+    if 0x8827 in ifd0:
+        iso = _int_val(ifd0[0x8827])
+        if iso and iso > 0:
+            return int(iso)
+    if 0x8769 in ifd0:
+        exif_off = _int_val(ifd0[0x8769])
+        if exif_off:
+            exif_ifd = _scan_ifd(exif_off)
+            if 0x8827 in exif_ifd:
+                iso = _int_val(exif_ifd[0x8827])
+                if iso and iso > 0:
+                    return int(iso)
+    return None
+
+
 def read_iso_from_file(path):
     """Best-effort ISO readout from EXIF of a local JPG or ORF file, else None."""
     try:
         with open(path, "rb") as f:
             head = f.read(256 * 1024)
+        iso = _read_tiff_iso(head)
+        if iso:
+            return iso
         info = exif_mod.picture_info(head) or {}
         iso = info.get("iso")
         if isinstance(iso, (int, float)) and iso > 0:
             return int(iso)
         if isinstance(iso, str) and iso.isdigit():
             return int(iso)
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, struct.error):
         pass
     return None
 
@@ -129,9 +194,11 @@ def _get_session(model_path):
     with _sess_lock:
         if key not in _sess_cache:
             sess = ort.InferenceSession(model_path, providers=providers)
-            inp_name = sess.get_inputs()[0].name
+            inp = sess.get_inputs()[0]
+            inp_name = inp.name
+            inp_dtype = np.float16 if "float16" in (inp.type or "") else np.float32
             active = sess.get_providers()[0] if sess.get_providers() else "CPUExecutionProvider"
-            _sess_cache[key] = (sess, inp_name, active)
+            _sess_cache[key] = (sess, inp_name, inp_dtype, active)
         return _sess_cache[key]
 
 
@@ -182,13 +249,13 @@ def _pad_to_mult(arr, mult=8):
     return np.pad(arr, ((0, ph), (0, pw), (0, 0)), mode="reflect"), h, w
 
 
-def _run_drunet_tile(sess, inp_name, tile_rgb, sigma_255):
+def _run_drunet_tile(sess, inp_name, inp_dtype, tile_rgb, sigma_255):
     padded, h, w = _pad_to_mult(tile_rgb, 8)
     ph, pw = padded.shape[:2]
-    nchw = np.empty((1, 4, ph, pw), dtype=np.float32)
-    nchw[0, :3] = np.transpose(padded, (2, 0, 1))
-    nchw[0, 3].fill(np.float32(sigma_255 / 255.0))
-    out = sess.run(None, {inp_name: nchw})[0][0]
+    nchw = np.empty((1, 4, ph, pw), dtype=inp_dtype)
+    nchw[0, :3] = np.transpose(padded, (2, 0, 1)).astype(inp_dtype, copy=False)
+    nchw[0, 3].fill(inp_dtype(sigma_255 / 255.0))
+    out = sess.run(None, {inp_name: nchw})[0][0].astype(np.float32, copy=False)
     out_hwc = np.transpose(out, (1, 2, 0))[:h, :w, :]
     return np.clip(out_hwc, 0.0, 1.0)
 
@@ -266,8 +333,8 @@ def denoise_rgb(rgb, sigma_255, models_dir=None, engine="auto"):
         return rgb, "none"
     drunet_path = _find_model(models_dir, DRUNET_NAMES) if engine in ("auto", "drunet") else None
     if drunet_path and _ort_module() is not None:
-        sess, inp_name, active = _get_session(drunet_path)
-        out = _tiled_apply(rgb, lambda tile: _run_drunet_tile(sess, inp_name, tile, sigma_255), tile_size=512, overlap=32, scale=1)
+        sess, inp_name, inp_dtype, active = _get_session(drunet_path)
+        out = _tiled_apply(rgb, lambda tile: _run_drunet_tile(sess, inp_name, inp_dtype, tile, sigma_255), tile_size=512, overlap=32, scale=1)
         label = "drunet (CoreML)" if "CoreML" in active else "drunet (CPU)"
         return out, label
     if engine == "drunet":
@@ -275,9 +342,9 @@ def denoise_rgb(rgb, sigma_255, models_dir=None, engine="auto"):
     return _fast_denoise_rgb(rgb, sigma_255), "fast"
 
 
-def _run_upscale_tile(sess, inp_name, tile_rgb):
-    nchw = np.transpose(tile_rgb, (2, 0, 1))[None, ...].astype(np.float32)
-    out = sess.run(None, {inp_name: nchw})[0][0]
+def _run_upscale_tile(sess, inp_name, inp_dtype, tile_rgb):
+    nchw = np.transpose(tile_rgb, (2, 0, 1))[None, ...].astype(inp_dtype, copy=False)
+    out = sess.run(None, {inp_name: nchw})[0][0].astype(np.float32, copy=False)
     return np.clip(np.transpose(out, (1, 2, 0)), 0.0, 1.0)
 
 
@@ -290,11 +357,11 @@ def upscale_rgb(rgb, scale=2, models_dir=None, engine="auto"):
         return rgb, "none"
     up_path = _find_model(models_dir, UPSCALE_NAMES) if engine in ("auto", "onnx") else None
     if up_path and _ort_module() is not None:
-        sess, inp_name, active = _get_session(up_path)
+        sess, inp_name, inp_dtype, active = _get_session(up_path)
         cur = rgb
         passes = 1 if scale == 2 else 2
         for _ in range(passes):
-            cur = _tiled_apply(cur, lambda t: _run_upscale_tile(sess, inp_name, t), tile_size=256, overlap=16, scale=2)
+            cur = _tiled_apply(cur, lambda t: _run_upscale_tile(sess, inp_name, inp_dtype, t), tile_size=256, overlap=16, scale=2)
         label = "onnx (CoreML)" if "CoreML" in active else "onnx (CPU)"
         return cur, label
     if engine == "onnx":
@@ -332,10 +399,11 @@ def process_preview(src, max_width=960, denoise=True, strength=0.5, scale=1, iso
     if denoise and sigma > 0.0:
         rgb, _ = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
     if int(scale) > 1:
-        # For preview, upscale a capped view so interactive compare stays responsive
-        cap_w = max(64, int(max_width) // int(scale))
+        # Keep preview crisp (avoid crushing 4x down to 240 px before upscaling) while capping output <= 1920 px
+        sc = int(scale)
+        cap_w = max(64, min(rgb.shape[1], max_width if sc == 2 else min(max_width, 480)))
         small = _resize_max_width(rgb, cap_w) if rgb.shape[1] > cap_w else rgb
-        rgb, _ = upscale_rgb(small, scale=int(scale), models_dir=models_dir, engine=engine)
+        rgb, _ = upscale_rgb(small, scale=sc, models_dir=models_dir, engine=engine)
     buf = io.BytesIO()
     Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8)).save(buf, format="JPEG", quality=88)
     return buf.getvalue()
@@ -361,8 +429,9 @@ def process_image(path, out_dir, denoise=True, strength=0.5, scale=1, iso=None, 
         rgb, u_eng = upscale_rgb(rgb, scale=scale, models_dir=models_dir, engine=engine)
 
     os.makedirs(out_dir, exist_ok=True)
-    stem = os.path.splitext(os.path.basename(path))[0]
-    tags = []
+    stem, raw_ext = os.path.splitext(os.path.basename(path))
+    ext_tag = raw_ext.lstrip(".").lower()
+    tags = [ext_tag] if ext_tag else []
     if denoise and sigma > 0.0:
         tags.append("dn")
     if scale > 1:
@@ -406,6 +475,10 @@ def main(argv=None):
     p.add_argument("--iso", type=int, default=None, help="Override ISO for E-M1 noise profile")
     p.add_argument("--tiff", action="store_true", help="Also write 16-bit TIFF for RAW inputs")
     a = p.parse_args(argv)
+    out_real = os.path.realpath(a.out)
+    in_dir = os.path.realpath(os.path.dirname(os.path.abspath(a.input)))
+    if out_real == in_dir or os.path.basename(out_real).lower() == "captures":
+        p.error("--out must not be captures/ or the input file's directory")
     res = process_image(
         a.input, a.out, denoise=not a.no_denoise, strength=a.strength / 100.0,
         scale=a.scale, iso=a.iso, tiff=a.tiff, models_dir=a.models_dir,

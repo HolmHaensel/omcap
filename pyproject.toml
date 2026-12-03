@@ -26,7 +26,7 @@ develop = ["rawpy", "numpy", "opencv-python"]
 # Software HSL colour profiles (omcap.hsl)
 film = ["numpy", "rawpy", "imageio"]
 # Computer-side AI Denoise (DRUNet ONNX) and Upscaler (omcap.ai)
-ai = ["numpy", "Pillow", "onnxruntime>=1.16"]
+ai = ["numpy", "Pillow", "rawpy", "imageio", "onnxruntime>=1.16"]
 
 [project.scripts]
 em1-capture = "omcap.server:main"

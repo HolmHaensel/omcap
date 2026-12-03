@@ -4,6 +4,7 @@ import http.client
 import io
 import json
 import os
+import struct
 import tempfile
 import threading
 import unittest
@@ -11,7 +12,13 @@ from http.server import ThreadingHTTPServer
 from unittest import mock
 
 import numpy as np
-from PIL import Image
+
+try:
+    from PIL import Image
+    HAVE_PIL = True
+except ImportError:
+    Image = None
+    HAVE_PIL = False
 
 from omcap import ai, mcp_server, server
 from tests.web_path import HTML_PATH
@@ -49,6 +56,30 @@ class TestAiCore(unittest.TestCase):
         self.assertGreater(ai.sigma_for_iso(1600, 1.0), s1600)
         self.assertLessEqual(ai.sigma_for_iso(25600, 1.0), 50.0)
 
+    def test_read_iso_from_olympus_orf_header(self):
+        # Minimal little-endian Olympus IIRO ORF: IFD0 at 8 -> ExifIFD (0x8769) at 26 -> ISO (0x8827) = 3200
+        hdr = b"IIRO" + struct.pack("<I", 8)
+        ifd0 = struct.pack("<H", 1) + struct.pack("<HHII", 0x8769, 4, 1, 26) + struct.pack("<I", 0)
+        exif_ifd = struct.pack("<H", 1) + struct.pack("<HHIHH", 0x8827, 3, 1, 3200, 0) + struct.pack("<I", 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "PB010001.ORF")
+            with open(p, "wb") as f:
+                f.write(hdr + ifd0 + exif_ifd)
+            self.assertEqual(ai.read_iso_from_file(p), 3200)
+
+    def test_cli_refuses_captures_or_input_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "PB010001.JPG")
+            with open(p, "wb") as f:
+                f.write(b"\xff\xd8\xff\xd9")
+            with self.assertRaises(SystemExit):
+                ai.main([p, "--out", tmp])
+            cap = os.path.join(tmp, "captures")
+            os.makedirs(cap, exist_ok=True)
+            with self.assertRaises(SystemExit):
+                ai.main([p, "--out", cap])
+
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow")
     def test_fast_denoise_and_lanczos_upscale_preserve_shapes(self):
         rng = np.random.default_rng(42)
         rgb = np.clip(0.5 + rng.normal(0, 0.08, (64, 80, 3)), 0, 1).astype(np.float32)
@@ -69,6 +100,7 @@ class TestAiCore(unittest.TestCase):
         self.assertTrue(np.allclose(out, rgb, atol=1e-4))
 
 
+@unittest.skipUnless(HAVE_PIL, "needs Pillow")
 class TestAiServer(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -143,26 +175,37 @@ class TestAiServer(unittest.TestCase):
             })
             self.assertEqual(code, 200)
             res = json.loads(raw.decode("utf-8"))
-            self.assertEqual(res["name"], "PB010001_dn_2x.jpg")
+            self.assertEqual(res["name"], "PB010001_jpg_dn_2x.jpg")
             self.assertEqual(res["width"], 128)
             self.assertEqual(res["height"], 96)
-            self.assertTrue(os.path.isfile(os.path.join(server.AI_OUT, "PB010001_dn_2x.jpg")))
+            self.assertTrue(os.path.isfile(os.path.join(server.AI_OUT, "PB010001_jpg_dn_2x.jpg")))
 
             # Serve from /out-ai/
-            code, ct, raw = self._req("GET", "/out-ai/PB010001_dn_2x.jpg")
+            code, ct, raw = self._req("GET", "/out-ai/PB010001_jpg_dn_2x.jpg")
             self.assertEqual(code, 200)
             self.assertIn("image/jpeg", ct)
 
-            # Invalid scale rejected
-            code, _, _ = self._req("POST", "/api/ai", {"name": "PB010001.JPG", "scale": 3})
-            self.assertGreaterEqual(code, 400)
+            # Strict validation rejects bad scale, denoise, and iso
+            for bad in (
+                {"name": "PB010001.JPG", "scale": 3},
+                {"name": "PB010001.JPG", "scale": 0},
+                {"name": "PB010001.JPG", "scale": ""},
+                {"name": "PB010001.JPG", "denoise": "yes"},
+                {"name": "PB010001.JPG", "iso": 999999},
+            ):
+                code, _, _ = self._req("POST", "/api/ai", bad)
+                self.assertGreaterEqual(code, 400, msg=f"expected error for {bad}")
 
 
 class TestAiAndHslMcp(unittest.TestCase):
+    def test_write_endpoints_include_ai_and_hsl(self):
+        for ep in ("/api/ai", "/api/hsl", "/api/hslauto"):
+            self.assertIn(ep, mcp_server.WRITE_ENDPOINTS)
+
     def test_mcp_playback_ai_and_hsl_params(self):
         client = _FakeMcpClient(
             get_map={"/api/ai/status": {"denoise_engine": "drunet", "upscale_engine": "lanczos", "em1_iso_profiles": 23}},
-            post_res={"/api/ai": {"name": "PB010001_dn_2x.jpg", "seconds": 1.2}},
+            post_res={"/api/ai": {"name": "PB010001_orf_dn_2x.jpg", "seconds": 1.2}},
         )
         ctx = {}
 
@@ -180,22 +223,20 @@ class TestAiAndHslMcp(unittest.TestCase):
         }))
         self.assertTrue(json.loads(res[0]["text"])["ai_applied"])
 
-        # hsl with optional intensity and auto_bright
+        # hsl
         mcp_server.tool_playback(client, {
             "action": "hsl", "name": "PB010001.ORF", "profile": "Teal & orange", "tiff": True,
-            "intensity": 0.75, "auto_bright": True,
         }, ctx)
         self.assertEqual(client.posts[-1], ("/api/hsl", {
             "name": "PB010001.ORF", "profile": "Teal & orange", "tiff": True,
-            "intensity": 0.75, "auto_bright": True,
         }))
 
-        # hsl_auto with optional intensity and auto_bright
+        # hsl_auto
         mcp_server.tool_playback(client, {
-            "action": "hsl_auto", "enabled": True, "preset": "Teal & orange", "intensity": 0.6, "auto_bright": True,
+            "action": "hsl_auto", "enabled": True, "preset": "Teal & orange",
         }, ctx)
         self.assertEqual(client.posts[-1], ("/api/hslauto", {
-            "enabled": True, "preset": "Teal & orange", "intensity": 0.6, "auto_bright": True,
+            "enabled": True, "preset": "Teal & orange",
         }))
 
         # Validation guards
@@ -203,8 +244,6 @@ class TestAiAndHslMcp(unittest.TestCase):
             mcp_server.tool_playback(client, {"action": "ai", "name": "PB010001.JPG", "denoise": False, "scale": 1}, ctx)
         with self.assertRaises(ValueError):
             mcp_server.tool_playback(client, {"action": "ai", "name": "PB010001.JPG", "scale": 3}, ctx)
-        with self.assertRaises(ValueError):
-            mcp_server.tool_playback(client, {"action": "hsl", "name": "PB010001.JPG", "profile": "Neutral", "intensity": 1.5}, ctx)
 
     def test_web_ui_has_ai_viewer_panel_and_mcp_hooks(self):
         with open(HTML_PATH, encoding="utf-8") as f:

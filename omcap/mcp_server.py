@@ -48,7 +48,7 @@ WRITE_ENDPOINTS = frozenset({
     "/api/set",
     "/api/afarea", "/api/mfdrive", "/api/staraf", "/api/loupe",
     "/api/liveview",
-    "/api/playback", "/api/download", "/api/hsl", "/api/hslauto", "/api/open",
+    "/api/playback", "/api/download", "/api/hsl", "/api/hslauto", "/api/ai", "/api/open",
     "/api/connect", "/api/disconnect", "/api/poweroff",
     "/api/refresh", "/api/transfer", "/api/savecfg",
 })  # settings, focus, live view, playback/HSL, app/connection (never /api/quit or firmware)
@@ -1445,17 +1445,7 @@ def tool_playback(client, args, ctx):
         tiff = args.get("tiff", False)
         if not isinstance(tiff, bool):
             raise ValueError("'tiff' must be a boolean")
-        payload = {"name": name, "profile": profile, "tiff": tiff}
-        if args.get("intensity") is not None:
-            iv = args["intensity"]
-            if isinstance(iv, bool) or not isinstance(iv, (int, float)) or not (0.0 <= float(iv) <= 1.0):
-                raise ValueError("'intensity' must be a number between 0 and 1")
-            payload["intensity"] = float(iv)
-        if args.get("auto_bright") is not None:
-            if not isinstance(args["auto_bright"], bool):
-                raise ValueError("'auto_bright' must be a boolean")
-            payload["auto_bright"] = args["auto_bright"]
-        res = client.post_json("/api/hsl", payload, timeout=60.0) or {}
+        res = client.post_json("/api/hsl", {"name": name, "profile": profile, "tiff": tiff}, timeout=60.0) or {}
         return _text({"hsl_applied": True, "name": name, "result": res})
     if action == "hsl_auto":
         enabled = args.get("enabled")
@@ -1466,15 +1456,6 @@ def tool_playback(client, args, ctx):
             if not isinstance(args["preset"], str) or not args["preset"].strip():
                 raise ValueError("'preset' must be a non-empty string")
             payload["preset"] = args["preset"].strip()
-        if args.get("intensity") is not None:
-            iv = args["intensity"]
-            if isinstance(iv, bool) or not isinstance(iv, (int, float)) or not (0.0 <= float(iv) <= 1.0):
-                raise ValueError("'intensity' must be a number between 0 and 1")
-            payload["intensity"] = float(iv)
-        if args.get("auto_bright") is not None:
-            if not isinstance(args["auto_bright"], bool):
-                raise ValueError("'auto_bright' must be a boolean")
-            payload["auto_bright"] = args["auto_bright"]
         res = client.post_json("/api/hslauto", payload) or {}
         return _text(res)
     name = _check_capture_name(args.get("name"))
@@ -1874,8 +1855,6 @@ WRITE_TOOLS = {
             "path": {"type": "string", "description": "Camera card path (starting with '/') for action='download'."},
             "name": {"type": "string", "description": "File name in captures/ for action='hsl', 'ai', or 'open_workspace'."},
             "profile": {"description": "HSL preset name (string) or profile dict for action='hsl'."},
-            "intensity": {"type": "number", "minimum": 0, "maximum": 1, "description": "Optional HSL blend intensity 0..1 for action='hsl' or 'hsl_auto'."},
-            "auto_bright": {"type": "boolean", "description": "Optional RAW brightness-like-camera-JPG toggle for action='hsl' or 'hsl_auto'."},
             "denoise": {"type": "boolean", "description": "Enable E-M1 ISO-profiled denoise for action='ai' (default true)."},
             "strength": {"type": "number", "minimum": 0, "maximum": 100, "description": "Denoise strength 0..100 for action='ai' (default 50)."},
             "scale": {"type": "integer", "enum": [1, 2, 4], "description": "Upscale factor 1, 2, or 4 for action='ai' (default 1)."},

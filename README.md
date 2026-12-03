@@ -81,6 +81,7 @@ More in [Start and stop](#start-and-stop).
 | Set the shooting mode from the computer | ✅ | – (mode dial, follows in < 1 s) |
 | AF mode, metering, flash, record mode, aspect, stabilizer | – | ✅ |
 | Playback, shooting data, save to computer | ✅ | ✅ |
+| AI Denoise & Upscale (computer-side, E-M1 ISO profile, optional ONNX) | 🟡 | 🟡 |
 | Erase pictures on the card | – | ✅ |
 | Shoot without a card, straight to the computer | – (needs a card) | ✅ |
 | Phone view, second monitor, webcam (OBS) | ✅ | ✅ |
@@ -301,6 +302,22 @@ a colour wheel chart. Presets: `omcap/data/hsl_presets.json`. Sector angles and 
 camera's values.
 
 
+## AI Denoise & Upscale
+
+Computer-side offline denoising and 2×/4× upscaling for ORF and JPG files, using the measured 23-stop Olympus E-M1
+Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). In the app: **AI Denoise**
+button in the single-frame view of Playback, with a synced before/after divider. Results are saved only to `out/ai/`
+(originals stay untouched).
+
+Optional ONNX acceleration (`pip install ".[ai]"`): place `drunet_color.onnx` (MIT) and/or `span_x2.onnx` (Apache-2.0)
+in `out/ai_models/` (or set `OMCAP_AI_MODELS`). Without ONNX weights, built-in NumPy/Pillow fallbacks run out of the
+box. On the command line:
+
+```sh
+python -m omcap.ai captures/IMG.ORF --strength 50 --scale 2 --tiff --out out/ai
+```
+
+
 ## AI Photo Coach (MCP)
 
 A [Model Context Protocol](https://modelcontextprotocol.io/) server lets Claude Desktop or Claude Code look at the
@@ -312,7 +329,7 @@ Safety tiers (cumulative, opt-in via CLI flags; E-M1 Capture must also run with 
 | Flag | Added tools | Safety rule |
 |---|---|---|
 | *(default)* | `camera_status`, `camera_settings`, `live_view_frame`, `list_card_images` (card, local `captures/`, Wi-Fi Share Order), `last_picture`; prompts `setup_for_scene`, `check_composition`, `critique_last_shot` | Read-only (no POST requests) |
-| `--allow-write` | `camera_configure`, `camera_focus` (AF point/current, USB AF Area, USB Focus ring (MF) steps, USB Auto Star AF, USB Zoom AF), `live_view` (start/stop/size), `playback` (Playback, download, HSL, OM Workspace), `app_control` (connect/disconnect/Wi-Fi Turn off camera/USB refresh/transfer/save config) | No shutter release, no card erase; `camera_configure` defaults to `apply=false`; `camera_focus` (AF, AF point, AF Area, MF, Star AF start, Zoom AF on/move), `live_view` start, Playback enter/exit, `connect`, `disconnect`, `refresh` and `poweroff` require `confirm=true`; computer-side actions (download, HSL, OM Workspace, transfer, save config) run at once |
+| `--allow-write` | `camera_configure`, `camera_focus` (AF point/current, USB AF Area, USB Focus ring (MF) steps, USB Auto Star AF, USB Zoom AF), `live_view` (start/stop/size), `playback` (Playback, download, HSL, AI Denoise/Upscale, OM Workspace), `app_control` (connect/disconnect/Wi-Fi Turn off camera/USB refresh/transfer/save config) | No shutter release, no card erase; `camera_configure` defaults to `apply=false`; `camera_focus` (AF, AF point, AF Area, MF, Star AF start, Zoom AF on/move), `live_view` start, Playback enter/exit, `connect`, `disconnect`, `refresh` and `poweroff` require `confirm=true`; computer-side actions (download, HSL, AI Denoise/Upscale, OM Workspace, transfer, save config) run at once |
 | `--allow-shutter` *(needs `--allow-write`)* | `camera_shoot` (single shot + optional self-timer, Press halfway, BULB/LIVE TIME/LIVECOMP in M, Time lapse shooting, AE BKT, movie, `stop_job`) | Dry-run plan by default; capture starts only with `confirm=true` after your yes; stop actions run immediately |
 | `--allow-erase` *(needs `--allow-write`)* | `card_erase` (USB card erase, Wi-Fi Reset Share Order) | Dry-run lists exact files; executes only with `confirm=true` after your yes |
 

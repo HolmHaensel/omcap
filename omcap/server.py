@@ -1320,13 +1320,12 @@ def _ai_module():
         from . import ai
         return ai
     except ImportError as e:
-        raise ValueError("AI denoise/upscale needs numpy and Pillow (install with: pip install '.[film]')") from e
+        raise ValueError("AI denoise/upscale needs numpy and Pillow (install with: pip install '.[ai]')") from e
 
 
 def _ai_model_dirs():
     env = os.environ.get("OMCAP_AI_MODELS", "").strip()
-    dirs = [d for d in (env, AI_MODELS, os.path.join(os.path.dirname(AI_OUT), "ai_bench")) if d]
-    return dirs
+    return [d for d in (env, AI_MODELS) if d]
 
 
 def ai_out_path(name):
@@ -1362,33 +1361,48 @@ def _norm_strength(v):
     return f / 100.0
 
 
+def _norm_ai_params(denoise, strength, scale, iso):
+    if not isinstance(denoise, bool):
+        raise ValueError("denoise must be a boolean")
+    if isinstance(scale, bool) or not isinstance(scale, int) or scale not in (1, 2, 4):
+        raise ValueError("scale must be 1, 2, or 4")
+    if iso is not None:
+        if isinstance(iso, bool) or not isinstance(iso, int) or not (50 <= iso <= 102400):
+            raise ValueError("iso must be an integer between 50 and 102400")
+    return denoise, _norm_strength(strength), scale, iso
+
+
 def ai_preview(name=None, denoise=True, strength=50.0, scale=1, iso=None, max_width=960, image=None):
     ai = _ai_module()
-    mw = max(64, min(1600, int(max_width or 960)))
-    sc = int(scale or 1)
-    if sc not in (1, 2, 4):
-        raise ValueError("scale must be 1, 2, or 4")
-    s01 = _norm_strength(strength)
-    src = _decode_inline_rgb(image) if image else capture_path(name)
-    with ai_lock:
-        return ai.process_preview(
-            src, max_width=mw, denoise=bool(denoise), strength=s01,
-            scale=sc, iso=iso, models_dir=_ai_model_dirs(),
-        )
+    if isinstance(max_width, bool) or not isinstance(max_width, int):
+        raise ValueError("max_width must be an integer")
+    mw = max(64, min(1600, max_width))
+    dn, s01, sc, iso_val = _norm_ai_params(denoise, strength, scale, iso)
+    try:
+        src = _decode_inline_rgb(image) if image else capture_path(name)
+        with ai_lock:
+            return ai.process_preview(
+                src, max_width=mw, denoise=dn, strength=s01,
+                scale=sc, iso=iso_val, models_dir=_ai_model_dirs(),
+            )
+    except (ImportError, RuntimeError) as e:
+        raise ValueError("AI preview failed: %s (install with: pip install '.[ai]')" % e) from e
 
 
 def ai_apply(name, denoise=True, strength=50.0, scale=1, iso=None, tiff=False):
     ai = _ai_module()
-    sc = int(scale or 1)
-    if sc not in (1, 2, 4):
-        raise ValueError("scale must be 1, 2, or 4")
-    s01 = _norm_strength(strength)
+    dn, s01, sc, iso_val = _norm_ai_params(denoise, strength, scale, iso)
+    if not isinstance(tiff, bool):
+        raise ValueError("tiff must be a boolean")
     src = capture_path(name)
-    with ai_lock:
-        return ai.process_image(
-            src, AI_OUT, denoise=bool(denoise), strength=s01,
-            scale=sc, iso=iso, tiff=bool(tiff), models_dir=_ai_model_dirs(),
-        )
+    try:
+        with ai_lock:
+            return ai.process_image(
+                src, AI_OUT, denoise=dn, strength=s01,
+                scale=sc, iso=iso_val, tiff=tiff, models_dir=_ai_model_dirs(),
+            )
+    except (ImportError, RuntimeError) as e:
+        raise ValueError("AI processing failed: %s (install with: pip install '.[ai]')" % e) from e
 
 
 # OM Workspace (OM System's free raw developer) for "Open in OM Workspace": the macOS app bundle and the
@@ -1970,7 +1984,7 @@ class Handler(BaseHTTPRequestHandler):
             b = self._body()
             if self.path == "/api/ai/preview":
                 jpg = ai_preview(
-                    name=b.get("name"), denoise=bool(b.get("denoise", True)),
+                    name=b.get("name"), denoise=b.get("denoise", True),
                     strength=b.get("strength", 50.0), scale=b.get("scale", 1),
                     iso=b.get("iso"), max_width=b.get("max_width", 960),
                     image=b.get("image"),
@@ -2075,9 +2089,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if path == "/api/ai":
             return ai_apply(
-                b["name"], denoise=bool(b.get("denoise", True)),
+                b["name"], denoise=b.get("denoise", True),
                 strength=b.get("strength", 50.0), scale=b.get("scale", 1),
-                iso=b.get("iso"), tiff=bool(b.get("tiff", False)),
+                iso=b.get("iso"), tiff=b.get("tiff", False),
             )
         if path == "/api/hsl":
             return hsl_apply(b["name"], b.get("profile"), bool(b.get("tiff")))
