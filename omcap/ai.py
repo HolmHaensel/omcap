@@ -1,0 +1,417 @@
+"""Computer-side AI Denoise (E-M1 ISO-profiled DRUNet ONNX) and Upscaler (REQ-F58).
+
+Runs strictly on local image files (ORF or JPG/PNG), never contacts the camera,
+and writes results only to the chosen output directory (default out/ai/).
+
+When `onnxruntime` and local ONNX weights are present in `models_dir`:
+- Denoise uses noise-conditioned DRUNet (`drunet_color.onnx`, MIT) driven by the
+  measured Olympus E-M1 Mark I ISO noise profile (darktable, GPL-3.0).
+- Upscale uses a 2x SR ONNX model (`span_x2.onnx` / `upscale_x2.onnx`, Apache-2.0).
+
+Without ONNX weights or `onnxruntime`, built-in pure-NumPy/Pillow fallbacks
+(ISO-calibrated chroma/luma denoise + Lanczos/unsharp upscale) keep the feature
+usable offline out of the box.
+"""
+import argparse
+import io
+import json
+import math
+import os
+import threading
+import time
+
+import numpy as np
+
+from omcap import exif as exif_mod
+
+DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
+NOISE_PROFILE_FILE = os.path.join(DATA_DIR, "em1_noise_profile.json")
+DRUNET_NAMES = ("drunet_color.onnx", "drunet_color_fp16.onnx")
+UPSCALE_NAMES = ("span_x2.onnx", "upscale_x2.onnx", "realesrgan_x2.onnx")
+
+_noise_cache = None
+_sess_lock = threading.Lock()
+_sess_cache = {}  # (model_path, tuple(providers)) -> (session, input_name, active_provider)
+
+
+def load_em1_noise_profile():
+    """Return sorted list of Olympus E-M1 ISO noise profile entries."""
+    global _noise_cache
+    if _noise_cache is None:
+        with open(NOISE_PROFILE_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        _noise_cache = sorted(data["profiles"], key=lambda p: p["iso"])
+    return _noise_cache
+
+
+def sigma_for_iso(iso, strength=0.5):
+    """Estimate DRUNet noise level sigma (0..255 scale) from E-M1 ISO profile and user strength (0..1)."""
+    s = float(strength)
+    if not math.isfinite(s):
+        s = 0.5
+    s = max(0.0, min(1.0, s))
+    if s <= 0.0:
+        return 0.0
+    profiles = load_em1_noise_profile()
+    iso_val = float(iso) if iso and iso > 0 else 1600.0
+    iso_val = max(float(profiles[0]["iso"]), min(float(profiles[-1]["iso"]), iso_val))
+
+    # Log-linear interpolation between nearest measured ISO stops
+    lo = profiles[0]
+    hi = profiles[-1]
+    for i in range(len(profiles) - 1):
+        if profiles[i]["iso"] <= iso_val <= profiles[i + 1]["iso"]:
+            lo, hi = profiles[i], profiles[i + 1]
+            break
+    if lo["iso"] == hi["iso"]:
+        t = 0.0
+    else:
+        t = (math.log(iso_val) - math.log(lo["iso"])) / (math.log(hi["iso"]) - math.log(lo["iso"]))
+
+    # Midtone linear variance var = a * 0.18 + b, mapped to sRGB-like sigma (0..255)
+    a = [(1.0 - t) * lo["a"][c] + t * hi["a"][c] for c in range(3)]
+    b = [(1.0 - t) * lo["b"][c] + t * hi["b"][c] for c in range(3)]
+    mean_var = sum(a[c] * 0.18 + b[c] for c in range(3)) / 3.0
+    # sRGB gamma slope around midtones amplifies linear std by ~2.0-2.5x
+    base_sigma = 255.0 * math.sqrt(max(mean_var, 1e-10)) * 2.4
+    # strength=0.5 -> 1.0x calibrated sigma; strength=1.0 -> 2.0x calibrated sigma
+    sigma = base_sigma * (2.0 * s)
+    return round(max(1.0, min(50.0, sigma)), 2)
+
+
+def read_iso_from_file(path):
+    """Best-effort ISO readout from EXIF of a local JPG or ORF file, else None."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(256 * 1024)
+        info = exif_mod.picture_info(head) or {}
+        iso = info.get("iso")
+        if isinstance(iso, (int, float)) and iso > 0:
+            return int(iso)
+        if isinstance(iso, str) and iso.isdigit():
+            return int(iso)
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def _find_model(models_dir, names):
+    if not models_dir:
+        return None
+    dirs = [models_dir] if isinstance(models_dir, str) else list(models_dir)
+    for d in dirs:
+        if not d or not os.path.isdir(d):
+            continue
+        for n in names:
+            p = os.path.join(d, n)
+            if os.path.isfile(p):
+                return p
+    return None
+
+
+def _ort_module():
+    try:
+        import onnxruntime as ort
+        return ort
+    except ImportError:
+        return None
+
+
+def _get_session(model_path):
+    ort = _ort_module()
+    if ort is None:
+        raise RuntimeError("onnxruntime is not installed (install with: pip install '.[ai]')")
+    avail = ort.get_available_providers()
+    providers = [p for p in ("CoreMLExecutionProvider", "CUDAExecutionProvider", "CPUExecutionProvider") if p in avail]
+    if not providers:
+        providers = ["CPUExecutionProvider"]
+    key = (os.path.abspath(model_path), tuple(providers))
+    with _sess_lock:
+        if key not in _sess_cache:
+            sess = ort.InferenceSession(model_path, providers=providers)
+            inp_name = sess.get_inputs()[0].name
+            active = sess.get_providers()[0] if sess.get_providers() else "CPUExecutionProvider"
+            _sess_cache[key] = (sess, inp_name, active)
+        return _sess_cache[key]
+
+
+def status(models_dir=None):
+    """Describe available AI Denoise and Upscale engines on this computer."""
+    ort = _ort_module()
+    providers = ort.get_available_providers() if ort is not None else []
+    drunet_path = _find_model(models_dir, DRUNET_NAMES)
+    upscale_path = _find_model(models_dir, UPSCALE_NAMES)
+    has_drunet = bool(ort is not None and drunet_path)
+    has_upscale = bool(ort is not None and upscale_path)
+    accel = "CoreML" if "CoreMLExecutionProvider" in providers else ("CUDA" if "CUDAExecutionProvider" in providers else "CPU")
+    return {
+        "onnxruntime": ort is not None,
+        "accelerator": accel if ort is not None else None,
+        "denoise_engine": "drunet" if has_drunet else "fast",
+        "upscale_engine": "onnx" if has_upscale else "lanczos",
+        "drunet_model": os.path.basename(drunet_path) if drunet_path else None,
+        "upscale_model": os.path.basename(upscale_path) if upscale_path else None,
+        "em1_iso_profiles": len(load_em1_noise_profile()),
+    }
+
+
+def _read_rgb(path, half_size=False):
+    """Load ORF (rawpy 16-bit sRGB) or JPG/PNG (Pillow EXIF-transposed) as float32 HxWx3 in [0, 1]."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".orf", ".dng", ".raw"):
+        import rawpy
+        with rawpy.imread(path) as raw:
+            rgb = raw.postprocess(
+                use_camera_wb=True, no_auto_bright=True, half_size=bool(half_size),
+                output_bps=16, output_color=rawpy.ColorSpace.sRGB,
+            )
+        return rgb.astype(np.float32) / np.float32(65535.0), True
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        arr = np.asarray(im)
+    return arr.astype(np.float32) / np.float32(255.0), False
+
+
+def _pad_to_mult(arr, mult=8):
+    h, w = arr.shape[:2]
+    ph = (mult - (h % mult)) % mult
+    pw = (mult - (w % mult)) % mult
+    if ph == 0 and pw == 0:
+        return arr, h, w
+    return np.pad(arr, ((0, ph), (0, pw), (0, 0)), mode="reflect"), h, w
+
+
+def _run_drunet_tile(sess, inp_name, tile_rgb, sigma_255):
+    padded, h, w = _pad_to_mult(tile_rgb, 8)
+    ph, pw = padded.shape[:2]
+    nchw = np.empty((1, 4, ph, pw), dtype=np.float32)
+    nchw[0, :3] = np.transpose(padded, (2, 0, 1))
+    nchw[0, 3].fill(np.float32(sigma_255 / 255.0))
+    out = sess.run(None, {inp_name: nchw})[0][0]
+    out_hwc = np.transpose(out, (1, 2, 0))[:h, :w, :]
+    return np.clip(out_hwc, 0.0, 1.0)
+
+
+def _tiled_apply(rgb, fn, tile_size=512, overlap=32, scale=1):
+    """Apply fn(tile_hwc) across HxWx3 with overlap and linear feather blending."""
+    h, w = rgb.shape[:2]
+    if h <= tile_size and w <= tile_size:
+        return fn(rgb)
+    out_h, out_w = h * scale, w * scale
+    acc = np.zeros((out_h, out_w, 3), dtype=np.float32)
+    wgt = np.zeros((out_h, out_w, 1), dtype=np.float32)
+    step = max(1, tile_size - overlap)
+    ys = list(range(0, max(1, h - tile_size + 1), step))
+    if ys[-1] + tile_size < h:
+        ys.append(max(0, h - tile_size))
+    xs = list(range(0, max(1, w - tile_size + 1), step))
+    if xs[-1] + tile_size < w:
+        xs.append(max(0, w - tile_size))
+
+    for y0 in ys:
+        y1 = min(h, y0 + tile_size)
+        for x0 in xs:
+            x1 = min(w, x0 + tile_size)
+            tile_out = fn(rgb[y0:y1, x0:x1])
+            th, tw = tile_out.shape[:2]
+            wy = np.ones((th, 1), dtype=np.float32)
+            wx = np.ones((1, tw), dtype=np.float32)
+            ov = overlap * scale
+            if ov > 0:
+                ramp = np.linspace(0.05, 1.0, min(ov, th), dtype=np.float32)
+                if y0 > 0:
+                    wy[:len(ramp), 0] *= ramp
+                if y1 < h:
+                    wy[-len(ramp):, 0] *= ramp[::-1]
+                rampx = np.linspace(0.05, 1.0, min(ov, tw), dtype=np.float32)
+                if x0 > 0:
+                    wx[0, :len(rampx)] *= rampx
+                if x1 < w:
+                    wx[0, -len(rampx):] *= rampx[::-1]
+            mask = (wy * wx)[:, :, None]
+            oy0, ox0 = y0 * scale, x0 * scale
+            acc[oy0:oy0 + th, ox0:ox0 + tw] += tile_out * mask
+            wgt[oy0:oy0 + th, ox0:ox0 + tw] += mask
+    return np.clip(acc / np.maximum(wgt, 1e-6), 0.0, 1.0)
+
+
+def _fast_denoise_rgb(rgb, sigma_255):
+    """Built-in ISO-aware YCbCr chroma + edge-preserving luma denoise (pure Pillow/NumPy)."""
+    if sigma_255 <= 0.5:
+        return rgb
+    from PIL import Image, ImageFilter
+    # Convert to YCbCr so chroma noise (the dominant E-M1 high-ISO issue) is smoothed more than luma
+    u8 = np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    ycbcr = Image.fromarray(u8).convert("YCbCr")
+    y, cb, cr = ycbcr.split()
+    chroma_r = max(0.6, min(4.0, sigma_255 / 7.5))
+    cb_f = cb.filter(ImageFilter.GaussianBlur(radius=chroma_r))
+    cr_f = cr.filter(ImageFilter.GaussianBlur(radius=chroma_r))
+    # Blend edge-aware luma smoothing only where pixel difference is within ~2*sigma
+    luma_r = max(0.4, min(2.0, sigma_255 / 16.0))
+    y_blur = np.asarray(y.filter(ImageFilter.GaussianBlur(radius=luma_r)), dtype=np.float32)
+    y_orig = np.asarray(y, dtype=np.float32)
+    diff = np.abs(y_orig - y_blur)
+    thresh = max(4.0, sigma_255 * 1.6)
+    alpha = np.clip(1.0 - diff / thresh, 0.0, 1.0) * min(0.75, sigma_255 / 24.0)
+    y_out = np.clip(y_orig * (1.0 - alpha) + y_blur * alpha, 0, 255).astype(np.uint8)
+    out = Image.merge("YCbCr", (Image.fromarray(y_out), cb_f, cr_f)).convert("RGB")
+    return np.asarray(out, dtype=np.float32) / np.float32(255.0)
+
+
+def denoise_rgb(rgb, sigma_255, models_dir=None, engine="auto"):
+    """Denoise HxWx3 float32 [0, 1] RGB image. Returns (rgb_out, engine_used)."""
+    if sigma_255 <= 0.0:
+        return rgb, "none"
+    drunet_path = _find_model(models_dir, DRUNET_NAMES) if engine in ("auto", "drunet") else None
+    if drunet_path and _ort_module() is not None:
+        sess, inp_name, active = _get_session(drunet_path)
+        out = _tiled_apply(rgb, lambda tile: _run_drunet_tile(sess, inp_name, tile, sigma_255), tile_size=512, overlap=32, scale=1)
+        label = "drunet (CoreML)" if "CoreML" in active else "drunet (CPU)"
+        return out, label
+    if engine == "drunet":
+        raise RuntimeError("DRUNet ONNX model not found in %s" % (models_dir,))
+    return _fast_denoise_rgb(rgb, sigma_255), "fast"
+
+
+def _run_upscale_tile(sess, inp_name, tile_rgb):
+    nchw = np.transpose(tile_rgb, (2, 0, 1))[None, ...].astype(np.float32)
+    out = sess.run(None, {inp_name: nchw})[0][0]
+    return np.clip(np.transpose(out, (1, 2, 0)), 0.0, 1.0)
+
+
+def upscale_rgb(rgb, scale=2, models_dir=None, engine="auto"):
+    """Upscale HxWx3 float32 [0, 1] RGB by scale in {1, 2, 4}. Returns (rgb_out, engine_used)."""
+    scale = int(scale)
+    if scale not in (1, 2, 4):
+        raise ValueError("scale must be 1, 2, or 4")
+    if scale == 1:
+        return rgb, "none"
+    up_path = _find_model(models_dir, UPSCALE_NAMES) if engine in ("auto", "onnx") else None
+    if up_path and _ort_module() is not None:
+        sess, inp_name, active = _get_session(up_path)
+        cur = rgb
+        passes = 1 if scale == 2 else 2
+        for _ in range(passes):
+            cur = _tiled_apply(cur, lambda t: _run_upscale_tile(sess, inp_name, t), tile_size=256, overlap=16, scale=2)
+        label = "onnx (CoreML)" if "CoreML" in active else "onnx (CPU)"
+        return cur, label
+    if engine == "onnx":
+        raise RuntimeError("Upscale ONNX model not found in %s" % (models_dir,))
+    from PIL import Image, ImageFilter
+    h, w = rgb.shape[:2]
+    im = Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8))
+    res = im.resize((w * scale, h * scale), Image.Resampling.LANCZOS)
+    res = res.filter(ImageFilter.UnsharpMask(radius=1.0, percent=85, threshold=2))
+    return np.asarray(res, dtype=np.float32) / np.float32(255.0), "lanczos"
+
+
+def _resize_max_width(rgb, max_width):
+    if not max_width or rgb.shape[1] <= max_width:
+        return rgb
+    from PIL import Image
+    h, w = rgb.shape[:2]
+    nw = max(1, int(max_width))
+    nh = max(1, round(h * nw / w))
+    im = Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8))
+    return np.asarray(im.resize((nw, nh), Image.Resampling.LANCZOS), dtype=np.float32) / np.float32(255.0)
+
+
+def process_preview(src, max_width=960, denoise=True, strength=0.5, scale=1, iso=None, models_dir=None, engine="auto"):
+    """In-memory JPEG preview bytes for interactive single-frame comparison. Writes nothing to disk."""
+    from PIL import Image
+    if isinstance(src, str):
+        rgb, _ = _read_rgb(src, half_size=bool(max_width and max_width <= 1200))
+        if iso is None:
+            iso = read_iso_from_file(src)
+    else:
+        rgb = src
+    rgb = _resize_max_width(rgb, max_width)
+    sigma = sigma_for_iso(iso, strength) if denoise else 0.0
+    if denoise and sigma > 0.0:
+        rgb, _ = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
+    if int(scale) > 1:
+        # For preview, upscale a capped view so interactive compare stays responsive
+        cap_w = max(64, int(max_width) // int(scale))
+        small = _resize_max_width(rgb, cap_w) if rgb.shape[1] > cap_w else rgb
+        rgb, _ = upscale_rgb(small, scale=int(scale), models_dir=models_dir, engine=engine)
+    buf = io.BytesIO()
+    Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8)).save(buf, format="JPEG", quality=88)
+    return buf.getvalue()
+
+
+def process_image(path, out_dir, denoise=True, strength=0.5, scale=1, iso=None, tiff=False, models_dir=None, engine="auto"):
+    """Run full-resolution AI Denoise and/or Upscale on `path`, saving to `out_dir` (never overwriting original)."""
+    scale = int(scale)
+    if scale not in (1, 2, 4):
+        raise ValueError("scale must be 1, 2, or 4")
+    if not denoise and scale == 1:
+        raise ValueError("Enable denoise or choose scale 2x/4x")
+    t0 = time.monotonic()
+    rgb, is_raw = _read_rgb(path, half_size=False)
+    if iso is None:
+        iso = read_iso_from_file(path)
+    sigma = sigma_for_iso(iso, strength) if denoise else 0.0
+    d_eng = "none"
+    u_eng = "none"
+    if denoise and sigma > 0.0:
+        rgb, d_eng = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
+    if scale > 1:
+        rgb, u_eng = upscale_rgb(rgb, scale=scale, models_dir=models_dir, engine=engine)
+
+    os.makedirs(out_dir, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    tags = []
+    if denoise and sigma > 0.0:
+        tags.append("dn")
+    if scale > 1:
+        tags.append("%dx" % scale)
+    suffix = "_" + "_".join(tags) if tags else "_ai"
+    jpg_name = stem + suffix + ".jpg"
+    jpg_path = os.path.join(out_dir, jpg_name)
+    from PIL import Image
+    Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8)).save(jpg_path, format="JPEG", quality=94)
+
+    tiff_name = None
+    if tiff and is_raw:
+        import imageio.v2 as imageio
+        tiff_name = stem + suffix + ".tif"
+        tiff_path = os.path.join(out_dir, tiff_name)
+        imageio.imwrite(tiff_path, np.clip(rgb * 65535.0 + 0.5, 0, 65535).astype(np.uint16))
+
+    return {
+        "name": jpg_name,
+        "path": jpg_path,
+        "tiff": tiff_name,
+        "iso": iso,
+        "sigma": sigma,
+        "denoise_engine": d_eng,
+        "upscale_engine": u_eng,
+        "scale": scale,
+        "width": int(rgb.shape[1]),
+        "height": int(rgb.shape[0]),
+        "seconds": round(time.monotonic() - t0, 2),
+    }
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="E-M1 ISO-profiled AI Denoise & Upscaler (computer-side, offline).")
+    p.add_argument("input", help="Input ORF or JPG file")
+    p.add_argument("--out", default=os.path.join("out", "ai"), help="Output directory (default: out/ai)")
+    p.add_argument("--models-dir", default=os.path.join("out", "ai_models"), help="Directory with optional ONNX models")
+    p.add_argument("--no-denoise", action="store_true", help="Disable denoise")
+    p.add_argument("--strength", type=float, default=50.0, help="Denoise strength 0..100 (default 50)")
+    p.add_argument("--scale", type=int, choices=(1, 2, 4), default=1, help="Upscale factor (1, 2, or 4)")
+    p.add_argument("--iso", type=int, default=None, help="Override ISO for E-M1 noise profile")
+    p.add_argument("--tiff", action="store_true", help="Also write 16-bit TIFF for RAW inputs")
+    a = p.parse_args(argv)
+    res = process_image(
+        a.input, a.out, denoise=not a.no_denoise, strength=a.strength / 100.0,
+        scale=a.scale, iso=a.iso, tiff=a.tiff, models_dir=a.models_dir,
+    )
+    print(json.dumps(res, indent=2))
+
+
+if __name__ == "__main__":
+    main()
