@@ -339,6 +339,7 @@ dialog h2{margin-top:12px}
 #vAiPanel button,#vAiPanel select{min-height:var(--touch)}
 #vAiPanel input[type=range]{flex:1;min-width:100px;accent-color:var(--accent);height:var(--touch)}
 #vAiPanel .ai-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#vAiPanel .seg button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:#fff}
 #vPanel{width:320px;flex-shrink:0;overflow:auto;padding:var(--s3) var(--s4);border-left:1px solid var(--line);background:var(--surface)}
 #vPanel canvas{width:100%;height:80px;background:var(--ground);border-radius:var(--r-sm);display:block;margin-bottom:var(--s3)}
 #vPanel dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}
@@ -814,8 +815,16 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       </label>
       <div class="ai-row">
         <span class="mut" data-i18n="ai.strength">Strength</span>
-        <input type="range" id="aiStrength" min="0" max="100" value="50" data-i18n-aria="ai.strength" aria-label="Strength">
-        <output id="aiStrengthOut" style="min-width:40px;text-align:right;font-family:var(--font-value)">50%</output>
+        <input type="range" id="aiStrength" min="0" max="100" value="75" data-i18n-aria="ai.strength" aria-label="Strength">
+        <output id="aiStrengthOut" style="min-width:40px;text-align:right;font-family:var(--font-value)">75%</output>
+      </div>
+      <div class="ai-row">
+        <span class="mut" data-i18n="ai.strengthPreset">Strength preset</span>
+        <div class="seg" id="aiStrengthSeg" role="group" aria-label="Strength preset">
+          <button type="button" data-v="50" aria-pressed="false">50</button>
+          <button type="button" data-v="75" aria-pressed="true">75</button>
+          <button type="button" data-v="100" aria-pressed="false">100</button>
+        </div>
       </div>
       <div class="ai-row">
         <label for="aiScale" class="mut" data-i18n="ai.scale">Upscale</label>
@@ -1350,6 +1359,7 @@ const I18N={en:{
   "ai.working": "Processing full resolution ...",
   "ai.previewing": "Updating preview ...",
   "ai.crop": "100 % crop preview",
+  "ai.strengthPreset": "Strength preset",
   "ai.cropNote": "Preview: 100 % centre crop of the picture, so the effect is visible.",
   "ai.done": "Saved: {name} ({sec} s)",
   "ai.savingOriginal": "Saving original to computer ...",
@@ -1528,7 +1538,7 @@ function mcpText(e){ // one MCP action in words, with the page's own names
   if(p==='shoot'||(p==='take'&&b.action==='start')) return tr('mcp.shoot');
   if(p==='hslauto'){if(!b.enabled)return tr('hsl.btn')+' → Off';const pts=[b.preset||hslAutoCfg.preset||'On'];if(typeof b.intensity==='number')pts.push(Math.round(b.intensity*100)+'%');if(b.auto_bright)pts.push(tr('hsl.bright'));return tr('hsl.btn')+' → '+pts.join(', ')}
   if(p==='hsl') return tr('hsl.btn')+' → '+(b.profile||tr('hsl.custom'));
-  if(p==='ai'){const pts=[];if(b.denoise!==false)pts.push(tr('ai.denoiseShort')+' '+Math.round(b.strength!=null?b.strength:50)+'%');if(b.scale>1)pts.push(b.scale+'×');const fn=b.out||b.name;return tr('ai.btn')+' → '+(pts.join(', ')||tr('ai.applyShort'))+(fn?' ('+fn+')':'')}
+  if(p==='ai'){const pts=[];if(b.denoise!==false)pts.push(tr('ai.denoiseShort')+' '+Math.round(b.strength!=null?b.strength:75)+'%');if(b.scale>1)pts.push(b.scale+'×');const fn=b.out||b.name;return tr('ai.btn')+' → '+(pts.join(', ')||tr('ai.applyShort'))+(fn?' ('+fn+')':'')}
   return p+(Object.keys(b).length?' '+Object.entries(b).map(([k,v])=>k+'='+v).join(' '):'');
 }
 function mcpControl(e){ // the control a user would have pressed for this action
@@ -3307,7 +3317,14 @@ function aiOpen(){
 $('#vAi').onclick=()=>{if($('#vAiPanel').hidden) aiOpen(); else aiClose()};
 $('#aiCloseBtn').onclick=aiClose;
 $('#aiDenoise').onchange=aiSchedulePreview;
-$('#aiStrength').oninput=()=>{$('#aiStrengthOut').textContent=$('#aiStrength').value+'%';aiSchedulePreview()};
+function aiStrengthShow(){
+  const v=$('#aiStrength').value;
+  $('#aiStrengthOut').textContent=v+'%';
+  for(const b of document.querySelectorAll('#aiStrengthSeg button')){const on=b.dataset.v===v;b.setAttribute('aria-pressed',on);b.classList.toggle('on',on)}
+}
+$('#aiStrength').oninput=()=>{aiStrengthShow();aiSchedulePreview()};
+for(const b of document.querySelectorAll('#aiStrengthSeg button')) b.onclick=()=>{$('#aiStrength').value=b.dataset.v;aiStrengthShow();aiSchedulePreview()};
+aiStrengthShow();
 $('#aiScale').onchange=aiSchedulePreview;
 $('#aiCrop').onchange=aiSchedulePreview;
 $('#aiApply').onclick=async()=>{

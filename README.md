@@ -320,7 +320,7 @@ Because ONNX files are loaded directly by `onnxruntime`, only use weights you ex
 On the command line:
 
 ```sh
-python -m omcap.ai captures/IMG.ORF --strength 50 --scale 2 --tiff --out out/ai
+python -m omcap.ai captures/IMG.ORF --strength 75 --scale 2 --tiff --out out/ai
 ```
 
 

@@ -1631,7 +1631,7 @@ def _norm_ai_params(denoise, strength, scale, iso):
     return denoise, _norm_strength(strength), scale, iso
 
 
-def ai_preview(name=None, denoise=True, strength=50.0, scale=1, iso=None, max_width=960, image=None,
+def ai_preview(name=None, denoise=True, strength=75.0, scale=1, iso=None, max_width=960, image=None,
                crop=False, before=False):
     ai = _ai_module()
     if isinstance(max_width, bool) or not isinstance(max_width, int):
@@ -1658,7 +1658,7 @@ def ai_preview(name=None, denoise=True, strength=50.0, scale=1, iso=None, max_wi
         raise ValueError("AI preview failed: %s (install with: pip install '.[ai]')" % e) from e
 
 
-def ai_apply(name, denoise=True, strength=50.0, scale=1, iso=None, tiff=False):
+def ai_apply(name, denoise=True, strength=75.0, scale=1, iso=None, tiff=False):
     ai = _ai_module()
     dn, s01, sc, iso_val = _norm_ai_params(denoise, strength, scale, iso)
     if not isinstance(tiff, bool):
@@ -2358,7 +2358,7 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/ai/preview":
                 jpg = ai_preview(
                     name=b.get("name"), denoise=b.get("denoise", True),
-                    strength=b.get("strength", 50.0), scale=b.get("scale", 1),
+                    strength=b.get("strength", 75.0), scale=b.get("scale", 1),
                     iso=b.get("iso"), max_width=b.get("max_width", 960),
                     image=b.get("image"), crop=b.get("crop", False), before=b.get("before", False),
                 )
@@ -2477,7 +2477,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ai":
             return ai_apply(
                 b["name"], denoise=b.get("denoise", True),
-                strength=b.get("strength", 50.0), scale=b.get("scale", 1),
+                strength=b.get("strength", 75.0), scale=b.get("scale", 1),
                 iso=b.get("iso"), tiff=b.get("tiff", False),
             )
         if path == "/api/hsl":

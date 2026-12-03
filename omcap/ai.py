@@ -44,7 +44,7 @@ def load_em1_noise_profile():
     return _noise_cache
 
 
-def sigma_for_iso(iso, strength=0.5):
+def sigma_for_iso(iso, strength=0.75):
     """Estimate DRUNet noise level sigma (0..255 scale) from E-M1 ISO profile and user strength (0..1)."""
     s = float(strength)
     if not math.isfinite(s):
@@ -74,7 +74,8 @@ def sigma_for_iso(iso, strength=0.5):
     mean_var = sum(a[c] * 0.18 + b[c] for c in range(3)) / 3.0
     # sRGB gamma slope around midtones amplifies linear std by ~2.0-2.5x
     base_sigma = 255.0 * math.sqrt(max(mean_var, 1e-10)) * 2.4
-    # strength=0.5 -> 1.0x calibrated sigma; strength=1.0 -> 2.0x calibrated sigma
+    # strength=0.5 -> 1.0x calibrated sigma; strength=1.0 -> 2.0x. Measured on an E-M1 ISO 800 shot the real noise
+    # was about 2x the 0.5 value, so the default is 0.75 (about 0.75x of the measured noise, keeps detail).
     sigma = base_sigma * (2.0 * s)
     return round(max(1.0, min(50.0, sigma)), 2)
 
@@ -320,7 +321,7 @@ def _resize_max_width(rgb, max_width):
     return np.asarray(im.resize((nw, nh), Image.Resampling.LANCZOS), dtype=np.float32) / np.float32(255.0)
 
 
-def process_preview(src, max_width=960, denoise=True, strength=0.5, scale=1, iso=None, models_dir=None, engine="auto"):
+def process_preview(src, max_width=960, denoise=True, strength=0.75, scale=1, iso=None, models_dir=None, engine="auto"):
     """In-memory JPEG preview bytes for interactive single-frame comparison. Writes nothing to disk."""
     from PIL import Image
     if isinstance(src, str):
@@ -362,7 +363,7 @@ def _center_crop_100(path, size=(480, 360)):
     return crop
 
 
-def process_crop_preview(path, scale=2, denoise=True, strength=0.5, iso=None, models_dir=None, before=False, engine="auto"):
+def process_crop_preview(path, scale=2, denoise=True, strength=0.75, iso=None, models_dir=None, before=False, engine="auto"):
     """JPEG bytes of a 100 % centre crop for judging Denoise and Upscale. before=True: the same crop untouched (plainly
     enlarged with Lanczos for Upscale), otherwise denoised and AI-upscaled exactly like the full-size result. Writes nothing to disk."""
     from PIL import Image
@@ -392,7 +393,7 @@ def process_crop_preview(path, scale=2, denoise=True, strength=0.5, iso=None, mo
 MAX_OUTPUT_PIXELS = 70_000_000  # 2x of a full E-M1 RAW (4640x3472 = 64.4 MP) fits; 4x of 16 MP would need several GB of RAM
 
 
-def process_image(path, out_dir, denoise=True, strength=0.5, scale=1, iso=None, tiff=False, models_dir=None, engine="auto"):
+def process_image(path, out_dir, denoise=True, strength=0.75, scale=1, iso=None, tiff=False, models_dir=None, engine="auto"):
     """Run full-resolution AI Denoise and/or Upscale on `path`, saving to `out_dir` (never overwriting original)."""
     scale = int(scale)
     if scale not in (1, 2, 4):
@@ -457,7 +458,7 @@ def main(argv=None):
     p.add_argument("--out", default=os.path.join("out", "ai"), help="Output directory (default: out/ai)")
     p.add_argument("--models-dir", default=os.path.join("out", "ai_models"), help="Directory with optional ONNX models")
     p.add_argument("--no-denoise", action="store_true", help="Disable denoise")
-    p.add_argument("--strength", type=float, default=50.0, help="Denoise strength 0..100 (default 50)")
+    p.add_argument("--strength", type=float, default=75.0, help="Denoise strength 0..100 (default 75)")
     p.add_argument("--scale", type=int, choices=(1, 2, 4), default=1, help="Upscale factor (1, 2, or 4)")
     p.add_argument("--iso", type=int, default=None, help="Override ISO for E-M1 noise profile")
     p.add_argument("--tiff", action="store_true", help="Also write 16-bit TIFF for RAW inputs")

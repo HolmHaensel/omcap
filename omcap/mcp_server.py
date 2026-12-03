@@ -1418,7 +1418,7 @@ def tool_playback(client, args, ctx):
         denoise = args.get("denoise", True)
         if not isinstance(denoise, bool):
             raise ValueError("'denoise' must be a boolean")
-        strength = args.get("strength", 50.0)
+        strength = args.get("strength", 75.0)
         if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not (0.0 <= float(strength) <= 100.0):
             raise ValueError("'strength' must be a number between 0 and 100")
         scale = args.get("scale", 1)
@@ -1865,7 +1865,7 @@ WRITE_TOOLS = {
             "name": {"type": "string", "description": "File name in captures/ for action='hsl', 'ai', or 'open_workspace'."},
             "profile": {"description": "HSL preset name (string) or profile dict for action='hsl'."},
             "denoise": {"type": "boolean", "description": "Enable E-M1 ISO-profiled denoise for action='ai' (default true)."},
-            "strength": {"type": "number", "minimum": 0, "maximum": 100, "description": "Denoise strength 0..100 for action='ai' (default 50)."},
+            "strength": {"type": "number", "minimum": 0, "maximum": 100, "description": "Denoise strength 0..100 for action='ai' (default 75)."},
             "scale": {"type": "integer", "enum": [1, 2, 4], "description": "Upscale factor 1, 2, or 4 for action='ai' (default 1)."},
             "iso": {"type": "integer", "minimum": 50, "maximum": 102400, "description": "Optional ISO override for E-M1 noise profile in action='ai'."},
             "tiff": {"type": "boolean", "description": "For ORF in action='hsl' or 'ai': also write 16-bit TIFF (default false)."},
