@@ -328,7 +328,7 @@ dialog h2{margin-top:12px}
 #vStrip .m{color:var(--accent);font-weight:600} #vStrip .nm{margin-left:auto;color:var(--muted);font-size:14px}
 #vAiCmp{position:absolute;inset:0;pointer-events:none;z-index:2}
 #vAiClip{position:absolute;inset:0;overflow:hidden;clip-path:inset(0 0 0 50%)}
-#vAiAfter{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;-webkit-user-drag:none;user-select:none}
+#vAiBefore,#vAiAfter{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;-webkit-user-drag:none;user-select:none}
 #vImgBox.full #vAiCmp{display:none}
 #aiHandle{position:absolute;top:0;bottom:0;left:50%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;pointer-events:auto;outline:none}
 #aiHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #0009}
@@ -721,6 +721,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
         <input type="range" id="hslSlide" class="sr-only" min="0" max="100" value="50" tabindex="-1" aria-hidden="true">
       </div>
       <div id="vAiCmp" hidden>
+        <img id="vAiBefore" alt="" draggable="false" hidden>
         <div id="vAiClip"><img id="vAiAfter" alt="" draggable="false"></div>
         <div id="aiHandle" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" data-i18n-aria="ai.compare"></div>
         <span class="lbl" style="left:12px" data-i18n="hsl.before">Before</span>
@@ -2563,7 +2564,7 @@ $('#vFit').onclick=()=>{vZoomReset();const b=$('#vImgBox');b.classList.toggle('f
    mouse wheel on the computer (user 2026-11-14). Only in the fitted view; "Fit" (1:1) keeps scrolling. */
 const vZoom={s:1,x:0,y:0}, vPtrs=new Map();
 let vGest=null, vTapAt=0, vTapPos=null;
-function vSetTransform(tr,tx){for(const im of [$('#vImg'),$('#vImgAfter'),$('#vAiAfter')]){if(tr!=null)im.style.transition=tr;im.style.transform=tx}}
+function vSetTransform(tr,tx){for(const im of [$('#vImg'),$('#vImgAfter'),$('#vAiAfter'),$('#vAiBefore')]){if(tr!=null)im.style.transition=tr;im.style.transform=tx}}
 function vZoomApply(){vSetTransform(null,vZoom.s>1.001?`translate(${vZoom.x}px,${vZoom.y}px) scale(${vZoom.s})`:'')}
 function vZoomReset(){vZoom.s=1;vZoom.x=0;vZoom.y=0;vGest=null;vPtrs.clear();vZoomApply()}
 function vZoomClamp(){
@@ -3183,7 +3184,7 @@ $('#vWs').onclick=async()=>{
   }catch(e){vReport(e.message)}
 };
 /* AI Denoise & Upscale in the single-frame viewer (REQ-F58): runs on the computer, writes only to out/ai/ */
-let aiFile=null, aiIsRaw=false, aiBusy=false, aiAftUrl=null, aiPrevCtrl=null, aiPrevTimer=0, aiStatusCache=null;
+let aiFile=null, aiIsRaw=false, aiBusy=false, aiAftUrl=null, aiPrevCtrl=null, aiPrevTimer=0, aiStatusCache=null, aiBefUrl=null, aiBefFile=null;
 function aiClip(){
   const p=+$('#aiSlide').value;
   $('#vAiClip').style.clipPath=`inset(0 0 0 ${p}%)`;
@@ -3194,8 +3195,11 @@ function aiClearCmp(){
   clearTimeout(aiPrevTimer);
   if(aiPrevCtrl){aiPrevCtrl.abort();aiPrevCtrl=null}
   if(aiAftUrl){URL.revokeObjectURL(aiAftUrl);aiAftUrl=null}
+  if(aiBefUrl){URL.revokeObjectURL(aiBefUrl);aiBefUrl=null}
+  aiBefFile=null;
   $('#vAiCmp').hidden=true;
   $('#vAiAfter').removeAttribute('src');
+  $('#vAiBefore').hidden=true; $('#vAiBefore').removeAttribute('src');
 }
 function aiClose(){
   aiFile=null;
@@ -3243,6 +3247,18 @@ function aiSchedulePreview(){
       if(!r.ok){let m=r.statusText;try{m=(await r.json()).error||m}catch{}throw new Error(m)}
       const url=URL.createObjectURL(await r.blob());
       if(token!==vToken||$('#viewer').hidden||$('#vAiPanel').hidden||aiPrevCtrl!==ctrl){URL.revokeObjectURL(url);return}
+      // RAW: the viewer shows the camera JPG (picture mode, tone curve); "Before" must be the same neutral
+      // development the After side starts from, so the divider shows only the denoise/upscale change.
+      if(aiFile&&aiIsRaw&&aiBefFile!==aiFile){
+        const br=await fetch('/api/ai/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:aiFile,denoise:false,scale:1,max_width:960}),signal:ctrl.signal});
+        if(br.ok){
+          const bu=URL.createObjectURL(await br.blob());
+          if(token!==vToken||$('#viewer').hidden||$('#vAiPanel').hidden||aiPrevCtrl!==ctrl){URL.revokeObjectURL(bu);URL.revokeObjectURL(url);return}
+          if(aiBefUrl) URL.revokeObjectURL(aiBefUrl);
+          aiBefUrl=bu; aiBefFile=aiFile;
+          $('#vAiBefore').src=bu; $('#vAiBefore').hidden=false;
+        }
+      }
       if(aiAftUrl) URL.revokeObjectURL(aiAftUrl);
       aiAftUrl=url;
       $('#vImgBox').classList.remove('full'); $('#vFit').textContent=tr('view.fit');

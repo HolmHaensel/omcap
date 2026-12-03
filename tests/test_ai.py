@@ -260,11 +260,21 @@ class TestAiAndHslMcp(unittest.TestCase):
         with open(HTML_PATH, encoding="utf-8") as f:
             html = f.read()
         for token in (
-            'id="vAi"', 'id="vAiPanel"', 'id="vAiCmp"', 'id="aiHandle"',
+            'id="vAi"', 'id="vAiPanel"', 'id="vAiCmp"', 'id="vAiBefore"', 'id="aiHandle"',
             'id="aiDenoise"', 'id="aiStrength"', 'id="aiScale"', 'id="aiApply"',
             '"ai.btn"', '"ai.title"', "p==='ai'", "p==='hsl'", "p==='hslauto'",
         ):
             self.assertIn(token, html)
+
+
+class PreviewWithoutAi(unittest.TestCase):
+    def test_preview_without_denoise_or_upscale_returns_plain_resized_picture(self):
+        # the viewer asks for this as the RAW "Before" side (same neutral development as After)
+        rgb = np.full((60, 120, 3), 0.25, dtype=np.float32)
+        data = ai.process_preview(rgb, max_width=60, denoise=False, scale=1)
+        im = Image.open(io.BytesIO(data))
+        self.assertEqual(im.size[0], 60)
+        self.assertAlmostEqual(np.asarray(im, dtype=np.float32).mean() / 255.0, 0.25, delta=0.02)
 
 
 class OutputCap(unittest.TestCase):
