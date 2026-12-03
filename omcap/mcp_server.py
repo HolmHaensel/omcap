@@ -1429,6 +1429,15 @@ def tool_playback(client, args, ctx):
             if not isinstance(args["preset"], str) or not args["preset"].strip():
                 raise ValueError("'preset' must be a non-empty string")
             payload["preset"] = args["preset"].strip()
+        if args.get("intensity") is not None:
+            iv = args["intensity"]
+            if isinstance(iv, bool) or not isinstance(iv, (int, float)) or not (0.0 <= float(iv) <= 1.0):
+                raise ValueError("'intensity' must be a number between 0 and 1")
+            payload["intensity"] = float(iv)
+        if args.get("auto_bright") is not None:
+            if not isinstance(args["auto_bright"], bool):
+                raise ValueError("'auto_bright' must be a boolean")
+            payload["auto_bright"] = args["auto_bright"]
         res = client.post_json("/api/hslauto", payload) or {}
         return _text(res)
     name = _check_capture_name(args.get("name"))
@@ -1830,6 +1839,8 @@ WRITE_TOOLS = {
             "tiff": {"type": "boolean", "description": "For ORF in action='hsl': also write 16-bit TIFF (default false)."},
             "enabled": {"type": "boolean", "description": "Enable/disable auto-HSL for action='hsl_auto'."},
             "preset": {"type": "string", "description": "Preset name for action='hsl_auto'."},
+            "intensity": {"type": "number", "minimum": 0, "maximum": 1, "description": "Optional blend intensity 0..1 for action='hsl_auto'."},
+            "auto_bright": {"type": "boolean", "description": "Optional RAW brightness-like-camera-JPG toggle for action='hsl_auto'."},
             "confirm": {"type": "boolean", "description": "Required (true) for enter/exit after the user's yes."},
         }, required=["action"]),
         CONTROL_ANNOTATIONS,

@@ -1,4 +1,5 @@
 """Server-side HSL (omcap.server hsl_apply and the HTTP routes) with synthetic images only."""
+import base64
 import json
 import os
 import tempfile
@@ -37,6 +38,8 @@ class HslWebTests(unittest.TestCase):
         server.hsl_auto.update(self.old[2])
         server.allowed_hosts.clear()
         server.allowed_hosts.update(self.old[3])
+        with server.hsl_lock:
+            server._hsl_preview_cache.clear()
         self.tmp.cleanup()
 
     def call(self, path, body=None):
@@ -81,6 +84,118 @@ class HslWebTests(unittest.TestCase):
                 break
             threading.Event().wait(0.05)
         self.assertTrue(os.path.isfile(target))
+
+    def test_preview_endpoint(self):
+        code, b = self.call("/api/hsl/preview", {
+            "name": "a.jpg", "profile": "Teal & orange", "intensity": 0.5, "max_width": 64
+        })
+        self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+        # Editor sends an inline profile dict as well
+        code, b = self.call("/api/hsl/preview", {
+            "name": "a.jpg",
+            "profile": {"name": "Custom", "sectors": {"red": {"h": 2, "s": 3, "l": -1}}},
+            "intensity": 0.8, "max_width": 64,
+        })
+        self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+
+    def test_preview_local_and_inline_writes_nothing(self):
+        code, b = self.call("/api/hsl/preview", {
+            "name": "a.jpg", "profile": "Neutral", "max_width": 64
+        })
+        self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+        self.assertFalse(os.path.exists(server.HSL_OUT))  # preview never writes to out/hsl
+        with open(os.path.join(server.CAPTURES, "a.jpg"), "rb") as f:
+            data_url = "data:image/jpeg;base64," + base64.b64encode(f.read()).decode("ascii")
+        code, b2 = self.call("/api/hsl/preview", {
+            "image": data_url, "profile": "Teal & orange", "intensity": 0.7, "max_width": 64
+        })
+        self.assertEqual((code, b2[:2]), (200, b"\xff\xd8"))
+        self.assertFalse(os.path.exists(server.HSL_OUT))
+        code, _ = self.call("/api/hsl/preview", {"profile": "Neutral"})
+        self.assertEqual(code, 502)
+
+    def test_my_looks_and_slots(self):
+        p = {"name": "Sunset", "sectors": {"orange": {"h": 1, "s": 4, "l": 1}}}
+        code, b = self.call("/api/hsl/looks", {"action": "save", "look": p})
+        self.assertEqual(code, 200)
+        looks = json.loads(b)["my_looks"]
+        self.assertEqual(len(looks), 1)
+        self.assertEqual(looks[0]["name"], "Sunset")
+        code, b = self.call("/api/hsl", {"name": "a.jpg", "profile": "Sunset", "intensity": 0.5})
+        self.assertEqual(code, 200)
+        code, b = self.call("/api/hsl/slots", {"slot": 1, "profile": p})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["slots"][1]["sectors"]["orange"]["s"], 4)
+        code, b = self.call("/api/hsl/presets")
+        data = json.loads(b)
+        self.assertEqual(len(data["my_looks"]), 1)
+        self.assertEqual(data["slots"][1]["sectors"]["orange"]["s"], 4)
+        code, b = self.call("/api/hsl/looks", {"action": "delete", "id": looks[0]["id"]})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["my_looks"], [])
+
+    def test_validation_and_corrupt_stores(self):
+        # non-dict JSON body must return 502, never 409 Not connected
+        code, _ = self.call("/api/hsl", ["not", "an", "object"])
+        self.assertEqual(code, 502)
+        # path traversal via profile string must be rejected
+        f = os.path.join(self.tmp.name, "secret.json")
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump({"name": "Leak", "sectors": {}}, fh)
+        code, _ = self.call("/api/hsl", {"name": "a.jpg", "profile": f})
+        self.assertEqual(code, 502)
+        # Built-in preset names cannot be overwritten as user looks
+        code, _ = self.call("/api/hsl/looks", {"action": "save", "look": {"name": "Neutral", "sectors": {}}})
+        self.assertEqual(code, 502)
+        # slot index out of bounds
+        code, _ = self.call("/api/hsl/slots", {"slot": 3, "profile": {"name": "X", "sectors": {}}})
+        self.assertEqual(code, 502)
+        # corrupt JSON files in HSL_OUT fall back safely
+        os.makedirs(server.HSL_OUT, exist_ok=True)
+        for fn in ("my_looks.json", "hsl_slots.json"):
+            with open(os.path.join(server.HSL_OUT, fn), "w", encoding="utf-8") as fh:
+                fh.write("{corrupt")
+        code, b = self.call("/api/hsl/presets")
+        self.assertEqual(code, 200)
+        data = json.loads(b)
+        self.assertEqual(data["my_looks"], [])
+        self.assertEqual(len(data["slots"]), 3)
+        self.assertTrue(os.path.isfile(os.path.join(server.HSL_OUT, "my_looks.json.bad")))
+        self.assertTrue(os.path.isfile(os.path.join(server.HSL_OUT, "hsl_slots.json.bad")))
+
+    def test_duplicate_look_name_reuses_id(self):
+        code, b = self.call("/api/hsl/looks", {"action": "save", "look": {"name": "Warm", "sectors": {"red": {"s": 2}}}})
+        self.assertEqual(code, 200)
+        first = json.loads(b)["my_looks"]
+        self.assertEqual(len(first), 1)
+        # saving with a different id and different casing updates the same look instead of duplicating
+        code, b = self.call("/api/hsl/looks", {"action": "save", "look": {"id": "other_id", "name": "warm", "sectors": {"red": {"s": 5}}}})
+        self.assertEqual(code, 200)
+        second = json.loads(b)["my_looks"]
+        self.assertEqual(len(second), 1)
+        self.assertEqual(second[0]["id"], first[0]["id"])
+        self.assertEqual(second[0]["sectors"]["red"]["s"], 5)
+
+    def test_mcp_legacy_payload_and_clamp01(self):
+        # MCP playback tool posts only {name, profile, tiff} without intensity/auto_bright
+        code, b = self.call("/api/hsl", {"name": "a.jpg", "profile": "Teal & orange", "tiff": False})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["name"], "a_JPG_hsl.jpg")
+        # /api/hslauto clamps intensity into [0, 1] and preserves omitted keys (MCP sends {enabled, preset} only)
+        code, b = self.call("/api/hslauto", {"enabled": True, "preset": "Neutral", "intensity": 0.65, "auto_bright": True})
+        self.assertEqual(code, 200)
+        code, b = self.call("/api/hslauto", {"enabled": True, "preset": "Teal & orange"})
+        self.assertEqual(code, 200)
+        auto = json.loads(b)["auto"]
+        self.assertEqual(auto["preset"], "Teal & orange")
+        self.assertAlmostEqual(auto["intensity"], 0.65)
+        self.assertTrue(auto["auto_bright"])
+        code, b = self.call("/api/hslauto", {"enabled": True, "preset": "Neutral", "intensity": 2.5})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["auto"]["intensity"], 1.0)
+        code, b = self.call("/api/hslauto", {"enabled": False, "preset": "Neutral", "intensity": -0.4})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["auto"]["intensity"], 0.0)
 
 
 if __name__ == "__main__":

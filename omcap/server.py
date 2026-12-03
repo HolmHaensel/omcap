@@ -6,11 +6,15 @@
 The connection (USB or Wi-Fi) is chosen on the start screen.
 """
 import argparse
+import base64
+import collections
 import contextlib
 import errno
 import hmac
 import http.cookies
+import io
 import json
+import math
 import os
 import re
 import secrets
@@ -872,7 +876,7 @@ def save_capture(path, size=None):
         dest = os.path.join(folder, "%s-%d%s" % (stem, n, ext))
     cam.fetch_file(path, dest + ".part")
     os.replace(dest + ".part", dest)
-    if hsl_auto["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
+    if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg") or state["latest"] is None or \
             not state["latest"].lower().endswith((".jpg", ".jpeg")):
@@ -958,7 +962,7 @@ def save_direct(ext, size, pieces, late=False):
     finally:
         if not ok and os.path.exists(tmp) and got < size:
             os.remove(tmp)  # the camera still has the file: nothing worth keeping
-    if hsl_auto["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
+    if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg"):
         remember_fast_shot(bytes(jpeg))  # shown as the last shot; there is no card copy to take over
@@ -1246,7 +1250,10 @@ def local_files():
 # ---------- Software HSL (runs on the computer, so it works over USB and Wi-Fi) ----------
 HSL_OUT = os.path.join(os.getcwd(), "out", "hsl")
 hsl_lock = threading.Lock()      # one render at a time (an ORF needs a few 100 MB)
-hsl_auto = {"enabled": False, "preset": "Neutral", "error": None}
+_hsl_store_lock = threading.Lock()
+_hsl_preview_cache = collections.OrderedDict()  # (path, mtime_ns, max_width, auto_bright) -> float32 rgb
+_HSL_CACHE_MAX = 6
+hsl_auto = {"enabled": False, "preset": "Neutral", "intensity": 1.0, "auto_bright": False, "error": None}
 
 
 def _hsl_module():
@@ -1258,25 +1265,237 @@ def _hsl_module():
     return hsl
 
 
-def hsl_presets():
+def _hsl_my_looks_file():
+    return os.path.join(HSL_OUT, "my_looks.json")
+
+
+def _hsl_slots_file():
+    return os.path.join(HSL_OUT, "hsl_slots.json")
+
+
+def _atomic_json_write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _read_my_looks_locked():
     hsl = _hsl_module()
-    with open(hsl.PRESET_FILE, encoding="utf-8") as f:
-        return [p["name"] for p in json.load(f)["presets"]]
+    path = _hsl_my_looks_file()
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        out = []
+        for item in data.get("looks", []):
+            prof = hsl.validate_profile(item)
+            lid = str(item.get("id") or ("my_" + re.sub(r"[^a-zA-Z0-9_-]+", "_", prof["name"]).strip("_").lower()))
+            out.append({"id": lid, "name": prof["name"], "sectors": prof["sectors"]})
+        return out
+    except (ValueError, OSError, json.JSONDecodeError, TypeError, AttributeError):
+        with contextlib.suppress(OSError):
+            os.replace(path, path + ".bad")
+        return []
 
 
-def hsl_apply(name, profile, tiff=False):
+def hsl_my_looks():
+    """Return user-saved looks from HSL_OUT/my_looks.json."""
+    with _hsl_store_lock:
+        return _read_my_looks_locked()
+
+
+def hsl_save_my_look(look):
+    """Save or update a user look in HSL_OUT/my_looks.json."""
+    hsl = _hsl_module()
+    if not isinstance(look, dict):
+        raise ValueError("look must be an object")
+    prof = hsl.validate_profile(look)
+    name = prof["name"].strip() or "My look"
+    if any(p["name"].lower() == name.lower() for p in hsl.load_presets()):
+        raise ValueError("Cannot overwrite a built-in look: %s" % name)
+    with _hsl_store_lock:
+        existing = _read_my_looks_locked()
+        match = next((e for e in existing if e.get("name", "").lower() == name.lower()), None)
+        lid = str(look.get("id") or (match["id"] if match else "my_%d" % int(time.time() * 1000)))
+        if match and match["id"] != lid:
+            lid = match["id"]
+        entry = {"id": lid, "name": name, "sectors": prof["sectors"]}
+        updated = [e for e in existing if e.get("id") != lid and e.get("name", "").lower() != name.lower()]
+        updated.append(entry)
+        _atomic_json_write(_hsl_my_looks_file(), {"looks": updated})
+        return _read_my_looks_locked()
+
+
+def hsl_delete_my_look(look_id):
+    """Delete a user look by id from HSL_OUT/my_looks.json."""
+    lid = str(look_id or "")
+    with _hsl_store_lock:
+        existing = _read_my_looks_locked()
+        updated = [e for e in existing if e.get("id") != lid]
+        if os.path.isfile(_hsl_my_looks_file()) or updated:
+            _atomic_json_write(_hsl_my_looks_file(), {"looks": updated})
+        return _read_my_looks_locked()
+
+
+def _read_slots_locked():
+    hsl = _hsl_module()
+    path = _hsl_slots_file()
+    if os.path.isfile(path):
+        try:
+            slots = hsl.load_slots(path)
+            while len(slots) < 3:
+                slots.append(hsl.neutral_profile("COLOR%d" % (len(slots) + 1)))
+            return slots[:3]
+        except (ValueError, OSError, json.JSONDecodeError, TypeError):
+            with contextlib.suppress(OSError):
+                os.replace(path, path + ".bad")
+    return [hsl.neutral_profile("COLOR%d" % (i + 1)) for i in range(3)]
+
+
+def hsl_slots():
+    """Return the 3 COLOR1-3 slots from HSL_OUT/hsl_slots.json."""
+    with _hsl_store_lock:
+        return _read_slots_locked()
+
+
+def hsl_save_slot(slot_idx, profile):
+    """Save a profile into COLOR1-3 slot (0..2)."""
+    hsl = _hsl_module()
+    if isinstance(slot_idx, bool) or not isinstance(slot_idx, int) or not 0 <= slot_idx <= 2:
+        raise ValueError("slot must be 0, 1 or 2")
+    prof = hsl.validate_profile(profile)
+    prof["name"] = "COLOR%d" % (slot_idx + 1)
+    with _hsl_store_lock:
+        slots = _read_slots_locked()
+        slots[slot_idx] = prof
+        _atomic_json_write(_hsl_slots_file(), {"slots": slots})
+        return slots
+
+
+def _resolve_hsl_profile(hsl, profile):
+    if isinstance(profile, dict):
+        return hsl.validate_profile(profile)
+    ref = str(profile or "Neutral")
+    for p in hsl.load_presets():
+        if p["name"].lower() == ref.lower():
+            return p
+    for look in hsl_my_looks():
+        if look["id"] == ref or look["name"].lower() == ref.lower():
+            return hsl.validate_profile(look)
+    raise ValueError("no such preset or look: %s" % ref)
+
+
+def _clamp01(v):
+    f = float(1.0 if v is None else v)
+    return 1.0 if not math.isfinite(f) else max(0.0, min(1.0, f))
+
+
+def hsl_presets_payload():
+    hsl = _hsl_module()
+    looks = hsl.load_presets()
+    return {
+        "presets": [p["name"] for p in looks],
+        "looks": looks,
+        "my_looks": hsl_my_looks(),
+        "slots": hsl_slots(),
+        "auto": dict(hsl_auto),
+    }
+
+
+def _hsl_decode_inline(image, max_width, hsl):
+    s = str(image)
+    if "," in s and s.startswith("data:"):
+        s = s.split(",", 1)[1]
+    if len(s) > 12_000_000:
+        raise ValueError("Preview image too large")
+    raw_bytes = base64.b64decode(s)
+    import imageio.v2 as imageio
+    import numpy as np
+    try:
+        from PIL import Image, ImageOps
+        try:
+            im = Image.open(io.BytesIO(raw_bytes))
+        except Image.DecompressionBombError:
+            raise ValueError("Preview image too many pixels")
+        with im:
+            if im.width * im.height > 30_000_000:
+                raise ValueError("Preview image too many pixels")
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            if max(im.size) > max_width:
+                im.thumbnail((max_width, max_width))
+            return np.asarray(im, dtype=np.float32) / np.float32(255.0)
+    except ImportError:
+        img = np.asarray(imageio.imread(io.BytesIO(raw_bytes)))[..., :3]
+        if img.shape[0] * img.shape[1] > 30_000_000:
+            raise ValueError("Preview image too many pixels")
+        rgb = img.astype(np.float32) / np.float32(255.0)
+        return hsl._resize_max_width(rgb, max_width)
+
+
+def hsl_preview(name=None, profile=None, max_width=960, intensity=1.0, auto_bright=False, image=None):
+    """Render a downscaled JPEG preview in memory (writes nothing to disk).
+
+    Source is either a file in captures/ (name) or an inline base64 JPEG (image, for shots still on the camera).
+    """
+    hsl = _hsl_module()
+    prof = _resolve_hsl_profile(hsl, profile)
+    mw = max(64, min(1600, int(max_width or 960)))
+    k = _clamp01(intensity)
+    ab = bool(auto_bright)
+    import imageio.v2 as imageio
+    if name:
+        src = capture_path(name)
+        st_mtime = os.stat(src).st_mtime_ns
+        key = (src, st_mtime, mw, ab)
+        with hsl_lock:
+            rgb = _hsl_preview_cache.get(key)
+            if rgb is None:
+                for ckey, crgb in reversed(_hsl_preview_cache.items()):
+                    if ckey[0] == src and ckey[1] == st_mtime and ckey[3] == ab and ckey[2] >= mw:
+                        rgb = hsl._resize_max_width(crgb, mw)
+                        break
+            if rgb is None:
+                rgb, _ = hsl.read_preview_source(src, max_width=mw, auto_bright=ab)
+                _hsl_preview_cache[key] = rgb
+                while len(_hsl_preview_cache) > _HSL_CACHE_MAX:
+                    _hsl_preview_cache.popitem(last=False)
+            elif key in _hsl_preview_cache:
+                _hsl_preview_cache.move_to_end(key)
+            u8 = hsl.render_preview(rgb, prof, intensity=k)
+    elif image:
+        with hsl_lock:
+            rgb = _hsl_decode_inline(image, mw, hsl)
+            u8 = hsl.render_preview(rgb, prof, intensity=k)
+    else:
+        raise ValueError("Need name or image for HSL preview")
+    buf = io.BytesIO()
+    imageio.imwrite(buf, u8, format="JPEG", quality=85)
+    return buf.getvalue()
+
+
+def hsl_apply(name, profile, tiff=False, intensity=1.0, auto_bright=False):
     """Apply a profile (preset name or profile dict) to a file in captures/.
 
     Writes <stem>_<EXT>_hsl.jpg (and <stem>_<EXT>_hsl.tif for ORF if tiff) to HSL_OUT, never next to the source.
     """
     hsl = _hsl_module()
     src = capture_path(name)
-    prof = hsl.validate_profile(profile) if isinstance(profile, dict) else hsl.load_profile(profile or "Neutral")
+    prof = _resolve_hsl_profile(hsl, profile)
+    k = _clamp01(intensity)
+    ab = bool(auto_bright)
     import imageio.v2 as imageio
     import numpy as np
     with hsl_lock:
-        rgb, is_raw = hsl._read_image(src)
-        res = hsl.apply_hsl(rgb, prof)
+        rgb, is_raw = hsl._read_image(src, auto_bright=ab)
+        res = hsl.apply_hsl(rgb, prof, intensity=k)
         stem, ext = os.path.splitext(os.path.basename(src))
         stem += "_" + ext[1:].upper()  # x.JPG and x.ORF must not overwrite each other
         os.makedirs(HSL_OUT, exist_ok=True)
@@ -1289,6 +1508,11 @@ def hsl_apply(name, profile, tiff=False):
     return {"name": out, "tiff": res_tif, "source": os.path.basename(src)}
 
 
+def _hsl_auto_snapshot():
+    with _hsl_store_lock:
+        return dict(hsl_auto)
+
+
 def hsl_out_path(name):
     p = os.path.join(HSL_OUT, os.path.basename(name))
     if not os.path.isfile(p):
@@ -1298,12 +1522,18 @@ def hsl_out_path(name):
 
 def hsl_auto_run(dest):
     """After a save to the computer: extra _hsl.jpg in a background thread (errors go to state)."""
+    cfg = _hsl_auto_snapshot()
+
     def run():
         try:
-            hsl_apply(os.path.basename(dest), hsl_auto["preset"])
-            hsl_auto["error"] = None
+            hsl_apply(os.path.basename(dest), cfg["preset"],
+                      intensity=cfg["intensity"],
+                      auto_bright=cfg["auto_bright"])
+            with _hsl_store_lock:
+                hsl_auto["error"] = None
         except (ValueError, KeyError, OSError) as e:
-            hsl_auto["error"] = str(e)
+            with _hsl_store_lock:
+                hsl_auto["error"] = str(e)
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -1570,7 +1800,8 @@ def public_state():
         "transfer": state["transfer"], "latest": state["latest"], "play": state["play"] is not None,
         # USB: True card, False none, None unknown (cached, not read on every tick); Wi-Fi: always None
         "card": getattr(cam, "card", None) if conn_type == "usb" else None,
-        "transfer_error": state["transfer_error"], "hsl_error": hsl_auto["error"],
+        "transfer_error": state["transfer_error"],
+        "hsl_auto": _hsl_auto_snapshot(),
         "take": now - state["take"] if state["take"] else None,
         "movie": now - state["movie"]["since"] if state["movie"] else None,
         # Wi-Fi: values with every live view frame (REQ-F29); USB: current focal length via PTP 0x1015 on d04a (REQ-F08)
@@ -1649,7 +1880,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
+        data = json.loads(self.rfile.read(n) or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError("JSON body must be an object")
+        return data
 
     def _local(self):
         return self.client_address[0] in ("127.0.0.1", "::1")
@@ -1724,7 +1958,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/local":
                 return self._send(local_files())
             if u.path == "/api/hsl/presets":
-                return self._send({"presets": hsl_presets(), "auto": dict(hsl_auto)})
+                return self._send(hsl_presets_payload())
             if u.path.startswith("/out-hsl/"):
                 p = hsl_out_path(urllib.parse.unquote(u.path[len("/out-hsl/"):]))
                 with open(p, "rb") as f:
@@ -1878,6 +2112,13 @@ class Handler(BaseHTTPRequestHandler):
         b, err = {}, None
         try:
             b = self._body()
+            if self.path == "/api/hsl/preview":
+                jpg = hsl_preview(b.get("name"), b.get("profile"),
+                                  max_width=b.get("max_width") or b.get("max_px") or 960,
+                                  intensity=b.get("intensity", 1.0),
+                                  auto_bright=bool(b.get("auto_bright", False)),
+                                  image=b.get("image"))
+                return self._send(jpg, "image/jpeg")
             extra = self._action(self.path, b)
             if extra is False:
                 err = "not found"
@@ -1976,12 +2217,31 @@ class Handler(BaseHTTPRequestHandler):
                 subprocess.Popen([exe, file])  # do not wait until the program is closed
             return None
         if path == "/api/hsl":
-            return hsl_apply(b["name"], b.get("profile"), bool(b.get("tiff")))
+            return hsl_apply(b["name"], b.get("profile"), bool(b.get("tiff")),
+                             intensity=b.get("intensity", 1.0),
+                             auto_bright=bool(b.get("auto_bright", False)))
         if path == "/api/hslauto":
             if b.get("enabled"):
-                hsl_presets()   # clear error if numpy is missing
-            hsl_auto.update(enabled=bool(b.get("enabled")), preset=str(b.get("preset") or "Neutral"))
-            return {"auto": dict(hsl_auto)}
+                _hsl_module()   # clear error if numpy is missing
+            with _hsl_store_lock:
+                if "enabled" in b:
+                    hsl_auto["enabled"] = bool(b["enabled"])
+                if "preset" in b and b["preset"]:
+                    hsl_auto["preset"] = str(b["preset"])
+                if "intensity" in b and b["intensity"] is not None:
+                    hsl_auto["intensity"] = _clamp01(b["intensity"])
+                if "auto_bright" in b:
+                    hsl_auto["auto_bright"] = bool(b["auto_bright"])
+                return {"auto": dict(hsl_auto)}
+        if path == "/api/hsl/looks":
+            act = b.get("action")
+            if act == "save":
+                return {"my_looks": hsl_save_my_look(b.get("look"))}
+            if act == "delete":
+                return {"my_looks": hsl_delete_my_look(b.get("id"))}
+            raise ValueError("unknown action: %r" % (act,))
+        if path == "/api/hsl/slots":
+            return {"slots": hsl_save_slot(b.get("slot"), b.get("profile"))}
         if cam is None:
             raise CameraError("Not connected")
         if path == "/api/refresh":

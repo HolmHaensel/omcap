@@ -1083,6 +1083,13 @@ class PlaybackAndAppControlTools(unittest.TestCase):
             ("/api/hslauto", {"enabled": True, "preset": "CineStill 800T"}),
             ("/api/open", {"name": "PB220001.JPG"}),
         ])
+        client.posts.clear()
+        _call(client, "playback", {"action": "hsl_auto", "enabled": True, "preset": "Teal & orange", "intensity": 0.7, "auto_bright": True}, allow_write=True)
+        self.assertEqual(client.posts, [
+            ("/api/hslauto", {"enabled": True, "preset": "Teal & orange", "intensity": 0.7, "auto_bright": True}),
+        ])
+        self.assertTrue(_call(client, "playback", {"action": "hsl_auto", "enabled": True, "intensity": 1.5}, allow_write=True)["isError"])
+        self.assertTrue(_call(client, "playback", {"action": "hsl_auto", "enabled": True, "auto_bright": "yes"}, allow_write=True)["isError"])
         # Path traversal in capture name is rejected
         self.assertTrue(_call(client, "playback", {"action": "open_workspace", "name": "../secret.jpg"}, allow_write=True)["isError"])
 
