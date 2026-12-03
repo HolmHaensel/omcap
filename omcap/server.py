@@ -780,20 +780,46 @@ def set_save_cfg(b):
             raise ValueError("Prefix is empty")
         _check_prefix(prefix)
     cfg = {"dir": validate_save_dir(b.get("dir")), "scheme": scheme, "prefix": prefix}
-    tmp = SETTINGS_FILE + ".tmp"
-    os.makedirs(os.path.dirname(SETTINGS_FILE) or ".", exist_ok=True)
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, indent=1)
-    os.replace(tmp, SETTINGS_FILE)
-    save_cfg.update(cfg)
+    with _settings_lock:
+        _write_settings_file({**_read_settings_file(), **cfg})
+        save_cfg.update(cfg)
     return public_save_cfg()
+
+
+_settings_lock = threading.Lock()
+
+
+def _read_settings_file():
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as f:
+            c = json.load(f)
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _write_settings_file(data):
+    parent = os.path.dirname(SETTINGS_FILE) or "."
+    os.makedirs(parent, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=parent, suffix=".part", delete=False, encoding="utf-8") as f:
+        tmp = f.name
+        try:
+            json.dump(data, f, indent=1)
+        except Exception:
+            f.close()
+            os.unlink(tmp)
+            raise
+    os.replace(tmp, SETTINGS_FILE)
 
 
 def load_save_cfg():
     """Read the settings file at start; a broken or now-invalid file falls back to defaults."""
     try:
-        with open(SETTINGS_FILE, encoding="utf-8") as f:
-            c = json.load(f)
+        c = _read_settings_file()
+        if not c:
+            return
+        if isinstance(c.get("open_app"), str) and c["open_app"].strip():
+            open_app_cfg["id"] = c["open_app"].strip()
         cfg = {"dir": validate_save_dir(c.get("dir")), "scheme": c.get("scheme", "original"),
                "prefix": str(c.get("prefix") or "")}
         if cfg["scheme"] not in SAVE_SCHEMES:
@@ -1550,11 +1576,6 @@ OM_WORKSPACE_DIRS = (
 )
 
 
-def om_workspace_installed():
-    """OM Workspace on this computer, for "Open in OM Workspace"."""
-    return any(os.path.isdir(d) for d in OM_WORKSPACE_DIRS)
-
-
 def om_workspace_exe():
     """The Windows program in one of those folders, or None (macOS starts the bundle with `open -a`)."""
     for d in OM_WORKSPACE_DIRS:
@@ -1565,6 +1586,95 @@ def om_workspace_exe():
             if os.path.isfile(exe):
                 return exe
     return None
+
+
+# Known photo / RAW editors for "Open with ..." (REQ-F57): OM Workspace is the reference default on install,
+# and users can freely switch to any other installed editor (remembered in SETTINGS_FILE).
+# Entries are an allowlist: /api/open never launches arbitrary command strings.
+_PF = os.environ.get("ProgramFiles", r"C:\Program Files")
+OPEN_APP_CANDIDATES = (
+    ("om_workspace", "OM Workspace", (), ()),
+    ("topaz_photo", "Topaz Photo", ("Topaz Photo.app", "Topaz Photo AI.app"),
+     (os.path.join(_PF, "Topaz Labs LLC", "Topaz Photo AI", "Topaz Photo AI.exe"),
+      os.path.join(_PF, "Topaz Labs LLC", "Topaz Photo", "Topaz Photo.exe"))),
+    ("photoshop", "Adobe Photoshop",
+     ("Adobe Photoshop 2026/Adobe Photoshop 2026.app", "Adobe Photoshop 2025/Adobe Photoshop 2025.app",
+      "Adobe Photoshop 2024/Adobe Photoshop 2024.app", "Adobe Photoshop 2026.app", "Adobe Photoshop.app"),
+     (os.path.join(_PF, "Adobe", "Adobe Photoshop 2026", "Photoshop.exe"),
+      os.path.join(_PF, "Adobe", "Adobe Photoshop 2025", "Photoshop.exe"))),
+    ("lightroom", "Adobe Lightroom Classic",
+     ("Adobe Lightroom Classic/Adobe Lightroom Classic.app", "Adobe Lightroom Classic.app"),
+     (os.path.join(_PF, "Adobe", "Adobe Lightroom Classic", "Lightroom.exe"),)),
+    ("photomator", "Photomator", ("Photomator.app",), ()),
+    ("pixelmator", "Pixelmator Pro", ("Pixelmator Pro.app",), ()),
+    ("affinity", "Affinity", ("Affinity.app", "Affinity Photo 2.app", "Affinity Photo.app"),
+     (os.path.join(_PF, "Affinity", "Photo 2", "Photo.exe"),)),
+    ("dxo_pureraw", "DxO PureRAW", ("DxO PureRAW 5.app", "DxO PureRAW 4.app", "DxO PureRAW 3.app", "DxO PureRAW.app"),
+     (os.path.join(_PF, "DxO", "DxO PureRAW 5", "DxO.PureRAW.exe"),
+      os.path.join(_PF, "DxO", "DxO PureRAW 4", "DxO.PureRAW.exe"))),
+    ("darktable", "darktable", ("darktable.app",),
+     (os.path.join(_PF, "darktable", "bin", "darktable.exe"),)),
+    ("rawtherapee", "RawTherapee", ("RawTherapee.app",),
+     (os.path.join(_PF, "RawTherapee", "rawtherapee.exe"),)),
+)
+MAC_APP_DIRS = ("/Applications", os.path.expanduser("~/Applications"))
+open_app_cfg = {"id": None}
+
+
+def installed_open_apps():
+    """Return installed photo editors from OPEN_APP_CANDIDATES as [{id, name, target}]."""
+    found = []
+    for app_id, label, mac_bundles, win_exes in OPEN_APP_CANDIDATES:
+        target = None
+        if app_id == "om_workspace":
+            if sys.platform == "darwin":
+                for d in OM_WORKSPACE_DIRS:
+                    if d.endswith(".app") and os.path.isdir(d):
+                        target = d
+                        break
+            else:
+                target = om_workspace_exe()
+        elif sys.platform == "darwin":
+            for b in mac_bundles:
+                for root in MAC_APP_DIRS:
+                    p = os.path.join(root, b)
+                    if os.path.isdir(p):
+                        target = p
+                        break
+                if target:
+                    break
+        elif sys.platform.startswith("win"):
+            for exe in win_exes:
+                if os.path.isfile(exe):
+                    target = exe
+                    break
+        if target:
+            found.append({"id": app_id, "name": label, "target": target})
+    return found
+
+
+def current_open_app(apps=None):
+    """Remembered workflow app if installed, else OM Workspace (install reference), else first installed app."""
+    apps = installed_open_apps() if apps is None else apps
+    ids = {a["id"] for a in apps}
+    with _settings_lock:
+        saved = open_app_cfg["id"]
+    if saved and saved in ids:
+        return saved
+    if "om_workspace" in ids:
+        return "om_workspace"
+    return apps[0]["id"] if apps else None
+
+
+def set_open_app(app_id, apps=None):
+    """Validate and persist the remembered target editor in SETTINGS_FILE."""
+    apps = installed_open_apps() if apps is None else apps
+    if not any(a["id"] == app_id for a in apps):
+        raise ValueError("Program not installed: %s" % app_id)
+    with _settings_lock:
+        open_app_cfg["id"] = app_id
+        _write_settings_file({**_read_settings_file(), "open_app": app_id})
+    return app_id
 
 
 def capture_path(name):
@@ -1976,11 +2086,14 @@ class Handler(BaseHTTPRequestHandler):
             if cam is None:
                 return self._send({"error": "Not connected"}, code=409)
             if u.path == "/api/status":
+                apps = installed_open_apps()
                 return self._send({
                     "type": conn_type, "features": cam.features,
                     "model": cam.caminfo(), "host": cam.host,
                     "cgis": sorted(cam.commandlist()), "allow_write": cam.allow_write,
-                    "om_workspace": om_workspace_installed(),
+                    "om_workspace": any(a["id"] == "om_workspace" for a in apps),
+                    "open_apps": [{"id": a["id"], "name": a["name"]} for a in apps],
+                    "open_app": current_open_app(apps),
                     "lan": bool(lan["key"]),
                     "usb_backend": getattr(cam, "backend", None),
                 })
@@ -2206,16 +2319,23 @@ class Handler(BaseHTTPRequestHandler):
             return {"dir": pick_folder_dialog()}
         if path == "/api/open":
             if not self._local():  # opens a program on the computer: not from a phone over --lan
-                raise Forbidden("Open in OM Workspace only from the computer itself")
+                raise Forbidden("Open in external program only from the computer itself")
+            apps = installed_open_apps()
+            if b.get("action") == "set_default":
+                return {"open_app": set_open_app(str(b.get("app") or ""), apps)}
             file = capture_path(b["name"])
+            req_app = b.get("app")
+            app_id = str(req_app) if req_app else current_open_app(apps)
+            entry = next((a for a in apps if a["id"] == app_id), None)
+            if entry is None:
+                raise ValueError("Program not found; open the file from the program itself")
             if sys.platform == "darwin":
-                subprocess.run(["open", "-a", "OM Workspace", file], check=True)
+                subprocess.run(["open", "-a", entry["target"], file], check=True)
             else:
-                exe = om_workspace_exe()
-                if not exe:
-                    raise ValueError("OM Workspace not found; open the file from the program itself")
-                subprocess.Popen([exe, file])  # do not wait until the program is closed
-            return None
+                subprocess.Popen([entry["target"], file])  # do not wait until the program is closed
+            if req_app and entry["id"] != current_open_app(apps):
+                set_open_app(entry["id"], apps)
+            return {"open_app": entry["id"], "app_name": entry["name"]}
         if path == "/api/hsl":
             return hsl_apply(b["name"], b.get("profile"), bool(b.get("tiff")),
                              intensity=b.get("intensity", 1.0),

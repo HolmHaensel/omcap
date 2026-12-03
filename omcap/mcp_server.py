@@ -1441,8 +1441,8 @@ def tool_playback(client, args, ctx):
         res = client.post_json("/api/hslauto", payload) or {}
         return _text(res)
     name = _check_capture_name(args.get("name"))
-    client.post_json("/api/open", {"name": name})
-    return _text({"opened_in_om_workspace": name})
+    res = client.post_json("/api/open", {"name": name}) or {}
+    return _text({"opened": name, "app": res.get("app_name") or "OM Workspace"})
 
 
 def tool_app_control(client, args, ctx):

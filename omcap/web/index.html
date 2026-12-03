@@ -695,7 +695,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <span class="sp"></span>
     <button id="vInfoBtn" data-i18n-title="info.title"></button>
     <button id="vFit" data-i18n="view.fit">Fit</button>
-    <button id="vGet" data-i18n="card.saveToMac">Save to computer</button><button id="vHsl" data-i18n="hsl.btn">HSL</button><button id="vWs" hidden data-i18n="view.ws">Open in OM Workspace</button><button id="vOvl" hidden data-i18n="card.overlay">Overlay</button><button id="vClose" data-i18n="card.close">Close</button>
+    <button id="vGet" data-i18n="card.saveToMac">Save to computer</button><button id="vHsl" data-i18n="hsl.btn">HSL</button><button id="vWs" hidden>Open in OM Workspace</button><select id="vWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select><button id="vOvl" hidden data-i18n="card.overlay">Overlay</button><button id="vClose" data-i18n="card.close">Close</button>
   </div>
   <div id="vBody">
     <div id="vImgBox">
@@ -786,7 +786,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 <dialog id="localDlg"><form method="dialog">
   <h2 data-i18n="local.title">On the computer</h2>
   <div id="local"></div>
-  <div class="row" style="margin-top:12px"><button data-i18n="layout.close">Close</button></div>
+  <div class="row" style="margin-top:12px"><select id="localWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select><span class="sp"></span><button data-i18n="layout.close">Close</button></div>
 </form></dialog>
 <dialog id="phoneDlg"><form method="dialog">
   <h2 data-i18n="phone.title">Open on a phone</h2>
@@ -1046,7 +1046,6 @@ const I18N={en:{
   "msg.updated": "Camera state updated",
   "msg.stopping": "Stopping",
   "msg.saveTo": "Save to",
-  "msg.openedWs": "Opened in OM Workspace",
   "msg.started": "{name} started",
   "msg.stopped": "{name} stopped",
   "msg.lcPrepared": "LIVECOMP prepared",
@@ -1211,6 +1210,9 @@ const I18N={en:{
   "local.view": "View",
   "local.ws": "OM Workspace",
   "view.ws": "Open in OM Workspace",
+  "view.openIn": "Open in {app}",
+  "view.openWith": "Choose program to open with",
+  "msg.openedIn": "Opened in {app}",
   "hsl.btn": "HSL",
   "hsl.title": "Looks & HSL",
   "hsl.apply": "Apply",
@@ -3062,19 +3064,43 @@ $('#hslAuto').onchange=hslAutoSend; $('#hslAutoPreset').onchange=hslAutoSend;
   if(typeof o.intensity==='number')hslAutoCfg.intensity=hslClamp(o.intensity,0,1);
   if(typeof o.auto_bright==='boolean')hslAutoCfg.auto_bright=o.auto_bright;
   if(o.enabled){$('#hslAuto').checked=true;hslAutoSend()}})();
-/* Open in OM Workspace (REQ-F17): saves the shot to the computer first if needed; ORF before JPG */
+/* Open with external editor (REQ-F17, REQ-F57): OM Workspace is the install reference, choice is remembered; ORF before JPG */
+let openApps=[], openAppId=null;
+function openAppName(){const a=openApps.find(x=>x.id===openAppId);return a?a.name:tr('local.ws')}
+function syncOpenAppsUi(){
+  const ok=openApps.length>0&&isLocalPage(), btn=$('#vWs');
+  btn.hidden=!ok;
+  for(const sel of [$('#vWsApp'),$('#localWsApp')]){
+    sel.hidden=!(ok&&openApps.length>1);
+    if(ok){
+      sel.innerHTML='';
+      for(const a of openApps){const o=document.createElement('option');o.value=a.id;o.textContent=a.name;sel.append(o)}
+      if(openAppId) sel.value=openAppId;
+    }
+  }
+  if(ok) btn.textContent=tr('view.openIn',{app:openAppName()});
+}
+async function changeOpenApp(sel){
+  const prev=openAppId;
+  openAppId=sel.value;
+  syncOpenAppsUi(); local();
+  try{await api('/api/open',{action:'set_default',app:openAppId})}
+  catch(e){openAppId=prev;syncOpenAppsUi();local();vReport(e.message)}
+}
+$('#vWsApp').onchange=()=>$('#vWsApp').value&&changeOpenApp($('#vWsApp'));
+$('#localWsApp').onchange=()=>$('#localWsApp').value&&changeOpenApp($('#localWsApp'));
 $('#vWs').onclick=async()=>{
-  const s=vList[vIdx], info=t=>{$('#vInfo').textContent=t};
+  const s=vList[vIdx];
   try{
     let files=[]; try{files=await api('/api/local')}catch{}
     const have=new Set(files.map(f=>f.name)), loc=f=>f.local||f.name;
     for(const f of (s.files||[]).filter(f=>!have.has(loc(f)))){ // only what is missing (saving never overwrites)
-      info(tr('card.loading',{name:f.name})); f.local=(await api('/api/download',{path:f.path,size:f.size})).name}
+      vReport(tr('card.loading',{name:f.name})); f.local=(await api('/api/download',{path:f.path,size:f.size})).name}
     local();
     const pick=(s.files||[]).find(f=>/\.orf$/i.test(loc(f)))||(s.files||[]).find(f=>/\.jpe?g$/i.test(loc(f)));
     if(!pick) return;
-    await api('/api/open',{name:loc(pick)}); info(tr('msg.openedWs'));
-  }catch(e){info(e.message)}
+    await api('/api/open',{name:loc(pick),app:openAppId}); vReport(tr('msg.openedIn',{app:openAppName()}));
+  }catch(e){vReport(e.message)}
 };
 $('#vOvl').onclick=()=>{const s=vList[vIdx];overlay(s.localUrl||bigUrl(s));closeViewer();closeGal()};
 document.addEventListener('keydown',e=>{
@@ -3110,8 +3136,8 @@ async function local(){
     const url='/captures/'+encodeURIComponent(i.name);
     const see=document.createElement('button'); see.textContent=tr('local.view'); see.onclick=()=>window.open(url,'_blank');
     const ov=document.createElement('button'); ov.textContent=tr('card.overlay'); ov.onclick=()=>overlay(url); ov.hidden=!OVERLAY_ON;
-    const ws=document.createElement('button'); ws.textContent=tr('local.ws'); ws.hidden=$('#vWs').hidden; // only with OM Workspace
-    ws.onclick=()=>act(tr('msg.openedWs'),'/api/open',{name:i.name});
+    const ws=document.createElement('button'); ws.textContent=openAppName(); ws.hidden=$('#vWs').hidden;
+    ws.onclick=()=>act(tr('msg.openedIn',{app:openAppName()}),'/api/open',{name:i.name,app:openAppId});
     const hb=document.createElement('button'); hb.textContent=tr('hsl.btn'); hb.hidden=!/\.(jpe?g|orf)$/i.test(i.name);
     hb.onclick=()=>{$('#localDlg').close();openViewer(shots,idx);hslOpen()};
     d.append(n,see,ov,hb,ws); box.append(d);
@@ -4734,7 +4760,10 @@ async function enterApp(){
     canWrite=s.allow_write;
     // Phone link (--lan, REQ-F47): only offered on the computer itself, the phone already has it
     $('#phoneBtn').hidden=!(s.lan&&isLocalPage());
-    $('#vWs').hidden=!(s.om_workspace&&isLocalPage()); // installed on the computer, and only from the computer itself
+    $('#vWs').hidden=!((s.open_apps?s.open_apps.length>0:s.om_workspace)&&isLocalPage()); // installed on the computer, and only from the computer itself
+    openApps=Array.isArray(s.open_apps)?s.open_apps:(s.om_workspace?[{id:'om_workspace',name:tr('local.ws')}]:[]);
+    openAppId=s.open_app||(openApps[0]?openApps[0].id:null);
+    syncOpenAppsUi();
     features=new Set(s.features); isUsb=s.type==='usb'; usbBackend=s.usb_backend; pzResetRefusal(); pzFocalRange=null; pzWasLive=false;
     applyFeatures();
     $('#lvAutoLab').hidden=isUsb||!features.has('lvsize'); // Wi-Fi only; the phone has no choice
