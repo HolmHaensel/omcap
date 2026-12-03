@@ -41,6 +41,11 @@ class _FakeMcpClient:
 
 
 class TestAiCore(unittest.TestCase):
+    def test_output_cap_allows_2x_of_full_em1_raw(self):
+        # camera-tested 2026-12-03: 4640x3472 RAW x2 = 64.4 MP must not be refused
+        self.assertGreaterEqual(ai.MAX_OUTPUT_PIXELS, 4640 * 3472 * 4)
+        self.assertLess(ai.MAX_OUTPUT_PIXELS, 4640 * 3472 * 16)
+
     def test_em1_noise_profile_monotonic_and_interpolated(self):
         profs = ai.load_em1_noise_profile()
         self.assertEqual(len(profs), 23)

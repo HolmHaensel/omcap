@@ -309,7 +309,7 @@ camera's values.
 Computer-side offline denoising and 2×/4× upscaling for ORF and JPG files, using the measured 23-stop Olympus E-M1
 Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). In the app (offline-tested):
 **AI Denoise** in the single-frame view of Playback opens the side panel with a synced before/after divider. Results
-are saved only to `out/ai/` (originals stay untouched); output size is capped at 64 MP (e.g. 2× on a 16 MP E-M1 shot),
+are saved only to `out/ai/` (originals stay untouched); output size is capped at 70 MP (2× on a full 16 MP E-M1 shot is about 64 MP; 4× is refused),
 and 16-bit TIFF export is RAW-only.
 
 Optional ONNX acceleration (`pip install ".[ai]"`): place self-verified `drunet_color.onnx` (from upstream

@@ -344,7 +344,7 @@ def process_preview(src, max_width=960, denoise=True, strength=0.5, scale=1, iso
     return buf.getvalue()
 
 
-MAX_OUTPUT_PIXELS = 64_000_000  # a 4x of a 16 MP RAW would need several GB of RAM
+MAX_OUTPUT_PIXELS = 70_000_000  # 2x of a full E-M1 RAW (4640x3472 = 64.4 MP) fits; 4x of 16 MP would need several GB of RAM
 
 
 def process_image(path, out_dir, denoise=True, strength=0.5, scale=1, iso=None, tiff=False, models_dir=None, engine="auto"):
@@ -359,7 +359,7 @@ def process_image(path, out_dir, denoise=True, strength=0.5, scale=1, iso=None, 
     if tiff and not is_raw:
         raise ValueError("16-bit TIFF output is only supported for RAW (.ORF) files")
     if rgb.shape[0] * rgb.shape[1] * scale * scale > MAX_OUTPUT_PIXELS:
-        raise ValueError("Result would exceed %d MP; use 2x or a smaller picture" % (MAX_OUTPUT_PIXELS // 1_000_000))
+        raise ValueError("Result would exceed %d MP; use a smaller scale or picture" % (MAX_OUTPUT_PIXELS // 1_000_000))
     if iso is None:
         iso = read_iso_from_file(path)
     sigma = sigma_for_iso(iso, strength) if denoise else 0.0
