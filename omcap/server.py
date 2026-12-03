@@ -776,9 +776,13 @@ def set_save_cfg(b):
             raise ValueError("Prefix is empty")
         _check_prefix(prefix)
     cfg = {"dir": validate_save_dir(b.get("dir")), "scheme": scheme, "prefix": prefix}
-    _write_settings_file({**_read_settings_file(), **cfg})
-    save_cfg.update(cfg)
+    with _settings_lock:
+        _write_settings_file({**_read_settings_file(), **cfg})
+        save_cfg.update(cfg)
     return public_save_cfg()
+
+
+_settings_lock = threading.Lock()
 
 
 def _read_settings_file():
@@ -791,10 +795,11 @@ def _read_settings_file():
 
 
 def _write_settings_file(data):
-    tmp = SETTINGS_FILE + ".tmp"
-    os.makedirs(os.path.dirname(SETTINGS_FILE) or ".", exist_ok=True)
-    with open(tmp, "w", encoding="utf-8") as f:
+    parent = os.path.dirname(SETTINGS_FILE) or "."
+    os.makedirs(parent, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", dir=parent, suffix=".part", delete=False, encoding="utf-8") as f:
         json.dump(data, f, indent=1)
+        tmp = f.name
     os.replace(tmp, SETTINGS_FILE)
 
 
@@ -1357,9 +1362,8 @@ def om_workspace_exe():
 # and users can freely switch to any other installed editor (remembered in SETTINGS_FILE).
 # Entries are an allowlist: /api/open never launches arbitrary command strings.
 _PF = os.environ.get("ProgramFiles", r"C:\Program Files")
-_PF86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
 OPEN_APP_CANDIDATES = (
-    ("om_workspace", "OM Workspace", ("OM Workspace.app",), ()),
+    ("om_workspace", "OM Workspace", (), ()),
     ("topaz_photo", "Topaz Photo", ("Topaz Photo.app", "Topaz Photo AI.app"),
      (os.path.join(_PF, "Topaz Labs LLC", "Topaz Photo AI", "Topaz Photo AI.exe"),
       os.path.join(_PF, "Topaz Labs LLC", "Topaz Photo", "Topaz Photo.exe"))),
@@ -1385,7 +1389,6 @@ OPEN_APP_CANDIDATES = (
 )
 MAC_APP_DIRS = ("/Applications", os.path.expanduser("~/Applications"))
 open_app_cfg = {"id": None}
-_open_app_lock = threading.Lock()
 
 
 def installed_open_apps():
@@ -1410,7 +1413,7 @@ def installed_open_apps():
                         break
                 if target:
                     break
-        else:
+        elif sys.platform.startswith("win"):
             for exe in win_exes:
                 if os.path.isfile(exe):
                     target = exe
@@ -1424,7 +1427,7 @@ def current_open_app(apps=None):
     """Remembered workflow app if installed, else OM Workspace (install reference), else first installed app."""
     apps = installed_open_apps() if apps is None else apps
     ids = {a["id"] for a in apps}
-    with _open_app_lock:
+    with _settings_lock:
         saved = open_app_cfg["id"]
     if saved and saved in ids:
         return saved
@@ -1438,7 +1441,7 @@ def set_open_app(app_id, apps=None):
     apps = installed_open_apps() if apps is None else apps
     if not any(a["id"] == app_id for a in apps):
         raise ValueError("Program not installed: %s" % app_id)
-    with _open_app_lock:
+    with _settings_lock:
         open_app_cfg["id"] = app_id
         _write_settings_file({**_read_settings_file(), "open_app": app_id})
     return app_id
@@ -1854,7 +1857,7 @@ class Handler(BaseHTTPRequestHandler):
                     "type": conn_type, "features": cam.features,
                     "model": cam.caminfo(), "host": cam.host,
                     "cgis": sorted(cam.commandlist()), "allow_write": cam.allow_write,
-                    "om_workspace": om_workspace_installed(),
+                    "om_workspace": any(a["id"] == "om_workspace" for a in apps),
                     "open_apps": [{"id": a["id"], "name": a["name"]} for a in apps],
                     "open_app": current_open_app(apps),
                     "lan": bool(lan["key"]),
@@ -2085,12 +2088,12 @@ class Handler(BaseHTTPRequestHandler):
             entry = next((a for a in apps if a["id"] == app_id), None)
             if entry is None:
                 raise ValueError("Program not found; open the file from the program itself")
-            if req_app:
-                set_open_app(entry["id"], apps)
             if sys.platform == "darwin":
                 subprocess.run(["open", "-a", entry["target"], file], check=True)
             else:
                 subprocess.Popen([entry["target"], file])  # do not wait until the program is closed
+            if req_app:
+                set_open_app(entry["id"], apps)
             return {"open_app": entry["id"], "app_name": entry["name"]}
         if path == "/api/hsl":
             return hsl_apply(b["name"], b.get("profile"), bool(b.get("tiff")))

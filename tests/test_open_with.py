@@ -89,6 +89,28 @@ class TestOpenWith(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertEqual(res["open_app"], "photomator")
             self.assertEqual(server.current_open_app(self.fake_apps), "photomator")
+            # Reverse order: updating save_cfg preserves remembered open_app
+            server.set_save_cfg({"dir": "", "scheme": "datetime", "prefix": ""})
+            server.open_app_cfg["id"] = None
+            server.load_save_cfg()
+            self.assertEqual(server.current_open_app(self.fake_apps), "photomator")
+
+    def test_windows_uses_popen_and_real_dir_detection(self):
+        with tempfile.TemporaryDirectory() as appdir:
+            bundle = os.path.join(appdir, "Topaz Photo.app")
+            os.makedirs(bundle)
+            with mock.patch.object(server, "MAC_APP_DIRS", (appdir,)), \
+                 mock.patch.object(server, "OM_WORKSPACE_DIRS", ()), \
+                 mock.patch.object(server.sys, "platform", "darwin"):
+                apps = server.installed_open_apps()
+                self.assertEqual([a["id"] for a in apps], ["topaz_photo"])
+        with mock.patch.object(server, "installed_open_apps", return_value=self.fake_apps), \
+             mock.patch.object(server.sys, "platform", "win32"), \
+             mock.patch.object(server.subprocess, "Popen") as m_popen:
+            code, res = self._post("/api/open", {"name": "PB010001.ORF", "app": "topaz_photo"})
+            self.assertEqual(code, 200)
+            self.assertEqual(res["open_app"], "topaz_photo")
+            m_popen.assert_called_once()
 
     def test_unknown_app_rejected_never_executes(self):
         with mock.patch.object(server, "installed_open_apps", return_value=self.fake_apps), \
@@ -103,14 +125,18 @@ class TestOpenWith(unittest.TestCase):
 
     def test_remote_lan_client_forbidden(self):
         with mock.patch.object(server.Handler, "_local", return_value=False), \
+             mock.patch.object(server.Handler, "_trusted", return_value=True), \
              mock.patch.object(server, "installed_open_apps", return_value=self.fake_apps):
-            code, _ = self._post("/api/open", {"name": "PB010001.ORF", "app": "topaz_photo"})
+            code, data = self._post("/api/open", {"name": "PB010001.ORF", "app": "topaz_photo"})
             self.assertEqual(code, 403)
+            self.assertIn("computer", data.get("error", "").lower())
+            code2, _ = self._post("/api/open", {"action": "set_default", "app": "topaz_photo"})
+            self.assertEqual(code2, 403)
 
     def test_web_ui_has_open_with_picker_and_i18n(self):
         with open(HTML_PATH, encoding="utf-8") as f:
             html = f.read()
-        for token in ('id="vWs"', 'id="vWsApp"', '"view.openIn"', '"view.openWith"', '"msg.openedIn"'):
+        for token in ('id="vWs"', 'id="vWsApp"', 'id="localWsApp"', '"view.openIn"', '"view.openWith"', '"msg.openedIn"'):
             self.assertIn(token, html)
 
 

@@ -675,7 +675,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 <dialog id="localDlg"><form method="dialog">
   <h2 data-i18n="local.title">On the computer</h2>
   <div id="local"></div>
-  <div class="row" style="margin-top:12px"><button data-i18n="layout.close">Close</button></div>
+  <div class="row" style="margin-top:12px"><select id="localWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select><span class="sp"></span><button data-i18n="layout.close">Close</button></div>
 </form></dialog>
 <dialog id="phoneDlg"><form method="dialog">
   <h2 data-i18n="phone.title">Open on a phone</h2>
@@ -935,7 +935,6 @@ const I18N={en:{
   "msg.updated": "Camera state updated",
   "msg.stopping": "Stopping",
   "msg.saveTo": "Save to",
-  "msg.openedWs": "Opened in OM Workspace",
   "msg.started": "{name} started",
   "msg.stopped": "{name} stopped",
   "msg.lcPrepared": "LIVECOMP prepared",
@@ -1102,7 +1101,7 @@ const I18N={en:{
   "view.ws": "Open in OM Workspace",
   "view.openIn": "Open in {app}",
   "view.openWith": "Choose program to open with",
-  "msg.openedIn": "Opened in {app}.",
+  "msg.openedIn": "Opened in {app}",
   "hsl.btn": "HSL",
   "hsl.title": "HSL colour profile",
   "hsl.apply": "Apply",
@@ -2463,33 +2462,39 @@ $('#hslAuto').onchange=hslAutoSend; $('#hslAutoPreset').onchange=hslAutoSend;
 let openApps=[], openAppId=null;
 function openAppName(){const a=openApps.find(x=>x.id===openAppId);return a?a.name:tr('local.ws')}
 function syncOpenAppsUi(){
-  const ok=openApps.length>0&&isLocalPage(), btn=$('#vWs'), sel=$('#vWsApp');
+  const ok=openApps.length>0&&isLocalPage(), btn=$('#vWs');
   btn.hidden=!ok;
-  sel.hidden=!(ok&&openApps.length>1);
-  if(ok){
-    btn.textContent=tr('view.openIn',{app:openAppName()});
-    sel.innerHTML='';
-    for(const a of openApps){const o=document.createElement('option');o.value=a.id;o.textContent=a.name;sel.append(o)}
-    if(openAppId) sel.value=openAppId;
+  for(const sel of [$('#vWsApp'),$('#localWsApp')]){
+    sel.hidden=!(ok&&openApps.length>1);
+    if(ok){
+      sel.innerHTML='';
+      for(const a of openApps){const o=document.createElement('option');o.value=a.id;o.textContent=a.name;sel.append(o)}
+      if(openAppId) sel.value=openAppId;
+    }
   }
+  if(ok) btn.textContent=tr('view.openIn',{app:openAppName()});
 }
-$('#vWsApp').onchange=async()=>{
-  openAppId=$('#vWsApp').value;
+async function changeOpenApp(sel){
+  const prev=openAppId;
+  openAppId=sel.value;
   syncOpenAppsUi(); local();
-  try{await api('/api/open',{action:'set_default',app:openAppId})}catch{}
-};
+  try{await api('/api/open',{action:'set_default',app:openAppId})}
+  catch(e){openAppId=prev;syncOpenAppsUi();local();vReport(e.message)}
+}
+$('#vWsApp').onchange=()=>$('#vWsApp').value&&changeOpenApp($('#vWsApp'));
+$('#localWsApp').onchange=()=>$('#localWsApp').value&&changeOpenApp($('#localWsApp'));
 $('#vWs').onclick=async()=>{
-  const s=vList[vIdx], info=t=>{$('#vInfo').textContent=t};
+  const s=vList[vIdx];
   try{
     let files=[]; try{files=await api('/api/local')}catch{}
     const have=new Set(files.map(f=>f.name)), loc=f=>f.local||f.name;
     for(const f of (s.files||[]).filter(f=>!have.has(loc(f)))){ // only what is missing (saving never overwrites)
-      info(tr('card.loading',{name:f.name})); f.local=(await api('/api/download',{path:f.path,size:f.size})).name}
+      vReport(tr('card.loading',{name:f.name})); f.local=(await api('/api/download',{path:f.path,size:f.size})).name}
     local();
     const pick=(s.files||[]).find(f=>/\.orf$/i.test(loc(f)))||(s.files||[]).find(f=>/\.jpe?g$/i.test(loc(f)));
     if(!pick) return;
-    await api('/api/open',{name:loc(pick),app:openAppId}); info(tr('msg.openedIn',{app:openAppName()}));
-  }catch(e){info(e.message)}
+    await api('/api/open',{name:loc(pick),app:openAppId}); vReport(tr('msg.openedIn',{app:openAppName()}));
+  }catch(e){vReport(e.message)}
 };
 $('#vOvl').onclick=()=>{overlay(bigUrl(vList[vIdx]));closeViewer();closeGal()};
 document.addEventListener('keydown',e=>{
