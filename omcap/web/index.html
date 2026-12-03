@@ -2860,6 +2860,9 @@ function hslPickFromImg(e){
   hslTab(1);hslRefresh(false);
   $('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.picked',{sector:tr('hsl.sector.'+HSL_SECT[best])});
 }
+// Preview width: as wide as the picture area really is in device pixels (a fixed 960 px looks soft on a wide or
+// retina viewer next to the sharp original), within what the server allows.
+function prevPx(){const w=($('#vImgBox')&&$('#vImgBox').clientWidth)||960;return Math.max(960,Math.min(1600,Math.round(w*(window.devicePixelRatio||1))))}
 function hslGrabImage(maxPx=960){
   const im=$('#vImg');
   if(!im.complete||!im.naturalWidth) return null;
@@ -2905,12 +2908,12 @@ function hslSchedulePreview(){
     if(hslBusy||$('#viewer').hidden||$('#vHslPanel').hidden) return;
     let body;
     if(hslFile){
-      body={name:hslFile,profile:{name:hslSt.name||'Custom',sectors:hslSt.sectors},intensity:hslSt.k,max_width:960,auto_bright:hslIsRaw&&$('#hslBright').checked};
+      body={name:hslFile,profile:{name:hslSt.name||'Custom',sectors:hslSt.sectors},intensity:hslSt.k,max_width:prevPx(),auto_bright:hslIsRaw&&$('#hslBright').checked};
     }else{
       if(vImgQuality==='loading'){$('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.waitBig');return}
-      const image=hslGrabImage(960);
+      const image=hslGrabImage(prevPx());
       if(!image) return;
-      body={image,profile:{name:hslSt.name||'Custom',sectors:hslSt.sectors},intensity:hslSt.k,max_width:960};
+      body={image,profile:{name:hslSt.name||'Custom',sectors:hslSt.sectors},intensity:hslSt.k,max_width:prevPx()};
     }
     if(hslPrevCtrl) hslPrevCtrl.abort();
     const ctrl=hslPrevCtrl=new AbortController(), token=vToken;
@@ -2933,7 +2936,7 @@ async function hslLoadBefore(){
   if(hslBefCtrl) hslBefCtrl.abort();
   const ctrl=hslBefCtrl=new AbortController(), token=vToken;
   try{
-    const url=await hslFetchPreview({name:hslFile,profile:'Neutral',intensity:0,max_width:960,auto_bright:$('#hslBright').checked},ctrl.signal);
+    const url=await hslFetchPreview({name:hslFile,profile:'Neutral',intensity:0,max_width:prevPx(),auto_bright:$('#hslBright').checked},ctrl.signal);
     if(token!==vToken||$('#viewer').hidden||$('#vHslPanel').hidden||hslBefCtrl!==ctrl){URL.revokeObjectURL(url);return}
     if(!hslBefOrig&&$('#vImg').src&&$('#vImg').src!==hslBefUrl) hslBefOrig=$('#vImg').src;
     if(hslBefUrl) URL.revokeObjectURL(hslBefUrl);
@@ -3293,10 +3296,10 @@ function aiSchedulePreview(){
     if(aiBusy||$('#viewer').hidden||$('#vAiPanel').hidden) return;
     const denoise=$('#aiDenoise').checked, strength=+$('#aiStrength').value, scale=+$('#aiScale').value;
     if(!denoise&&scale===1){aiClearCmp();$('#aiMsg').className='mut';$('#aiMsg').textContent=tr('ai.noneSelected');return}
-    let body={denoise,strength,scale,max_width:960};
+    let body={denoise,strength,scale,max_width:prevPx()};
     const cropMode=$('#aiCrop').checked&&!!aiFile;
     if(aiFile){body.name=aiFile; if(cropMode) body.crop=true}
-    else{const image=aiGrabImage(960); if(!image) return; body.image=image}
+    else{const image=aiGrabImage(prevPx()); if(!image) return; body.image=image}
     if(aiPrevCtrl) aiPrevCtrl.abort();
     const ctrl=aiPrevCtrl=new AbortController(), token=vToken;
     $('#aiMsg').className='mut'; $('#aiMsg').textContent=tr('ai.previewing');
@@ -3310,7 +3313,7 @@ function aiSchedulePreview(){
       if(aiFile&&(cropMode||aiIsRaw)){
         const befKey=aiFile+'|'+(cropMode?'c'+scale:'f');  // crop Before does not depend on strength
         if(aiBefFile!==befKey){
-          const bb=cropMode?{name:aiFile,denoise:false,scale,crop:true,before:true}:{name:aiFile,denoise:false,scale:1,max_width:960};
+          const bb=cropMode?{name:aiFile,denoise:false,scale,crop:true,before:true}:{name:aiFile,denoise:false,scale:1,max_width:prevPx()};
           const br=await fetch('/api/ai/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(bb),signal:ctrl.signal});
           if(br.ok){
             const bu=URL.createObjectURL(await br.blob());

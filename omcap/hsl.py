@@ -284,15 +284,18 @@ def _read_image(path, auto_bright=False, half_size=False):
 
 
 def _resize_max_width(rgb, max_width):
-    """Downscale an H x W x 3 float image to at most max_width pixels wide."""
+    """Downscale an H x W x 3 float image to at most max_width pixels wide (Lanczos, so fine patterns do not alias)."""
     if not max_width or rgb.shape[1] <= max_width:
         return rgb
+    from PIL import Image
     h, w = rgb.shape[:2]
     nw = max(1, int(max_width))
     nh = max(1, round(h * nw / w))
-    ys = np.linspace(0, h - 1, nh).astype(int)
-    xs = np.linspace(0, w - 1, nw).astype(int)
-    return rgb[ys[:, None], xs[None, :]]
+    out = np.empty((nh, nw, rgb.shape[2]), dtype=np.float32)
+    for c in range(rgb.shape[2]):
+        im = Image.fromarray(np.ascontiguousarray(rgb[..., c], dtype=np.float32), mode="F")
+        out[..., c] = np.asarray(im.resize((nw, nh), Image.Resampling.LANCZOS), dtype=np.float32)
+    return np.clip(out, 0.0, 1.0)
 
 
 def read_preview_source(path, max_width=960, auto_bright=False):
