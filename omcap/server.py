@@ -34,7 +34,7 @@ import webbrowser
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, exif, qr, star_af, usb_camera
+from . import __version__, ai_models, exif, qr, star_af, usb_camera
 from .camera import Camera, CameraError, WriteBlocked, ZOOM_MOVES
 from .liveview import LiveView
 
@@ -2187,6 +2187,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(local_files())
             if u.path == "/api/ai/status":
                 return self._send(ai_status())
+            if u.path == "/api/ai/models":
+                return self._send({"models": ai_models.listing(_ai_model_dirs()), "dir": AI_MODELS})
             if u.path.startswith("/out-ai/"):
                 p = ai_out_path(urllib.parse.unquote(u.path[len("/out-ai/"):]))
                 with open(p, "rb") as f:
@@ -2474,6 +2476,18 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
             return {"open_app": entry["id"], "app_name": entry["name"]}
+        if path == "/api/ai/models/download":
+            # only on the user's click in the AI panel; files are checked against pinned SHA-256 values
+            ids = b.get("ids")
+            if ids is None:
+                ids = [m["id"] for m in ai_models.MODELS]
+            if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                raise ValueError("ids must be a list of model ids")
+            ai_models.start(ids, AI_MODELS, _ai_model_dirs())
+            return {"models": ai_models.listing(_ai_model_dirs())}
+        if path == "/api/ai/models/cancel":
+            ai_models.cancel()
+            return {"models": ai_models.listing(_ai_model_dirs())}
         if path == "/api/ai":
             return ai_apply(
                 b["name"], denoise=b.get("denoise", True),

@@ -312,7 +312,11 @@ Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, G
 are saved only to `out/ai/` (originals stay untouched); output size is capped at 70 MP (2× on a full 16 MP E-M1 shot is about 64 MP; 4× is refused),
 and 16-bit TIFF export is RAW-only.
 
-Optional ONNX acceleration (`pip install ".[ai]"`): place self-verified `drunet_color.onnx` (from upstream
+Optional ONNX acceleration (`pip install ".[ai]"`): the AI panel offers a **Download models** button (about 132 MB, only on
+click, with a progress bar). It fetches the community ONNX exports
+[`drunet_color.onnx`](https://huggingface.co/synthscript/drunet-color-onnx) (SHA-256 `2ae3ab5e…`) and `span_x2.onnx`
+([2x-spanx2-ch48](https://huggingface.co/notaneimu/onnx-image-models), SHA-256 `7856a538…`) and keeps a file only if size and
+SHA-256 match. Or place self-verified `drunet_color.onnx` (from upstream
 [cszn/DPIR](https://github.com/cszn/DPIR), MIT) and/or `span_x2.onnx` (from upstream
 [hongyuanyu/SPAN](https://github.com/hongyuanyu/SPAN), Apache-2.0) in `out/ai_models/` (or set `OMCAP_AI_MODELS`).
 Because ONNX files are loaded directly by `onnxruntime`, only use weights you exported or verified yourself

@@ -260,7 +260,7 @@ class TestAiAndHslMcp(unittest.TestCase):
         with open(HTML_PATH, encoding="utf-8") as f:
             html = f.read()
         for token in (
-            'id="vAi"', 'id="vAiPanel"', 'id="vAiCmp"', 'id="vAiBefore"', 'id="aiCrop"', 'id="aiStrengthSeg"', 'id="aiHandle"',
+            'id="vAi"', 'id="vAiPanel"', 'id="vAiCmp"', 'id="vAiBefore"', 'id="aiCrop"', 'id="aiStrengthSeg"', 'id="aiModels"', '/api/ai/models/download', 'id="aiHandle"',
             'id="aiDenoise"', 'id="aiStrength"', 'id="aiScale"', 'id="aiApply"',
             '"ai.btn"', '"ai.title"', "p==='ai'", "p==='hsl'", "p==='hslauto'",
         ):
