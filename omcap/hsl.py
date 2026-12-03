@@ -270,6 +270,14 @@ def _read_image(path, auto_bright=False, half_size=False):
                                   half_size=bool(half_size),
                                   output_bps=16, output_color=rawpy.ColorSpace.sRGB)
         return rgb.astype(np.float32) / np.float32(65535.0), True  # float32: half the RAM (16 MP)
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(path) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            img = np.asarray(im)
+        return img.astype(np.float32) / np.float32(255.0), False
+    except ImportError:
+        pass
     import imageio.v2 as imageio
     img = np.asarray(imageio.imread(path))[..., :3]
     return img.astype(np.float32) / np.float32(65535.0 if img.dtype == np.uint16 else 255.0), False

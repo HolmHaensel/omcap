@@ -14,6 +14,7 @@ import hmac
 import http.cookies
 import io
 import json
+import math
 import os
 import re
 import secrets
@@ -874,7 +875,7 @@ def save_capture(path, size=None):
         dest = os.path.join(folder, "%s-%d%s" % (stem, n, ext))
     cam.fetch_file(path, dest + ".part")
     os.replace(dest + ".part", dest)
-    if hsl_auto["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
+    if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg") or state["latest"] is None or \
             not state["latest"].lower().endswith((".jpg", ".jpeg")):
@@ -960,7 +961,7 @@ def save_direct(ext, size, pieces, late=False):
     finally:
         if not ok and os.path.exists(tmp) and got < size:
             os.remove(tmp)  # the camera still has the file: nothing worth keeping
-    if hsl_auto["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
+    if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg"):
         remember_fast_shot(bytes(jpeg))  # shown as the last shot; there is no card copy to take over
@@ -1392,7 +1393,8 @@ def _resolve_hsl_profile(hsl, profile):
 
 
 def _clamp01(v):
-    return max(0.0, min(1.0, float(1.0 if v is None else v)))
+    f = float(1.0 if v is None else v)
+    return 1.0 if not math.isfinite(f) else max(0.0, min(1.0, f))
 
 
 def hsl_presets_payload():

@@ -95,7 +95,7 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 #statusLine #msg{margin:0;min-height:0}
 #mcpBox{font-size:13px;color:var(--muted);margin-top:var(--s1)}
 /* MCP actions: the control it used looks active for a moment, as if an invisible user pressed it (user 2026-11-24) */
-button.remote,.seg button.remote{background:var(--surface-raised);border-color:var(--accent)}
+button.remote,.seg button.remote,select.remote{background:var(--surface-raised);border-color:var(--accent)}
 #mcpBox summary{cursor:pointer;width:max-content}
 #mcpLog{margin:var(--s1) 0 0;padding-left:var(--s5);font-family:var(--font-value);overflow-wrap:anywhere}
 #mcpLog .warn{color:var(--rec-text)}
@@ -228,11 +228,10 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #gal img{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--line);cursor:pointer}
 #gal img:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #vHslPanel{width:420px;max-width:45vw;flex-shrink:0;overflow:auto;padding:12px 14px;border-left:1px solid var(--line);background:var(--surface)}
-#vHslPanel[hidden]{display:none}
 #vHslPanel button,#vHslPanel select{min-height:var(--touch)}
 #hslUndo,#hslRedo{min-width:var(--touch)}
 #hslBrightWrap,#hslTiffWrap{min-height:var(--touch);display:inline-flex;align-items:center;gap:6px}
-#vHslPanel button[aria-pressed=true],#vHslPanel button.on{background:var(--sel);border-color:var(--sel-line);color:#fff}
+#vHslPanel button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:#fff}
 #vHslPanel button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .hsl-hdr{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .hsl-hdr .sp{flex:1}
@@ -325,7 +324,7 @@ dialog h2{margin-top:12px}
 #vImgBox:not(.full){touch-action:none;overflow:hidden} /* pinch and pan zoom the picture, not the page */
 #vImgBox.full{overflow:auto}
 #vImgBox.full #vImg{position:static;width:auto;height:auto;max-width:none;object-fit:none}
-#vStrip{position:absolute;left:0;right:0;bottom:0;padding:10px 18px;display:flex;gap:22px;flex-wrap:wrap;align-items:center;background:linear-gradient(0deg,rgba(0,0,0,.8),rgba(0,0,0,0));font:500 17px var(--font-value);pointer-events:none}
+#vStrip{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:10px 18px;display:flex;gap:22px;flex-wrap:wrap;align-items:center;background:linear-gradient(0deg,rgba(0,0,0,.8),rgba(0,0,0,0));font:500 17px var(--font-value);pointer-events:none}
 #vStrip .m{color:var(--accent);font-weight:600} #vStrip .nm{margin-left:auto;color:var(--muted);font-size:14px}
 #vPanel{width:320px;flex-shrink:0;overflow:auto;padding:var(--s3) var(--s4);border-left:1px solid var(--line);background:var(--surface)}
 #vPanel canvas{width:100%;height:80px;background:var(--ground);border-radius:var(--r-sm);display:block;margin-bottom:var(--s3)}
@@ -1444,8 +1443,8 @@ function mcpText(e){ // one MCP action in words, with the page's own names
   if(p==='mfdrive') return tr('mf.title')+' → '+tr('mf.'+b.direction+(b.step||1),null,b.direction+' '+(b.step||1));
   if(p==='staraf') return tr(b.action==='stop'?'mcp.starStop':'star.auto');
   if(p==='shoot'||(p==='take'&&b.action==='start')) return tr('mcp.shoot');
-  if(p==='hslauto') return tr('hsl.btn')+' → '+(b.enabled?(b.preset||'Neutral'):'Off');
-  if(p==='hsl') return tr('hsl.btn')+' → '+(b.profile||'Neutral');
+  if(p==='hslauto'){if(!b.enabled)return tr('hsl.btn')+' → Off';const pts=[b.preset||hslAutoCfg.preset||'On'];if(typeof b.intensity==='number')pts.push(Math.round(b.intensity*100)+'%');if(b.auto_bright)pts.push(tr('hsl.bright'));return tr('hsl.btn')+' → '+pts.join(', ')}
+  if(p==='hsl') return tr('hsl.btn')+' → '+(b.profile||tr('hsl.custom'));
   return p+(Object.keys(b).length?' '+Object.entries(b).map(([k,v])=>k+'='+v).join(' '):'');
 }
 function mcpControl(e){ // the control a user would have pressed for this action
@@ -2770,10 +2769,12 @@ function hslAbortPending(){
   if(hslBefCtrl){hslBefCtrl.abort();hslBefCtrl=null}
   if(hslThumbCtrl){hslThumbCtrl.abort();hslThumbCtrl=null}
 }
+let hslBefOrig=null;
 function vHslClearCmp(){
   hslAbortPending();
   if(hslAftUrl){URL.revokeObjectURL(hslAftUrl);hslAftUrl=null}
-  if(hslBefUrl){URL.revokeObjectURL(hslBefUrl);hslBefUrl=null}
+  if(hslBefUrl){if(hslBefOrig&&$('#vImg').src===hslBefUrl)$('#vImg').src=hslBefOrig;URL.revokeObjectURL(hslBefUrl);hslBefUrl=null}
+  hslBefOrig=null;
   $('#vHslCmp').hidden=true;
   $('#vImgAfter').removeAttribute('src');
 }
@@ -2823,6 +2824,7 @@ async function hslLoadBefore(){
   try{
     const url=await hslFetchPreview({name:hslFile,profile:'Neutral',intensity:0,max_width:960,auto_bright:$('#hslBright').checked},ctrl.signal);
     if(token!==vToken||$('#viewer').hidden||$('#vHslPanel').hidden||hslBefCtrl!==ctrl){URL.revokeObjectURL(url);return}
+    if(!hslBefOrig&&$('#vImg').src&&$('#vImg').src!==hslBefUrl) hslBefOrig=$('#vImg').src;
     if(hslBefUrl) URL.revokeObjectURL(hslBefUrl);
     hslBefUrl=url;
     $('#vImg').src=url;
@@ -2949,7 +2951,8 @@ async function hslFindLocal(s){
   let files=[];
   try{files=await api('/api/local')}catch{}
   const have=new Set(files.map(f=>f.name));
-  const f=(s.files||[]).find(f=>have.has(f.local||f.name)&&/\.(jpe?g|orf)$/i.test(f.local||f.name));
+  const localFiles=(s.files||[]).filter(f=>have.has(f.local||f.name)&&/\.(jpe?g|orf)$/i.test(f.local||f.name));
+  const f=localFiles.find(f=>/\.orf$/i.test(f.local||f.name))||localFiles[0];
   return f?(f.local||f.name):null;
 }
 async function hslSyncShot(token,resetLook=false){
@@ -3109,7 +3112,7 @@ async function local(){
     const ov=document.createElement('button'); ov.textContent=tr('card.overlay'); ov.onclick=()=>overlay(url); ov.hidden=!OVERLAY_ON;
     const ws=document.createElement('button'); ws.textContent=tr('local.ws'); ws.hidden=$('#vWs').hidden; // only with OM Workspace
     ws.onclick=()=>act(tr('msg.openedWs'),'/api/open',{name:i.name});
-    const hb=document.createElement('button'); hb.textContent=tr('hsl.btn');
+    const hb=document.createElement('button'); hb.textContent=tr('hsl.btn'); hb.hidden=!/\.(jpe?g|orf)$/i.test(i.name);
     hb.onclick=()=>{$('#localDlg').close();openViewer(shots,idx);hslOpen()};
     d.append(n,see,ov,hb,ws); box.append(d);
   });
