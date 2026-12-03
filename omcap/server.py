@@ -10,6 +10,7 @@ import base64
 import collections
 import contextlib
 import errno
+import glob
 import hmac
 import http.cookies
 import io
@@ -1698,20 +1699,17 @@ OPEN_APP_CANDIDATES = (
      (os.path.join(_PF, "Topaz Labs LLC", "Topaz Photo AI", "Topaz Photo AI.exe"),
       os.path.join(_PF, "Topaz Labs LLC", "Topaz Photo", "Topaz Photo.exe"))),
     ("photoshop", "Adobe Photoshop",
-     ("Adobe Photoshop 2026/Adobe Photoshop 2026.app", "Adobe Photoshop 2025/Adobe Photoshop 2025.app",
-      "Adobe Photoshop 2024/Adobe Photoshop 2024.app", "Adobe Photoshop 2026.app", "Adobe Photoshop.app"),
-     (os.path.join(_PF, "Adobe", "Adobe Photoshop 2026", "Photoshop.exe"),
-      os.path.join(_PF, "Adobe", "Adobe Photoshop 2025", "Photoshop.exe"))),
+     ("Adobe Photoshop */Adobe Photoshop *.app", "Adobe Photoshop *.app", "Adobe Photoshop.app"),
+     (os.path.join(_PF, "Adobe", "Adobe Photoshop*", "Photoshop.exe"),)),
     ("lightroom", "Adobe Lightroom Classic",
      ("Adobe Lightroom Classic/Adobe Lightroom Classic.app", "Adobe Lightroom Classic.app"),
      (os.path.join(_PF, "Adobe", "Adobe Lightroom Classic", "Lightroom.exe"),)),
     ("photomator", "Photomator", ("Photomator.app",), ()),
     ("pixelmator", "Pixelmator Pro", ("Pixelmator Pro.app",), ()),
-    ("affinity", "Affinity", ("Affinity.app", "Affinity Photo 2.app", "Affinity Photo.app"),
-     (os.path.join(_PF, "Affinity", "Photo 2", "Photo.exe"),)),
-    ("dxo_pureraw", "DxO PureRAW", ("DxO PureRAW 5.app", "DxO PureRAW 4.app", "DxO PureRAW 3.app", "DxO PureRAW.app"),
-     (os.path.join(_PF, "DxO", "DxO PureRAW 5", "DxO.PureRAW.exe"),
-      os.path.join(_PF, "DxO", "DxO PureRAW 4", "DxO.PureRAW.exe"))),
+    ("affinity", "Affinity", ("Affinity.app", "Affinity Photo *.app", "Affinity Photo.app"),
+     (os.path.join(_PF, "Affinity", "Photo*", "Photo.exe"),)),
+    ("dxo_pureraw", "DxO PureRAW", ("DxO PureRAW *.app", "DxO PureRAW.app"),
+     (os.path.join(_PF, "DxO", "DxO PureRAW*", "DxO.PureRAW.exe"),)),
     ("darktable", "darktable", ("darktable.app",),
      (os.path.join(_PF, "darktable", "bin", "darktable.exe"),)),
     ("rawtherapee", "RawTherapee", ("RawTherapee.app",),
@@ -1738,14 +1736,24 @@ def installed_open_apps():
             for b in mac_bundles:
                 for root in MAC_APP_DIRS:
                     p = os.path.join(root, b)
-                    if os.path.isdir(p):
+                    if "*" in b or "?" in b:
+                        hits = [m for m in sorted(glob.glob(p), reverse=True) if os.path.isdir(m)]
+                        if hits:
+                            target = hits[0]
+                            break
+                    elif os.path.isdir(p):
                         target = p
                         break
                 if target:
                     break
         elif sys.platform.startswith("win"):
             for exe in win_exes:
-                if os.path.isfile(exe):
+                if "*" in exe or "?" in exe:
+                    hits = [m for m in sorted(glob.glob(exe), reverse=True) if os.path.isfile(m)]
+                    if hits:
+                        target = hits[0]
+                        break
+                elif os.path.isfile(exe):
                     target = exe
                     break
         if target:
@@ -2328,7 +2336,7 @@ class Handler(BaseHTTPRequestHandler):
         self._t0 = time.monotonic()
         if not self._trusted():
             return self._send({"error": "Access denied"}, code=403)
-        b, err = {}, None
+        b, err, extra = {}, None, None
         try:
             b = self._body()
             if self.path == "/api/hsl/preview":
@@ -2368,7 +2376,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send({"error": err}, code=409)  # a disconnect ran in parallel
         finally:
             if self.headers.get("X-Client") == "mcp":
-                note_mcp(self.path, b, err)
+                out = extra.get("name") if isinstance(extra, dict) and self.path.split("?")[0] == "/api/ai" else None
+                note_mcp(self.path, {**(b or {}), **({"out": out} if out else {})}, err)
 
     def _shutter(self, stage):
         """Set shutter stage: 0 release, 1 half, 2 full."""
@@ -2450,7 +2459,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 subprocess.Popen([entry["target"], file])  # do not wait until the program is closed
             if req_app and entry["id"] != current_open_app(apps):
-                set_open_app(entry["id"], apps)
+                try:
+                    set_open_app(entry["id"], apps)
+                except OSError:
+                    pass
             return {"open_app": entry["id"], "app_name": entry["name"]}
         if path == "/api/ai":
             return ai_apply(

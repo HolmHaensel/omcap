@@ -97,13 +97,18 @@ class TestOpenWith(unittest.TestCase):
 
     def test_windows_uses_popen_and_real_dir_detection(self):
         with tempfile.TemporaryDirectory() as appdir:
-            bundle = os.path.join(appdir, "Topaz Photo.app")
-            os.makedirs(bundle)
+            os.makedirs(os.path.join(appdir, "Topaz Photo.app"))
+            os.makedirs(os.path.join(appdir, "Adobe Photoshop 2025", "Adobe Photoshop 2025.app"))
+            os.makedirs(os.path.join(appdir, "Adobe Photoshop 2027", "Adobe Photoshop 2027.app"))
+            os.makedirs(os.path.join(appdir, "DxO PureRAW 6.app"))
             with mock.patch.object(server, "MAC_APP_DIRS", (appdir,)), \
                  mock.patch.object(server, "OM_WORKSPACE_DIRS", ()), \
                  mock.patch.object(server.sys, "platform", "darwin"):
                 apps = server.installed_open_apps()
-                self.assertEqual([a["id"] for a in apps], ["topaz_photo"])
+                by_id = {a["id"]: a["target"] for a in apps}
+                self.assertEqual(set(by_id), {"topaz_photo", "photoshop", "dxo_pureraw"})
+                self.assertTrue(by_id["photoshop"].endswith("Adobe Photoshop 2027.app"))
+                self.assertTrue(by_id["dxo_pureraw"].endswith("DxO PureRAW 6.app"))
         with mock.patch.object(server, "installed_open_apps", return_value=self.fake_apps), \
              mock.patch.object(server.sys, "platform", "win32"), \
              mock.patch.object(server.subprocess, "Popen") as m_popen:
@@ -111,6 +116,16 @@ class TestOpenWith(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertEqual(res["open_app"], "topaz_photo")
             m_popen.assert_called_once()
+
+    def test_open_succeeds_even_if_settings_write_fails(self):
+        with mock.patch.object(server, "installed_open_apps", return_value=self.fake_apps), \
+             mock.patch.object(server.subprocess, "run") as m_run, \
+             mock.patch.object(server.subprocess, "Popen") as m_popen, \
+             mock.patch.object(server, "set_open_app", side_effect=OSError("read-only")):
+            code, res = self._post("/api/open", {"name": "PB010001.ORF", "app": "topaz_photo"})
+            self.assertEqual(code, 200)
+            self.assertEqual(res["open_app"], "topaz_photo")
+            self.assertTrue(m_run.called or m_popen.called)
 
     def test_unknown_app_rejected_never_executes(self):
         with mock.patch.object(server, "installed_open_apps", return_value=self.fake_apps), \
@@ -138,6 +153,7 @@ class TestOpenWith(unittest.TestCase):
             html = f.read()
         for token in ('id="vWs"', 'id="vWsApp"', 'id="localWsApp"', '"view.openIn"', '"view.openWith"', '"msg.openedIn"'):
             self.assertIn(token, html)
+        self.assertNotIn('"view.ws"', html)
 
 
 if __name__ == "__main__":

@@ -81,6 +81,7 @@ More in [Start and stop](#start-and-stop).
 | Set the shooting mode from the computer | ✅ | – (mode dial, follows in < 1 s) |
 | AF mode, metering, flash, record mode, aspect, stabilizer | – | ✅ |
 | Playback, shooting data, save to computer | ✅ | ✅ |
+| Open with external photo editor (OM Workspace default, remembered choice) | 🟡 | 🟡 (OM Workspace ✅) |
 | AI Denoise & Upscale (computer-side, E-M1 ISO profile, optional ONNX) | 🟡 | 🟡 |
 | Erase pictures on the card | – | ✅ |
 | Shoot without a card, straight to the computer | – (needs a card) | ✅ |
@@ -306,13 +307,17 @@ camera's values.
 ## AI Denoise & Upscale
 
 Computer-side offline denoising and 2×/4× upscaling for ORF and JPG files, using the measured 23-stop Olympus E-M1
-Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). In the app: **AI Denoise**
-button in the single-frame view of Playback, with a synced before/after divider. Results are saved only to `out/ai/`
-(originals stay untouched).
+Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). In the app (offline-tested):
+**AI Denoise** in the single-frame view of Playback opens the side panel with a synced before/after divider. Results
+are saved only to `out/ai/` (originals stay untouched); output size is capped at 64 MP (e.g. 2× on a 16 MP E-M1 shot),
+and 16-bit TIFF export is RAW-only.
 
-Optional ONNX acceleration (`pip install ".[ai]"`): place `drunet_color.onnx` (MIT) and/or `span_x2.onnx` (Apache-2.0)
-in `out/ai_models/` (or set `OMCAP_AI_MODELS`). Without ONNX weights, built-in NumPy/Pillow fallbacks run out of the
-box. On the command line:
+Optional ONNX acceleration (`pip install ".[ai]"`): place self-verified `drunet_color.onnx` (from upstream
+[cszn/DPIR](https://github.com/cszn/DPIR), MIT) and/or `span_x2.onnx` (from upstream
+[hongyuanyu/SPAN](https://github.com/hongyuanyu/SPAN), Apache-2.0) in `out/ai_models/` (or set `OMCAP_AI_MODELS`).
+Because ONNX files are loaded directly by `onnxruntime`, only use weights you exported or verified yourself
+(e.g. `shasum -a 256 out/ai_models/*.onnx`). Without ONNX weights, built-in NumPy/Pillow fallbacks run out of the box.
+On the command line:
 
 ```sh
 python -m omcap.ai captures/IMG.ORF --strength 50 --scale 2 --tiff --out out/ai

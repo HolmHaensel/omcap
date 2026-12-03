@@ -64,12 +64,16 @@ def _fnumber(v):
 
 
 def _locate(head):
-    """(tiff, exif IFD dict, tiff start) of a JPG head, or None if there is no readable EXIF."""
+    """(tiff, exif IFD dict, tiff start) of a JPG or TIFF/ORF head, or None if there is no readable EXIF."""
     try:
-        t = head.index(b"Exif\0\0") + 6
+        if (head[:2] == b"II" and head[2:4] in (b"\x2a\x00", b"RO")) or head[:4] == b"MM\x00\x2a":
+            t = 0
+        else:
+            t = head.index(b"Exif\0\0") + 6
         tiff = _Tiff(head, t, head[t:t + 2])
         ifd0 = tiff.ifd(struct.unpack_from(tiff.e + "I", head, t + 4)[0])
-        return tiff, tiff.ifd(tiff.value(ifd0[0x8769])), t
+        ex = tiff.ifd(tiff.value(ifd0[0x8769])) if 0x8769 in ifd0 else ifd0
+        return tiff, ex, t
     except (ValueError, KeyError, struct.error, TypeError):
         return None
 

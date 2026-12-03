@@ -20,7 +20,7 @@ except ImportError:
     Image = None
     HAVE_PIL = False
 
-from omcap import ai, mcp_server, server
+from omcap import ai, exif, mcp_server, server
 from tests.web_path import HTML_PATH
 
 
@@ -61,10 +61,12 @@ class TestAiCore(unittest.TestCase):
         hdr = b"IIRO" + struct.pack("<I", 8)
         ifd0 = struct.pack("<H", 1) + struct.pack("<HHII", 0x8769, 4, 1, 26) + struct.pack("<I", 0)
         exif_ifd = struct.pack("<H", 1) + struct.pack("<HHIHH", 0x8827, 3, 1, 3200, 0) + struct.pack("<I", 0)
+        raw_orf = hdr + ifd0 + exif_ifd
+        self.assertEqual((exif.picture_info(raw_orf) or {}).get("iso"), 3200)
         with tempfile.TemporaryDirectory() as tmp:
             p = os.path.join(tmp, "PB010001.ORF")
             with open(p, "wb") as f:
-                f.write(hdr + ifd0 + exif_ifd)
+                f.write(raw_orf)
             self.assertEqual(ai.read_iso_from_file(p), 3200)
 
     def test_cli_refuses_captures_or_input_dir(self):
@@ -130,9 +132,11 @@ class TestAiServer(unittest.TestCase):
         server.lan.clear(); server.lan.update(ln)
         self.tmp.cleanup()
 
-    def _req(self, method, path, body=None):
+    def _req(self, method, path, body=None, extra_hdr=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         hdr = {"Content-Type": "application/json"} if body is not None else {}
+        if extra_hdr:
+            hdr.update(extra_hdr)
         raw = json.dumps(body).encode("utf-8") if body is not None else None
         c.request(method, path, raw, hdr)
         r = c.getresponse()
@@ -169,29 +173,31 @@ class TestAiServer(unittest.TestCase):
             self.assertIn("image/jpeg", ct)
             self.assertFalse(os.path.exists(server.AI_OUT))
 
-            # Apply writes only to out/ai/ and leaves original untouched
+            # Apply writes only to out/ai/ and leaves original untouched; MCP logs output filename
             code, _, raw = self._req("POST", "/api/ai", {
                 "name": "PB010001.JPG", "denoise": True, "strength": 60, "scale": 2, "iso": 3200,
-            })
+            }, extra_hdr={"X-Client": "mcp"})
             self.assertEqual(code, 200)
             res = json.loads(raw.decode("utf-8"))
             self.assertEqual(res["name"], "PB010001_jpg_dn_2x.jpg")
             self.assertEqual(res["width"], 128)
             self.assertEqual(res["height"], 96)
             self.assertTrue(os.path.isfile(os.path.join(server.AI_OUT, "PB010001_jpg_dn_2x.jpg")))
+            self.assertEqual(server.state["mcp_log"][-1]["body"].get("out"), "PB010001_jpg_dn_2x.jpg")
 
             # Serve from /out-ai/
             code, ct, raw = self._req("GET", "/out-ai/PB010001_jpg_dn_2x.jpg")
             self.assertEqual(code, 200)
             self.assertIn("image/jpeg", ct)
 
-            # Strict validation rejects bad scale, denoise, and iso
+            # Strict validation rejects bad scale, denoise, iso, and tiff=True on JPG
             for bad in (
                 {"name": "PB010001.JPG", "scale": 3},
                 {"name": "PB010001.JPG", "scale": 0},
                 {"name": "PB010001.JPG", "scale": ""},
                 {"name": "PB010001.JPG", "denoise": "yes"},
                 {"name": "PB010001.JPG", "iso": 999999},
+                {"name": "PB010001.JPG", "denoise": True, "tiff": True},
             ):
                 code, _, _ = self._req("POST", "/api/ai", bad)
                 self.assertGreaterEqual(code, 400, msg=f"expected error for {bad}")

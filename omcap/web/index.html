@@ -1263,7 +1263,6 @@ const I18N={en:{
   "local.none": "No files yet.",
   "local.view": "View",
   "local.ws": "OM Workspace",
-  "view.ws": "Open in OM Workspace",
   "view.openIn": "Open in {app}",
   "view.openWith": "Choose program to open with",
   "msg.openedIn": "Opened in {app}",
@@ -1522,7 +1521,7 @@ function mcpText(e){ // one MCP action in words, with the page's own names
   if(p==='shoot'||(p==='take'&&b.action==='start')) return tr('mcp.shoot');
   if(p==='hslauto'){if(!b.enabled)return tr('hsl.btn')+' → Off';const pts=[b.preset||hslAutoCfg.preset||'On'];if(typeof b.intensity==='number')pts.push(Math.round(b.intensity*100)+'%');if(b.auto_bright)pts.push(tr('hsl.bright'));return tr('hsl.btn')+' → '+pts.join(', ')}
   if(p==='hsl') return tr('hsl.btn')+' → '+(b.profile||tr('hsl.custom'));
-  if(p==='ai'){const pts=[];if(b.denoise!==false)pts.push(tr('ai.denoiseShort')+' '+Math.round(b.strength!=null?b.strength:50)+'%');if(b.scale>1)pts.push(b.scale+'×');return tr('ai.btn')+' → '+(pts.join(', ')||tr('ai.applyShort'))}
+  if(p==='ai'){const pts=[];if(b.denoise!==false)pts.push(tr('ai.denoiseShort')+' '+Math.round(b.strength!=null?b.strength:50)+'%');if(b.scale>1)pts.push(b.scale+'×');const fn=b.out||b.name;return tr('ai.btn')+' → '+(pts.join(', ')||tr('ai.applyShort'))+(fn?' ('+fn+')':'')}
   return p+(Object.keys(b).length?' '+Object.entries(b).map(([k,v])=>k+'='+v).join(' '):'');
 }
 function mcpControl(e){ // the control a user would have pressed for this action
