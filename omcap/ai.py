@@ -17,7 +17,6 @@ import io
 import json
 import math
 import os
-import struct
 import threading
 import time
 
@@ -80,82 +79,18 @@ def sigma_for_iso(iso, strength=0.5):
     return round(max(1.0, min(50.0, sigma)), 2)
 
 
-def _read_tiff_iso(data):
-    """Read ISOSpeedRatings (0x8827) from TIFF/ORF headers (II\\x2a\\x00, Olympus IIRO, MM\\x00\\x2a)."""
-    if len(data) < 16:
-        return None
-    if data[:2] == b"II" and data[2:4] in (b"\x2a\x00", b"RO"):
-        endian = "<"
-    elif data[:4] == b"MM\x00\x2a":
-        endian = ">"
-    else:
-        return None
-    ifd0_off = struct.unpack_from(endian + "I", data, 4)[0]
-
-    def _scan_ifd(off):
-        if off <= 0 or off + 2 > len(data):
-            return {}
-        n = struct.unpack_from(endian + "H", data, off)[0]
-        tags = {}
-        pos = off + 2
-        for _ in range(min(n, 256)):
-            if pos + 12 > len(data):
-                break
-            tag, typ, cnt = struct.unpack_from(endian + "HHI", data, pos)
-            val_bytes = data[pos + 8:pos + 12]
-            tags[tag] = (typ, cnt, val_bytes)
-            pos += 12
-        return tags
-
-    def _int_val(entry):
-        typ, cnt, vb = entry
-        if cnt < 1:
-            return None
-        if typ == 3:  # SHORT
-            if cnt <= 2:
-                return struct.unpack_from(endian + "H", vb, 0)[0]
-            off = struct.unpack_from(endian + "I", vb, 0)[0]
-            if off + 2 <= len(data):
-                return struct.unpack_from(endian + "H", data, off)[0]
-        elif typ == 4:  # LONG
-            if cnt == 1:
-                return struct.unpack_from(endian + "I", vb, 0)[0]
-            off = struct.unpack_from(endian + "I", vb, 0)[0]
-            if off + 4 <= len(data):
-                return struct.unpack_from(endian + "I", data, off)[0]
-        return None
-
-    ifd0 = _scan_ifd(ifd0_off)
-    if 0x8827 in ifd0:
-        iso = _int_val(ifd0[0x8827])
-        if iso and iso > 0:
-            return int(iso)
-    if 0x8769 in ifd0:
-        exif_off = _int_val(ifd0[0x8769])
-        if exif_off:
-            exif_ifd = _scan_ifd(exif_off)
-            if 0x8827 in exif_ifd:
-                iso = _int_val(exif_ifd[0x8827])
-                if iso and iso > 0:
-                    return int(iso)
-    return None
-
-
 def read_iso_from_file(path):
     """Best-effort ISO readout from EXIF of a local JPG or ORF file, else None."""
     try:
         with open(path, "rb") as f:
             head = f.read(256 * 1024)
-        iso = _read_tiff_iso(head)
-        if iso:
-            return iso
         info = exif_mod.picture_info(head) or {}
         iso = info.get("iso")
         if isinstance(iso, (int, float)) and iso > 0:
             return int(iso)
         if isinstance(iso, str) and iso.isdigit():
             return int(iso)
-    except (OSError, ValueError, TypeError, struct.error):
+    except (OSError, ValueError, TypeError):
         pass
     return None
 
@@ -421,6 +356,8 @@ def process_image(path, out_dir, denoise=True, strength=0.5, scale=1, iso=None, 
         raise ValueError("Enable denoise or choose scale 2x/4x")
     t0 = time.monotonic()
     rgb, is_raw = _read_rgb(path, half_size=False)
+    if tiff and not is_raw:
+        raise ValueError("16-bit TIFF output is only supported for RAW (.ORF) files")
     if rgb.shape[0] * rgb.shape[1] * scale * scale > MAX_OUTPUT_PIXELS:
         raise ValueError("Result would exceed %d MP; use 2x or a smaller picture" % (MAX_OUTPUT_PIXELS // 1_000_000))
     if iso is None:
