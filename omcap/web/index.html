@@ -1537,7 +1537,7 @@ async function tick(){
   applyTransferView(st);  // sets trNoCard, used right below
   $('#movStart').hidden=rec||trNoCard; $('#movStop').hidden=!rec; // a movie needs a card (USB without one: hidden)
   $('#movTime').textContent=rec?tr('movie.time',{t:clock(st.movie)}):'';
-  $('#trErr').textContent=st.transfer_error||st.hsl_error||'';
+  $('#trErr').textContent=st.transfer_error||(st.hsl_auto&&st.hsl_auto.error)||'';
   if(st.hsl_auto) hslSyncAuto(st.hsl_auto);
   $('#recChip').hidden=!rec; $('#viewport').classList.toggle('rec',rec);
   if(rec) $('#recText').textContent=tr('movie.rec',{t:clock(st.movie)});
@@ -3034,8 +3034,9 @@ $('#hslSlide').oninput=hslClip;
   handle.addEventListener('keydown',e=>{const d={ArrowLeft:-5,ArrowRight:5}[e.key];if(!d)return;e.preventDefault();e.stopPropagation();$('#hslSlide').value=Math.min(100,Math.max(0,+$('#hslSlide').value+d));hslClip()})}
 $('#vHsl').onclick=()=>{if($('#vHslPanel').hidden) hslOpen(); else hslClose()};
 /* Optional: apply the profile on every save to the computer */
+let hslAutoBusy=0;
 function hslSyncAuto(a){
-  if(!a)return;
+  if(!a||hslAutoBusy>0)return;
   const changed=a.enabled!==hslAutoCfg.enabled||a.preset!==hslAutoCfg.preset||a.intensity!==hslAutoCfg.intensity||a.auto_bright!==hslAutoCfg.auto_bright;
   if(!changed)return;
   hslAutoCfg={enabled:!!a.enabled,preset:a.preset||'Neutral',intensity:typeof a.intensity==='number'?hslClamp(a.intensity,0,1):1,auto_bright:!!a.auto_bright};
@@ -3048,7 +3049,8 @@ function hslAutoSend(){
   hslAutoCfg=o;
   $('#hslAutoInDlg').checked=o.enabled;
   try{localStorage.setItem('omcap.hslAuto',JSON.stringify(o))}catch{}
-  return api('/api/hslauto',o).catch(e=>{$('#trErr').textContent=e.message;if(!$('#vHslPanel').hidden){$('#hslMsg').className='warn';$('#hslMsg').textContent=e.message}$('#hslAuto').checked=false;$('#hslAutoInDlg').checked=false;hslAutoCfg.enabled=false});
+  hslAutoBusy++;
+  return api('/api/hslauto',o).catch(e=>{$('#trErr').textContent=e.message;if(!$('#vHslPanel').hidden){$('#hslMsg').className='warn';$('#hslMsg').textContent=e.message}$('#hslAuto').checked=false;$('#hslAutoInDlg').checked=false;hslAutoCfg.enabled=false}).finally(()=>{hslAutoBusy=Math.max(0,hslAutoBusy-1)});
 }
 $('#hslAuto').onchange=hslAutoSend; $('#hslAutoPreset').onchange=hslAutoSend;
 (async()=>{let o={};try{o=JSON.parse(localStorage.getItem('omcap.hslAuto'))||{}}catch{}

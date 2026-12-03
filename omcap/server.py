@@ -1768,7 +1768,7 @@ def public_state():
         "transfer": state["transfer"], "latest": state["latest"], "play": state["play"] is not None,
         # USB: True card, False none, None unknown (cached, not read on every tick); Wi-Fi: always None
         "card": getattr(cam, "card", None) if conn_type == "usb" else None,
-        "transfer_error": state["transfer_error"], "hsl_error": hsl_auto["error"],
+        "transfer_error": state["transfer_error"],
         "hsl_auto": _hsl_auto_snapshot(),
         "take": now - state["take"] if state["take"] else None,
         "movie": now - state["movie"]["since"] if state["movie"] else None,

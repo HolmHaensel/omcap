@@ -34,7 +34,7 @@ on your own computer, without the internet. A new life for a great classic camer
 **Look at your pictures**
 - **Playback** with Index and Calendar display, shooting data, pinch zoom and swipe.
 - **Copy to the computer** while you shoot, or save pictures from the card later.
-- **Looks & HSL color wheel editor (stage 1)** inspired by the PEN-F COLOR mode (12-sector wheel H/S/L −7…+7, look cards, intensity blend, `COLOR1–3` slots and own looks stored on the computer, and before/after view).
+- **Looks & HSL color wheel editor (offline-tested):** inspired by the PEN-F COLOR mode (12-sector wheel H/S/L −7…+7, look cards, intensity blend, `COLOR1–3` slots and own looks stored on the computer, and synced before/after view inside Playback).
 
 **Beyond the camera**
 - **Use it on a phone** in your home Wi-Fi – scan a QR code, done.
@@ -285,10 +285,10 @@ Works over Wi-Fi and USB. Start the app, connect and press **Start live view** (
 Over USB at 1024×768 the webcam gets the full 30 fps.
 
 
-## HSL color profiles
+## Looks & HSL color profiles
 
 Modelled on the PEN-F front-dial COLOR mode (12 sectors, hue/saturation/lightness −7…+7, three profile slots),
-applied on the computer to ORF or JPG files. In the app (stage 1): **HSL** in the single-frame view of Playback
+applied on the computer to ORF or JPG files. In the app (offline-tested): **HSL** in the single-frame view of Playback
 or under **On the computer** opens the Looks & HSL color wheel editor directly beside the picture with a synced before/after divider (`COLOR1–3` slots and own looks are stored by the app on the computer, not in the camera). On the command line
 (needs `pip install ".[film]"`):
 
