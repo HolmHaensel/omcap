@@ -1368,6 +1368,7 @@ const I18N={en:{
   "ai.working": "Processing full resolution ...",
   "ai.previewing": "Updating preview ...",
   "ai.crop": "100 % crop preview",
+  "ai.cropNeedsFile": "Needs the file on this computer: save the shot first (Save to computer).",
   "ai.waitPic": "Waiting for the picture to load ...",
   "ai.modelsGet": "Download models",
   "ai.modelsStop": "Cancel",
@@ -3354,6 +3355,7 @@ async function aiSyncShot(token){
   aiFile=await aiFindLocal(s);
   if(token!==vToken||$('#vAiPanel').hidden) return;
   if(aiFile){aiIsRaw=/\.(orf|dng|raw)$/i.test(aiFile); $('#aiTiffWrap').hidden=!aiIsRaw}
+  $('#aiCrop').disabled=!aiFile; $('#aiCrop').parentElement.title=aiFile?'':tr('ai.cropNeedsFile');
   aiSchedulePreview();
 }
 function aiOpen(){
