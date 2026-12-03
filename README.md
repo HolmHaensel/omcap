@@ -145,14 +145,14 @@ Measured with the E-M1 Mark I (firmware 4.6), a Mac and about 2950 pictures on t
 | | Wi-Fi | USB |
 |---|---|---|
 | Camera | OM-D E-M1 Mark I (tested: firmware 4.6) | same |
-| Computer | macOS (tested), Python 3.9 or newer; Linux and Windows should work (not tested) | macOS (tested); Linux over libgphoto2 (not tested); Windows through the own PTP layer (code from PR #6, reported on an E-M1 Mark II, not tested by us) |
-| Extra software | none (Python standard library only) | `pip install ".[usb]"` (gphoto2 package with libgphoto2 and libusb) |
+| Computer | macOS (tested), Python 3.9 or newer; Linux and Windows should work (not tested) | macOS (tested); Linux over libgphoto2 (not tested); Windows through the own PTP layer (code by [bobczan](https://github.com/bobczan), reported working on an E-M1 Mark II, **not tested by us**) |
+| Extra software | none (Python standard library only) | macOS and Linux: `pip install ".[usb]"` (gphoto2 package with libgphoto2 and libusb); Windows: `pip install libusb-package` (as reported by bobczan, not tested by us) |
 | Connection | the camera's own Wi-Fi | USB cable |
 
 
 ## Start and stop
 
-**Start:** double-click `E-M1 Capture.command` (macOS) or `E-M1 Capture.bat` (Windows, not tested by us; Wi-Fi and USB, USB reported on an E-M1 Mark II).
+**Start:** double-click `E-M1 Capture.command` (macOS) or `E-M1 Capture.bat` (Windows: code by bobczan, not tested by us; Wi-Fi and USB).
 Or in the Terminal (Linux too):
 
 ```sh
@@ -351,6 +351,10 @@ The tests use simulated camera answers and need no camera.
 
 Camera test reports, bug reports, ideas, translations and code are welcome. See
 [CONTRIBUTING.md](CONTRIBUTING.md); questions go to [Discussions](https://github.com/HolmHaensel/omcap/discussions).
+
+## Credits
+
+- **Windows support and first E-M1 Mark II findings:** [bobczan](https://github.com/bobczan) ([pull request #6](https://github.com/HolmHaensel/omcap/pull/6)): Windows USB through the own PTP layer and libusb, Windows start and OM Workspace paths, the E-M1 Mark II Wi-Fi and USB findings (property table only in shooting mode, card capacity sentinel, extra data behind live view pictures). His tests ran on an E-M1 Mark II under Windows; we have not tested Windows or the Mark II ourselves, and adapted parts of the code after review.
 
 ## License
 
