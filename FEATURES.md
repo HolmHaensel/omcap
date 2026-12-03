@@ -73,7 +73,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Shooting data (Overall display), line on thumbnails | ✅ | ✅ | |
 | Focus distance and depth of field of a shot (Overall display; an app addition, the camera's own info display (E-M1 manual p.62) has no such rows; from the file's MakerNote, near/far limit with c = 0.015 mm; at infinity the near limit is the hyperfocal distance) | 🟡 | ✅ | USB: camera-tested in the app 2026-11-29 (user: all rows there); Wi-Fi not tried (same file read, same code); offline-tested on cached previews (Lumix 14-140); no value when the lens records no distance; Olympus and manual lenses not checked |
 | Pinch zoom and swipe between pictures (phone, trackpad, Magic Mouse, Shift + wheel) | ✅ | 🟡 | same page code; not tried separately over USB |
-| Open in OM Workspace (macOS, if installed) | 🟡 | ✅ | |
+| Open with external photo editor (OM Workspace default on install, free choice of installed editors, workflow remembered; computer only, REQ-F17, REQ-F57) | 🟡 | 🟡 | OM Workspace tested on USB; multi-editor picker & remembered workflow offline-tested |
 | HSL color profiles (HSL button, before/after) | ✅ | ✅ | runs on the computer |
 | Share Order: show, save all, reset | ✅ | – | no USB counterpart known |
 | Erase selected pictures from the card (Select → Erase, JPG and ORF together, asks first) | – | ✅ | no Wi-Fi command; protected pictures are refused by the camera and kept; tested with the own USB layer, libgphoto2 not tested |
