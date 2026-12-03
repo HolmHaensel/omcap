@@ -4820,7 +4820,11 @@ async function showFast(){ // USB: thumbnail from the camera's own JPEG; showLas
 }
 $('#lastShot').onclick=()=>{
   if(lastOpen) openViewer([lastOpen],0);
-  else window.open($('#lastShot').src,'_blank');
+  else{ // no card record yet (fast USB thumbnail, or a JPG saved on the computer): single view of the picture itself
+    const u=$('#lastShot').src, m=u.match(/\/captures\/([^?#]+)/);
+    if(m) openViewer([localShot({name:decodeURIComponent(m[1]),mtime:Date.now()/1000})],0);
+    else openViewer([{name:'Last shot',files:[{name:'last.jpg',size:0}],types:'JPG',size:0,dt:(d=>({y:d.getFullYear(),m:d.getMonth()+1,d:d.getDate(),h:d.getHours(),mi:d.getMinutes()}))(new Date()),localUrl:u}],0);
+  }
 };
 /* Live image of the main view: one frame per request, decoded off screen and swapped in only when it decodes.
    A browser can stop showing an MJPEG stream after one bad part and stay black until it reconnects (seen

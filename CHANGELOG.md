@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Live view corner picture after **Take picture**: clicking it opens the single-frame view again also while there is no card entry yet (fast USB thumbnail) or only a JPG saved on the computer (it opened a new tab). Camera-tested 2026-12-03 (body 1, USB) (REQ-F16, REQ-F56).
 - AI Denoise panel: the model download box was always visible (an inline `display:flex` beat `hidden`), and for a shot that is only on the card the preview gave up silently while the picture was still loading (no before/after bar); it now says "Waiting for the picture to load ..." and retries (REQ-F58). Offline-tested; not reproduced on the camera.
 - Viewer previews (Looks & HSL, AI Denoise) were soft: the preview was shrunk by dropping pixels (aliasing) and always 960 px wide. Now Lanczos and as wide as the picture area in device pixels (960–1600 px). Offline-tested; browser/camera check pending (REQ-I01, REQ-F58).
 - Playback & **On the computer**: **Open with** external photo editor (`REQ-F57`, `REQ-F17`) — OM Workspace default on install, free choice of installed editors from an allowlist (versioned bundles matched by glob), remembered in `omcap-settings.json` (local computer only). Offline-tested; browser/camera test pending.
