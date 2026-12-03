@@ -1631,13 +1631,23 @@ def _norm_ai_params(denoise, strength, scale, iso):
     return denoise, _norm_strength(strength), scale, iso
 
 
-def ai_preview(name=None, denoise=True, strength=50.0, scale=1, iso=None, max_width=960, image=None):
+def ai_preview(name=None, denoise=True, strength=50.0, scale=1, iso=None, max_width=960, image=None,
+               crop=False, before=False):
     ai = _ai_module()
     if isinstance(max_width, bool) or not isinstance(max_width, int):
         raise ValueError("max_width must be an integer")
     mw = max(64, min(1600, max_width))
     dn, s01, sc, iso_val = _norm_ai_params(denoise, strength, scale, iso)
+    if not isinstance(crop, bool) or not isinstance(before, bool):
+        raise ValueError("crop and before must be booleans")
     try:
+        if crop and name and not image:
+            # 100 % centre crop, so the effect of Denoise/Upscale is visible (a 960 px preview hides it)
+            with ai_lock:
+                return ai.process_crop_preview(
+                    capture_path(name), scale=sc, denoise=dn, strength=s01, iso=iso_val,
+                    models_dir=_ai_model_dirs(), before=before,
+                )
         src = _decode_inline_rgb(image) if image else capture_path(name)
         with ai_lock:
             return ai.process_preview(
@@ -2350,7 +2360,7 @@ class Handler(BaseHTTPRequestHandler):
                     name=b.get("name"), denoise=b.get("denoise", True),
                     strength=b.get("strength", 50.0), scale=b.get("scale", 1),
                     iso=b.get("iso"), max_width=b.get("max_width", 960),
-                    image=b.get("image"),
+                    image=b.get("image"), crop=b.get("crop", False), before=b.get("before", False),
                 )
             else:
                 jpg = None

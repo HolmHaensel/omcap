@@ -825,6 +825,10 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
           <option value="4" data-i18n="ai.scale4">4× upscale</option>
         </select>
       </div>
+      <label class="ai-row mut" style="min-height:44px">
+        <input type="checkbox" id="aiCrop" checked>
+        <span data-i18n="ai.crop">100 % crop preview</span>
+      </label>
       <label id="aiTiffWrap" class="ai-row mut" hidden style="min-height:44px">
         <input type="checkbox" id="aiTiff">
         <span data-i18n="ai.tiff">Also 16-bit TIFF (RAW)</span>
@@ -1345,6 +1349,8 @@ const I18N={en:{
   "ai.close": "Close",
   "ai.working": "Processing full resolution ...",
   "ai.previewing": "Updating preview ...",
+  "ai.crop": "100 % crop preview",
+  "ai.cropNote": "Preview: 100 % centre crop of the picture, so the effect is visible.",
   "ai.done": "Saved: {name} ({sec} s)",
   "ai.savingOriginal": "Saving original to computer ...",
   "ai.compare": "Before and after AI comparison, drag or use the arrow keys",
@@ -3237,7 +3243,8 @@ function aiSchedulePreview(){
     const denoise=$('#aiDenoise').checked, strength=+$('#aiStrength').value, scale=+$('#aiScale').value;
     if(!denoise&&scale===1){aiClearCmp();$('#aiMsg').className='mut';$('#aiMsg').textContent=tr('ai.noneSelected');return}
     let body={denoise,strength,scale,max_width:960};
-    if(aiFile){body.name=aiFile}
+    const cropMode=$('#aiCrop').checked&&!!aiFile;
+    if(aiFile){body.name=aiFile; if(cropMode) body.crop=true}
     else{const image=aiGrabImage(960); if(!image) return; body.image=image}
     if(aiPrevCtrl) aiPrevCtrl.abort();
     const ctrl=aiPrevCtrl=new AbortController(), token=vToken;
@@ -3249,22 +3256,29 @@ function aiSchedulePreview(){
       if(token!==vToken||$('#viewer').hidden||$('#vAiPanel').hidden||aiPrevCtrl!==ctrl){URL.revokeObjectURL(url);return}
       // RAW: the viewer shows the camera JPG (picture mode, tone curve); "Before" must be the same neutral
       // development the After side starts from, so the divider shows only the denoise/upscale change.
-      if(aiFile&&aiIsRaw&&aiBefFile!==aiFile){
-        const br=await fetch('/api/ai/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:aiFile,denoise:false,scale:1,max_width:960}),signal:ctrl.signal});
-        if(br.ok){
-          const bu=URL.createObjectURL(await br.blob());
-          if(token!==vToken||$('#viewer').hidden||$('#vAiPanel').hidden||aiPrevCtrl!==ctrl){URL.revokeObjectURL(bu);URL.revokeObjectURL(url);return}
-          if(aiBefUrl) URL.revokeObjectURL(aiBefUrl);
-          aiBefUrl=bu; aiBefFile=aiFile;
-          $('#vAiBefore').src=bu; $('#vAiBefore').hidden=false;
+      if(aiFile&&(cropMode||aiIsRaw)){
+        const befKey=aiFile+'|'+(cropMode?'c'+scale:'f');  // crop Before does not depend on strength
+        if(aiBefFile!==befKey){
+          const bb=cropMode?{name:aiFile,denoise:false,scale,crop:true,before:true}:{name:aiFile,denoise:false,scale:1,max_width:960};
+          const br=await fetch('/api/ai/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(bb),signal:ctrl.signal});
+          if(br.ok){
+            const bu=URL.createObjectURL(await br.blob());
+            if(token!==vToken||$('#viewer').hidden||$('#vAiPanel').hidden||aiPrevCtrl!==ctrl){URL.revokeObjectURL(bu);URL.revokeObjectURL(url);return}
+            if(aiBefUrl) URL.revokeObjectURL(aiBefUrl);
+            aiBefUrl=bu; aiBefFile=befKey;
+            $('#vAiBefore').src=bu; $('#vAiBefore').hidden=false;
+          }
         }
+      }else{
+        if(aiBefUrl){URL.revokeObjectURL(aiBefUrl);aiBefUrl=null}
+        aiBefFile=null; $('#vAiBefore').hidden=true; $('#vAiBefore').removeAttribute('src');
       }
       if(aiAftUrl) URL.revokeObjectURL(aiAftUrl);
       aiAftUrl=url;
       $('#vImgBox').classList.remove('full'); $('#vFit').textContent=tr('view.fit');
       $('#vAiAfter').src=url;
       $('#vAiCmp').hidden=false;
-      $('#aiMsg').textContent='';
+      $('#aiMsg').textContent=cropMode?tr('ai.cropNote'):'';
       vZoomApply(); aiClip();
     }catch(e){if(e.name!=='AbortError'&&token===vToken&&!$('#vAiPanel').hidden){$('#aiMsg').className='warn';$('#aiMsg').textContent=e.message}}
   },140);
@@ -3295,6 +3309,7 @@ $('#aiCloseBtn').onclick=aiClose;
 $('#aiDenoise').onchange=aiSchedulePreview;
 $('#aiStrength').oninput=()=>{$('#aiStrengthOut').textContent=$('#aiStrength').value+'%';aiSchedulePreview()};
 $('#aiScale').onchange=aiSchedulePreview;
+$('#aiCrop').onchange=aiSchedulePreview;
 $('#aiApply').onclick=async()=>{
   if(aiBusy) return;
   const denoise=$('#aiDenoise').checked, strength=+$('#aiStrength').value, scale=+$('#aiScale').value;

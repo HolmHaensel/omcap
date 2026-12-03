@@ -260,7 +260,7 @@ class TestAiAndHslMcp(unittest.TestCase):
         with open(HTML_PATH, encoding="utf-8") as f:
             html = f.read()
         for token in (
-            'id="vAi"', 'id="vAiPanel"', 'id="vAiCmp"', 'id="vAiBefore"', 'id="aiHandle"',
+            'id="vAi"', 'id="vAiPanel"', 'id="vAiCmp"', 'id="vAiBefore"', 'id="aiCrop"', 'id="aiHandle"',
             'id="aiDenoise"', 'id="aiStrength"', 'id="aiScale"', 'id="aiApply"',
             '"ai.btn"', '"ai.title"', "p==='ai'", "p==='hsl'", "p==='hslauto'",
         ):
@@ -275,6 +275,25 @@ class PreviewWithoutAi(unittest.TestCase):
         im = Image.open(io.BytesIO(data))
         self.assertEqual(im.size[0], 60)
         self.assertAlmostEqual(np.asarray(im, dtype=np.float32).mean() / 255.0, 0.25, delta=0.02)
+
+
+class CropPreview(unittest.TestCase):
+    def test_crop_preview_is_100_percent_centre_and_scaled(self):
+        big = np.zeros((1000, 1200, 3), dtype=np.float32)
+        big[400:600, 500:700] = 1.0  # white square in the centre
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "x.orf")
+            open(f, "wb").close()
+            ai._crop_cache.clear()
+            with mock.patch.object(ai, "_read_rgb", return_value=(big, True)) as rd:
+                before1 = ai.process_crop_preview(f, scale=1, denoise=False, before=True)
+                before2 = ai.process_crop_preview(f, scale=2, denoise=False, before=True)
+                after2 = ai.process_crop_preview(f, scale=2, denoise=False, engine="lanczos")
+            self.assertEqual(rd.call_count, 1)  # the developed picture is cached for the next preview
+        self.assertEqual(Image.open(io.BytesIO(before1)).size, (480, 360))
+        self.assertEqual(Image.open(io.BytesIO(before2)).size, (960, 720))
+        self.assertEqual(Image.open(io.BytesIO(after2)).size, (960, 720))
+        self.assertGreater(np.asarray(Image.open(io.BytesIO(before1)))[180, 240].mean(), 200)
 
 
 class OutputCap(unittest.TestCase):

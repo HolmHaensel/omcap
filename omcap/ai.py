@@ -344,6 +344,51 @@ def process_preview(src, max_width=960, denoise=True, strength=0.5, scale=1, iso
     return buf.getvalue()
 
 
+_crop_cache = {}
+
+
+def _center_crop_100(path, size=(480, 360)):
+    """Centre crop at 100 % of the full-resolution development of `path` (last file cached, develop takes seconds)."""
+    key = (path, os.path.getmtime(path), size)
+    hit = _crop_cache.get("k")
+    if hit and hit[0] == key:
+        return hit[1]
+    rgb, _ = _read_rgb(path, half_size=False)
+    h, w = rgb.shape[:2]
+    cw, ch = min(size[0], w), min(size[1], h)
+    y, x = (h - ch) // 2, (w - cw) // 2
+    crop = np.ascontiguousarray(rgb[y:y + ch, x:x + cw])
+    _crop_cache["k"] = (key, crop)
+    return crop
+
+
+def process_crop_preview(path, scale=2, denoise=True, strength=0.5, iso=None, models_dir=None, before=False, engine="auto"):
+    """JPEG bytes of a 100 % centre crop for judging Denoise and Upscale. before=True: the same crop untouched (plainly
+    enlarged with Lanczos for Upscale), otherwise denoised and AI-upscaled exactly like the full-size result. Writes nothing to disk."""
+    from PIL import Image
+    scale = int(scale)
+    crop = _center_crop_100(path)
+    if before and scale == 1:
+        rgb = crop
+    elif before:
+        h, w = crop.shape[:2]
+        im = Image.fromarray(np.clip(crop * 255.0 + 0.5, 0, 255).astype(np.uint8))
+        rgb = np.asarray(im.resize((w * scale, h * scale), Image.Resampling.LANCZOS), dtype=np.float32) / np.float32(255.0)
+    else:
+        rgb = crop
+        if denoise:
+            if iso is None:
+                iso = read_iso_from_file(path)
+            sigma = sigma_for_iso(iso, strength)
+            if sigma > 0.0:
+                rgb, _ = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
+        if scale > 1:
+            rgb, _ = upscale_rgb(rgb, scale=scale, models_dir=models_dir, engine=engine)
+    buf = io.BytesIO()
+    Image.fromarray(np.clip(rgb * 255.0 + 0.5, 0, 255).astype(np.uint8)).save(buf, format="JPEG", quality=90)
+    return buf.getvalue()
+
+
 MAX_OUTPUT_PIXELS = 70_000_000  # 2x of a full E-M1 RAW (4640x3472 = 64.4 MP) fits; 4x of 16 MP would need several GB of RAM
 
 
