@@ -339,6 +339,7 @@ dialog h2{margin-top:12px}
 #vAiPanel button,#vAiPanel select{min-height:var(--touch)}
 #vAiPanel input[type=range]{flex:1;min-width:100px;accent-color:var(--accent);height:var(--touch)}
 #vAiPanel .ai-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#aiModels:not([hidden]){display:flex;flex-direction:column;gap:6px}
 #vAiPanel .seg button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:#fff}
 #vPanel{width:320px;flex-shrink:0;overflow:auto;padding:var(--s3) var(--s4);border-left:1px solid var(--line);background:var(--surface)}
 #vPanel canvas{width:100%;height:80px;background:var(--ground);border-radius:var(--r-sm);display:block;margin-bottom:var(--s3)}
@@ -809,7 +810,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
         <button type="button" id="aiCloseBtn" data-i18n="ai.close">Close</button>
       </div>
       <div id="aiEngineInfo" class="mut" style="font-size:12px"></div>
-      <div id="aiModels" hidden style="display:flex;flex-direction:column;gap:6px">
+      <div id="aiModels" hidden>
         <div id="aiModelsText" class="mut" style="font-size:12px"></div>
         <progress id="aiModelsBar" max="100" value="0" hidden style="width:100%"></progress>
         <div class="ai-row">
@@ -1367,6 +1368,7 @@ const I18N={en:{
   "ai.working": "Processing full resolution ...",
   "ai.previewing": "Updating preview ...",
   "ai.crop": "100 % crop preview",
+  "ai.waitPic": "Waiting for the picture to load ...",
   "ai.modelsGet": "Download models",
   "ai.modelsStop": "Cancel",
   "ai.modelsMissing": "A simple built-in method runs. For better quality download {n} model file(s), {mb} MB, from Hugging Face (open-source community exports, checked against a fixed SHA-256).",
@@ -3299,7 +3301,11 @@ function aiSchedulePreview(){
     let body={denoise,strength,scale,max_width:prevPx()};
     const cropMode=$('#aiCrop').checked&&!!aiFile;
     if(aiFile){body.name=aiFile; if(cropMode) body.crop=true}
-    else{const image=aiGrabImage(prevPx()); if(!image) return; body.image=image}
+    else{
+      const image=aiGrabImage(prevPx());
+      if(!image){$('#aiMsg').className='mut';$('#aiMsg').textContent=tr('ai.waitPic');aiPrevTimer=setTimeout(aiSchedulePreview,600);return}
+      body.image=image
+    }
     if(aiPrevCtrl) aiPrevCtrl.abort();
     const ctrl=aiPrevCtrl=new AbortController(), token=vToken;
     $('#aiMsg').className='mut'; $('#aiMsg').textContent=tr('ai.previewing');
