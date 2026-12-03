@@ -48,7 +48,7 @@ WRITE_ENDPOINTS = frozenset({
     "/api/set",
     "/api/afarea", "/api/mfdrive", "/api/staraf", "/api/loupe",
     "/api/liveview",
-    "/api/playback", "/api/download", "/api/hsl", "/api/hslauto", "/api/open",
+    "/api/playback", "/api/download", "/api/hsl", "/api/hslauto", "/api/ai", "/api/open",
     "/api/connect", "/api/disconnect", "/api/poweroff",
     "/api/refresh", "/api/transfer", "/api/savecfg",
 })  # settings, focus, live view, playback/HSL, app/connection (never /api/quit or firmware)
@@ -1393,8 +1393,8 @@ def tool_live_view(client, args, ctx):
 
 def tool_playback(client, args, ctx):
     action = args.get("action")
-    if action not in ("enter", "exit", "download", "hsl", "hsl_auto", "open_workspace"):
-        raise ValueError("'action' must be one of: enter, exit, download, hsl, hsl_auto, open_workspace")
+    if action not in ("enter", "exit", "download", "hsl", "hsl_auto", "ai", "ai_status", "open_workspace"):
+        raise ValueError("'action' must be one of: enter, exit, download, hsl, hsl_auto, ai, ai_status, open_workspace")
     if action in ("enter", "exit"):
         _require_server_write(_optional_json(client, "/api/status"))
         if _is_camera_busy(_optional_json(client, "/api/state") or {}):
@@ -1410,6 +1410,33 @@ def tool_playback(client, args, ctx):
             raise ValueError("'path' must be a camera card path starting with '/'")
         res = client.post_json("/api/download", {"path": path}, timeout=60.0) or {}
         return _text({"downloaded": True, "path": path, "saved": res.get("saved"), "name": res.get("name")})
+    if action == "ai_status":
+        res = client.get_json("/api/ai/status", timeout=10.0) or {}
+        return _text(res)
+    if action == "ai":
+        name = _check_capture_name(args.get("name"))
+        denoise = args.get("denoise", True)
+        if not isinstance(denoise, bool):
+            raise ValueError("'denoise' must be a boolean")
+        strength = args.get("strength", 50.0)
+        if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not (0.0 <= float(strength) <= 100.0):
+            raise ValueError("'strength' must be a number between 0 and 100")
+        scale = args.get("scale", 1)
+        if isinstance(scale, bool) or not isinstance(scale, int) or scale not in (1, 2, 4):
+            raise ValueError("'scale' must be 1, 2, or 4")
+        if not denoise and scale == 1:
+            raise ValueError("Enable denoise or choose scale 2 or 4")
+        tiff = args.get("tiff", False)
+        if not isinstance(tiff, bool):
+            raise ValueError("'tiff' must be a boolean")
+        payload = {"name": name, "denoise": denoise, "strength": float(strength), "scale": scale, "tiff": tiff}
+        if args.get("iso") is not None:
+            iso = args["iso"]
+            if isinstance(iso, bool) or not isinstance(iso, int) or not (50 <= iso <= 102400):
+                raise ValueError("'iso' must be an integer between 50 and 102400")
+            payload["iso"] = iso
+        res = client.post_json("/api/ai", payload, timeout=180.0) or {}
+        return _text({"ai_applied": True, "name": name, "result": res})
     if action == "hsl":
         name = _check_capture_name(args.get("name"))
         profile = args.get("profile")
@@ -1827,16 +1854,21 @@ WRITE_TOOLS = {
         tool_live_view,
     ),
     "playback": (
-        "Playback, computer download, software HSL and OM Workspace: enter/exit camera Playback, download a "
-        "card file to captures/, apply an HSL preset/profile to a file in captures/, configure auto-HSL, or "
-        "open a saved capture in OM Workspace on this computer. enter/exit switch the camera mode: dry-run first, "
-        "confirm=true after the user's yes. The computer-side actions run at once (they never write to the camera).",
+        "Playback, computer download, software HSL, AI Denoise/Upscale and OM Workspace: enter/exit camera Playback, "
+        "download a card file to captures/, apply an HSL preset/profile or configure auto-HSL, run E-M1 ISO-profiled "
+        "AI Denoise and/or 2x/4x Upscale on a file in captures/ (writes to out/ai/), check AI engines ('ai_status'), "
+        "or open a saved capture on this computer. enter/exit switch the camera mode: dry-run first, confirm=true after "
+        "the user's yes. The computer-side actions run at once (they never write to the camera).",
         _schema({
-            "action": {"type": "string", "enum": ["enter", "exit", "download", "hsl", "hsl_auto", "open_workspace"]},
+            "action": {"type": "string", "enum": ["enter", "exit", "download", "hsl", "hsl_auto", "ai", "ai_status", "open_workspace"]},
             "path": {"type": "string", "description": "Camera card path (starting with '/') for action='download'."},
-            "name": {"type": "string", "description": "File name in captures/ for action='hsl' or 'open_workspace'."},
+            "name": {"type": "string", "description": "File name in captures/ for action='hsl', 'ai', or 'open_workspace'."},
             "profile": {"description": "HSL preset name (string) or profile dict for action='hsl'."},
-            "tiff": {"type": "boolean", "description": "For ORF in action='hsl': also write 16-bit TIFF (default false)."},
+            "denoise": {"type": "boolean", "description": "Enable E-M1 ISO-profiled denoise for action='ai' (default true)."},
+            "strength": {"type": "number", "minimum": 0, "maximum": 100, "description": "Denoise strength 0..100 for action='ai' (default 50)."},
+            "scale": {"type": "integer", "enum": [1, 2, 4], "description": "Upscale factor 1, 2, or 4 for action='ai' (default 1)."},
+            "iso": {"type": "integer", "minimum": 50, "maximum": 102400, "description": "Optional ISO override for E-M1 noise profile in action='ai'."},
+            "tiff": {"type": "boolean", "description": "For ORF in action='hsl' or 'ai': also write 16-bit TIFF (default false)."},
             "enabled": {"type": "boolean", "description": "Enable/disable auto-HSL for action='hsl_auto'."},
             "preset": {"type": "string", "description": "Preset name for action='hsl_auto'."},
             "intensity": {"type": "number", "minimum": 0, "maximum": 1, "description": "Optional blend intensity 0..1 for action='hsl_auto'."},

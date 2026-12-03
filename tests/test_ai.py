@@ -1,0 +1,268 @@
+"""Offline tests for REQ-F58 AI Denoise (E-M1 ISO profile + DRUNet ONNX) & Upscaler + MCP (AI & HSL)."""
+import base64
+import http.client
+import io
+import json
+import os
+import struct
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from unittest import mock
+
+import numpy as np
+
+try:
+    from PIL import Image
+    HAVE_PIL = True
+except ImportError:
+    Image = None
+    HAVE_PIL = False
+
+from omcap import ai, mcp_server, server
+from tests.web_path import HTML_PATH
+
+
+class _FakeMcpClient:
+    def __init__(self, get_map=None, post_res=None):
+        self.get_map = dict(get_map or {})
+        self.post_res = dict(post_res or {})
+        self.gets = []
+        self.posts = []
+
+    def get_json(self, path, timeout=10.0):
+        self.gets.append(path)
+        return self.get_map.get(path, {})
+
+    def post_json(self, path, body, timeout=10.0):
+        self.posts.append((path, body))
+        return self.post_res.get(path, {"ok": True})
+
+
+class TestAiCore(unittest.TestCase):
+    def test_em1_noise_profile_monotonic_and_interpolated(self):
+        profs = ai.load_em1_noise_profile()
+        self.assertEqual(len(profs), 23)
+        s200 = ai.sigma_for_iso(200, 0.5)
+        s1600 = ai.sigma_for_iso(1600, 0.5)
+        s6400 = ai.sigma_for_iso(6400, 0.5)
+        s25600 = ai.sigma_for_iso(25600, 0.5)
+        self.assertLess(s200, s1600)
+        self.assertLess(s1600, s6400)
+        self.assertLess(s6400, s25600)
+        # Strength 0 disables denoise; strength 1 doubles sigma (clamped <= 50)
+        self.assertEqual(ai.sigma_for_iso(1600, 0.0), 0.0)
+        self.assertGreater(ai.sigma_for_iso(1600, 1.0), s1600)
+        self.assertLessEqual(ai.sigma_for_iso(25600, 1.0), 50.0)
+
+    def test_read_iso_from_olympus_orf_header(self):
+        # Minimal little-endian Olympus IIRO ORF: IFD0 at 8 -> ExifIFD (0x8769) at 26 -> ISO (0x8827) = 3200
+        hdr = b"IIRO" + struct.pack("<I", 8)
+        ifd0 = struct.pack("<H", 1) + struct.pack("<HHII", 0x8769, 4, 1, 26) + struct.pack("<I", 0)
+        exif_ifd = struct.pack("<H", 1) + struct.pack("<HHIHH", 0x8827, 3, 1, 3200, 0) + struct.pack("<I", 0)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "PB010001.ORF")
+            with open(p, "wb") as f:
+                f.write(hdr + ifd0 + exif_ifd)
+            self.assertEqual(ai.read_iso_from_file(p), 3200)
+
+    def test_cli_refuses_captures_or_input_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "PB010001.JPG")
+            with open(p, "wb") as f:
+                f.write(b"\xff\xd8\xff\xd9")
+            with self.assertRaises(SystemExit):
+                ai.main([p, "--out", tmp])
+            cap = os.path.join(tmp, "captures")
+            os.makedirs(cap, exist_ok=True)
+            with self.assertRaises(SystemExit):
+                ai.main([p, "--out", cap])
+
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow")
+    def test_fast_denoise_and_lanczos_upscale_preserve_shapes(self):
+        rng = np.random.default_rng(42)
+        rgb = np.clip(0.5 + rng.normal(0, 0.08, (64, 80, 3)), 0, 1).astype(np.float32)
+        dn, eng = ai.denoise_rgb(rgb, sigma_255=18.0, models_dir=None, engine="fast")
+        self.assertEqual(eng, "fast")
+        self.assertEqual(dn.shape, rgb.shape)
+        self.assertLess(float(np.std(dn)), float(np.std(rgb)))
+        up, ueng = ai.upscale_rgb(dn, scale=2, models_dir=None, engine="lanczos")
+        self.assertEqual(ueng, "lanczos")
+        self.assertEqual(up.shape, (128, 160, 3))
+        with self.assertRaises(ValueError):
+            ai.upscale_rgb(dn, scale=3)
+
+    def test_tiled_apply_handles_large_image_without_seams(self):
+        rgb = np.full((600, 620, 3), 0.4, dtype=np.float32)
+        out = ai._tiled_apply(rgb, lambda t: t, tile_size=256, overlap=32, scale=1)
+        self.assertEqual(out.shape, rgb.shape)
+        self.assertTrue(np.allclose(out, rgb, atol=1e-4))
+
+
+@unittest.skipUnless(HAVE_PIL, "needs Pillow")
+class TestAiServer(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self._orig = (
+            server.CAPTURES, server.AI_OUT, server.AI_MODELS,
+            set(server.allowed_hosts), server.lan.copy(),
+        )
+        server.CAPTURES = os.path.join(self.tmp.name, "captures")
+        server.AI_OUT = os.path.join(self.tmp.name, "out", "ai")
+        server.AI_MODELS = os.path.join(self.tmp.name, "models")
+        os.makedirs(server.CAPTURES, exist_ok=True)
+        os.makedirs(server.AI_MODELS, exist_ok=True)
+        img = Image.fromarray(np.full((48, 64, 3), 128, dtype=np.uint8))
+        img.save(os.path.join(server.CAPTURES, "PB010001.JPG"), format="JPEG")
+        server.lan.update({"key": None, "url": None})
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        self.port = self.srv.server_address[1]
+        server.allowed_hosts.add("127.0.0.1:%d" % self.port)
+        self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.t.start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        server.CAPTURES, server.AI_OUT, server.AI_MODELS, ah, ln = self._orig
+        server.allowed_hosts.clear(); server.allowed_hosts.update(ah)
+        server.lan.clear(); server.lan.update(ln)
+        self.tmp.cleanup()
+
+    def _req(self, method, path, body=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        hdr = {"Content-Type": "application/json"} if body is not None else {}
+        raw = json.dumps(body).encode("utf-8") if body is not None else None
+        c.request(method, path, raw, hdr)
+        r = c.getresponse()
+        ct = r.getheader("Content-Type", "")
+        data = r.read()
+        c.close()
+        return r.status, ct, data
+
+    def test_ai_status_preview_and_apply(self):
+        code, _, raw = self._req("GET", "/api/ai/status")
+        self.assertEqual(code, 200)
+        st = json.loads(raw.decode("utf-8"))
+        self.assertEqual(st["em1_iso_profiles"], 23)
+        self.assertIn(st["denoise_engine"], ("drunet", "fast"))
+
+        # Local preview writes nothing to AI_OUT
+        with mock.patch.object(server, "_ai_model_dirs", return_value=[server.AI_MODELS]):
+            code, ct, raw = self._req("POST", "/api/ai/preview", {
+                "name": "PB010001.JPG", "denoise": True, "strength": 50, "scale": 2, "max_width": 128,
+            })
+            self.assertEqual(code, 200)
+            self.assertIn("image/jpeg", ct)
+            self.assertTrue(raw.startswith(b"\xff\xd8"))
+            self.assertFalse(os.path.exists(server.AI_OUT))
+
+            # Inline base64 preview also writes nothing
+            buf = io.BytesIO()
+            Image.new("RGB", (40, 30), (80, 120, 160)).save(buf, format="JPEG")
+            b64 = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+            code, ct, raw = self._req("POST", "/api/ai/preview", {
+                "image": b64, "denoise": True, "strength": 40, "scale": 1, "max_width": 64,
+            })
+            self.assertEqual(code, 200)
+            self.assertIn("image/jpeg", ct)
+            self.assertFalse(os.path.exists(server.AI_OUT))
+
+            # Apply writes only to out/ai/ and leaves original untouched
+            code, _, raw = self._req("POST", "/api/ai", {
+                "name": "PB010001.JPG", "denoise": True, "strength": 60, "scale": 2, "iso": 3200,
+            })
+            self.assertEqual(code, 200)
+            res = json.loads(raw.decode("utf-8"))
+            self.assertEqual(res["name"], "PB010001_jpg_dn_2x.jpg")
+            self.assertEqual(res["width"], 128)
+            self.assertEqual(res["height"], 96)
+            self.assertTrue(os.path.isfile(os.path.join(server.AI_OUT, "PB010001_jpg_dn_2x.jpg")))
+
+            # Serve from /out-ai/
+            code, ct, raw = self._req("GET", "/out-ai/PB010001_jpg_dn_2x.jpg")
+            self.assertEqual(code, 200)
+            self.assertIn("image/jpeg", ct)
+
+            # Strict validation rejects bad scale, denoise, and iso
+            for bad in (
+                {"name": "PB010001.JPG", "scale": 3},
+                {"name": "PB010001.JPG", "scale": 0},
+                {"name": "PB010001.JPG", "scale": ""},
+                {"name": "PB010001.JPG", "denoise": "yes"},
+                {"name": "PB010001.JPG", "iso": 999999},
+            ):
+                code, _, _ = self._req("POST", "/api/ai", bad)
+                self.assertGreaterEqual(code, 400, msg=f"expected error for {bad}")
+
+
+class TestAiAndHslMcp(unittest.TestCase):
+    def test_write_endpoints_include_ai_and_hsl(self):
+        for ep in ("/api/ai", "/api/hsl", "/api/hslauto"):
+            self.assertIn(ep, mcp_server.WRITE_ENDPOINTS)
+
+    def test_mcp_playback_ai_and_hsl_params(self):
+        client = _FakeMcpClient(
+            get_map={"/api/ai/status": {"denoise_engine": "drunet", "upscale_engine": "lanczos", "em1_iso_profiles": 23}},
+            post_res={"/api/ai": {"name": "PB010001_orf_dn_2x.jpg", "seconds": 1.2}},
+        )
+        ctx = {}
+
+        # ai_status
+        res = mcp_server.tool_playback(client, {"action": "ai_status"}, ctx)
+        self.assertEqual(client.gets, ["/api/ai/status"])
+        self.assertEqual(json.loads(res[0]["text"])["em1_iso_profiles"], 23)
+
+        # ai denoise + 2x upscale
+        res = mcp_server.tool_playback(client, {
+            "action": "ai", "name": "PB010001.ORF", "denoise": True, "strength": 65, "scale": 2, "iso": 3200, "tiff": True,
+        }, ctx)
+        self.assertEqual(client.posts[-1], ("/api/ai", {
+            "name": "PB010001.ORF", "denoise": True, "strength": 65.0, "scale": 2, "iso": 3200, "tiff": True,
+        }))
+        self.assertTrue(json.loads(res[0]["text"])["ai_applied"])
+
+        # hsl
+        mcp_server.tool_playback(client, {
+            "action": "hsl", "name": "PB010001.ORF", "profile": "Teal & orange", "tiff": True,
+        }, ctx)
+        self.assertEqual(client.posts[-1], ("/api/hsl", {
+            "name": "PB010001.ORF", "profile": "Teal & orange", "tiff": True,
+        }))
+
+        # hsl_auto
+        mcp_server.tool_playback(client, {
+            "action": "hsl_auto", "enabled": True, "preset": "Teal & orange",
+        }, ctx)
+        self.assertEqual(client.posts[-1], ("/api/hslauto", {
+            "enabled": True, "preset": "Teal & orange",
+        }))
+
+        # Validation guards
+        with self.assertRaises(ValueError):
+            mcp_server.tool_playback(client, {"action": "ai", "name": "PB010001.JPG", "denoise": False, "scale": 1}, ctx)
+        with self.assertRaises(ValueError):
+            mcp_server.tool_playback(client, {"action": "ai", "name": "PB010001.JPG", "scale": 3}, ctx)
+
+    def test_web_ui_has_ai_viewer_panel_and_mcp_hooks(self):
+        with open(HTML_PATH, encoding="utf-8") as f:
+            html = f.read()
+        for token in (
+            'id="vAi"', 'id="vAiPanel"', 'id="vAiCmp"', 'id="aiHandle"',
+            'id="aiDenoise"', 'id="aiStrength"', 'id="aiScale"', 'id="aiApply"',
+            '"ai.btn"', '"ai.title"', "p==='ai'", "p==='hsl'", "p==='hslauto'",
+        ):
+            self.assertIn(token, html)
+
+
+class OutputCap(unittest.TestCase):
+    def test_4x_of_big_picture_is_refused(self):
+        big = np.zeros((4000, 4000, 3), dtype=np.float32)  # 16 MP, 4x = 256 MP
+        with mock.patch.object(ai, "_read_rgb", return_value=(big, True)):
+            with self.assertRaises(ValueError):
+                ai.process_image("x.orf", tempfile.gettempdir(), scale=4)
+
+
+if __name__ == "__main__":
+    unittest.main()

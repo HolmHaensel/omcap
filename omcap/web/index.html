@@ -95,7 +95,7 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 #statusLine #msg{margin:0;min-height:0}
 #mcpBox{font-size:13px;color:var(--muted);margin-top:var(--s1)}
 /* MCP actions: the control it used looks active for a moment, as if an invisible user pressed it (user 2026-11-24) */
-button.remote,.seg button.remote,select.remote{background:var(--surface-raised);border-color:var(--accent)}
+button.remote,.seg button.remote,select.remote,#viewer button.remote{background:var(--surface-raised);border-color:var(--accent)}
 #mcpBox summary{cursor:pointer;width:max-content}
 #mcpLog{margin:var(--s1) 0 0;padding-left:var(--s5);font-family:var(--font-value);overflow-wrap:anywhere}
 #mcpLog .warn{color:var(--rec-text)}
@@ -326,11 +326,24 @@ dialog h2{margin-top:12px}
 #vImgBox.full #vImg{position:static;width:auto;height:auto;max-width:none;object-fit:none}
 #vStrip{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:10px 18px;display:flex;gap:22px;flex-wrap:wrap;align-items:center;background:linear-gradient(0deg,rgba(0,0,0,.8),rgba(0,0,0,0));font:500 17px var(--font-value);pointer-events:none}
 #vStrip .m{color:var(--accent);font-weight:600} #vStrip .nm{margin-left:auto;color:var(--muted);font-size:14px}
+#vAiCmp{position:absolute;inset:0;pointer-events:none;z-index:2}
+#vAiClip{position:absolute;inset:0;overflow:hidden;clip-path:inset(0 0 0 50%)}
+#vAiAfter{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;-webkit-user-drag:none;user-select:none}
+#vImgBox.full #vAiCmp{display:none}
+#aiHandle{position:absolute;top:0;bottom:0;left:50%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;pointer-events:auto;outline:none}
+#aiHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #0009}
+#aiHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#fff;color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
+#aiHandle:focus-visible::after{outline:2px solid var(--accent);outline-offset:2px}
+#vAiCmp .lbl{position:absolute;top:12px;padding:2px 8px;border-radius:var(--r-pill);background:var(--overlay);color:var(--text);font-size:12px;line-height:1.5;pointer-events:none}
+#vAiPanel{width:340px;max-width:45vw;flex-shrink:0;overflow:auto;padding:12px 14px;border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:10px}
+#vAiPanel button,#vAiPanel select{min-height:var(--touch)}
+#vAiPanel input[type=range]{flex:1;min-width:100px;accent-color:var(--accent);height:var(--touch)}
+#vAiPanel .ai-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #vPanel{width:320px;flex-shrink:0;overflow:auto;padding:var(--s3) var(--s4);border-left:1px solid var(--line);background:var(--surface)}
 #vPanel canvas{width:100%;height:80px;background:var(--ground);border-radius:var(--r-sm);display:block;margin-bottom:var(--s3)}
 #vPanel dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}
 #vPanel dt{color:var(--muted)} #vPanel dd{margin:0;font-family:var(--font-value);text-align:right;overflow-wrap:anywhere}
-@media(max-width:860px){#vBody{flex-direction:column}#vPanel,#vHslPanel{width:auto;max-width:none;max-height:50%;border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:860px){#vBody{flex-direction:column}#vPanel,#vHslPanel,#vAiPanel{width:auto;max-width:none;max-height:50%;border-left:0;border-top:1px solid var(--line)}}
 
 #viewer button{background:var(--surface);color:var(--text);border-color:var(--line)}
 #viewer button.on{background:var(--accent);color:var(--accent-ink)}
@@ -695,7 +708,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <span class="sp"></span>
     <button id="vInfoBtn" data-i18n-title="info.title"></button>
     <button id="vFit" data-i18n="view.fit">Fit</button>
-    <button id="vGet" data-i18n="card.saveToMac">Save to computer</button><button id="vHsl" data-i18n="hsl.btn">HSL</button><button id="vWs" hidden>Open in OM Workspace</button><select id="vWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select><button id="vOvl" hidden data-i18n="card.overlay">Overlay</button><button id="vClose" data-i18n="card.close">Close</button>
+    <button id="vGet" data-i18n="card.saveToMac">Save to computer</button><button id="vHsl" data-i18n="hsl.btn">HSL</button><button id="vAi" data-i18n="ai.btn">AI Denoise</button><button id="vWs" hidden>Open in OM Workspace</button><select id="vWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select><button id="vOvl" hidden data-i18n="card.overlay">Overlay</button><button id="vClose" data-i18n="card.close">Close</button>
   </div>
   <div id="vBody">
     <div id="vImgBox">
@@ -706,6 +719,13 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
         <span class="lbl" style="left:12px" data-i18n="hsl.before">Before</span>
         <span class="lbl" style="right:12px" data-i18n="hsl.after">After</span>
         <input type="range" id="hslSlide" class="sr-only" min="0" max="100" value="50" tabindex="-1" aria-hidden="true">
+      </div>
+      <div id="vAiCmp" hidden>
+        <div id="vAiClip"><img id="vAiAfter" alt="" draggable="false"></div>
+        <div id="aiHandle" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" data-i18n-aria="ai.compare"></div>
+        <span class="lbl" style="left:12px" data-i18n="hsl.before">Before</span>
+        <span class="lbl" style="right:12px" data-i18n="hsl.after">After</span>
+        <input type="range" id="aiSlide" class="sr-only" min="0" max="100" value="50" tabindex="-1" aria-hidden="true">
       </div>
       <div id="vStrip" hidden></div>
     </div>
@@ -779,6 +799,40 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
         <button type="button" id="hslApply" class="pri" data-i18n="hsl.apply">Apply</button>
       </div>
       <div id="hslMsg" class="mut" style="margin-top:8px"></div>
+    </aside>
+    <aside id="vAiPanel" hidden>
+      <div class="ai-row">
+        <strong data-i18n="ai.title">AI Denoise &amp; Upscale</strong>
+        <span class="sp"></span>
+        <button type="button" id="aiCloseBtn" data-i18n="ai.close">Close</button>
+      </div>
+      <div id="aiEngineInfo" class="mut" style="font-size:12px"></div>
+      <label class="ai-row" style="min-height:44px">
+        <input type="checkbox" id="aiDenoise" checked>
+        <span data-i18n="ai.denoise">E-M1 ISO-profiled denoise</span>
+      </label>
+      <div class="ai-row">
+        <span class="mut" data-i18n="ai.strength">Strength</span>
+        <input type="range" id="aiStrength" min="0" max="100" value="50" data-i18n-aria="ai.strength" aria-label="Strength">
+        <output id="aiStrengthOut" style="min-width:40px;text-align:right;font-family:var(--font-value)">50%</output>
+      </div>
+      <div class="ai-row">
+        <label for="aiScale" class="mut" data-i18n="ai.scale">Upscale</label>
+        <select id="aiScale">
+          <option value="1" data-i18n="ai.scale1">1× (off)</option>
+          <option value="2" data-i18n="ai.scale2">2× upscale</option>
+          <option value="4" data-i18n="ai.scale4">4× upscale</option>
+        </select>
+      </div>
+      <label id="aiTiffWrap" class="ai-row mut" hidden style="min-height:44px">
+        <input type="checkbox" id="aiTiff">
+        <span data-i18n="ai.tiff">Also 16-bit TIFF (RAW)</span>
+      </label>
+      <div class="ai-row" style="margin-top:4px">
+        <span class="sp"></span>
+        <button type="button" id="aiApply" class="w" data-i18n="ai.apply">Save copy on this computer</button>
+      </div>
+      <div id="aiMsg" class="mut"></div>
     </aside>
     <aside id="vPanel" hidden><canvas id="vHist" width="288" height="80"></canvas><dl id="vExif"></dl></aside>
   </div>
@@ -1278,6 +1332,27 @@ const I18N={en:{
   "hsl.sector.teal": "teal",
   "hsl.sector.green": "green",
   "hsl.sector.lime": "lime",
+  "ai.btn": "AI Denoise",
+  "ai.title": "AI Denoise & Upscale",
+  "ai.denoise": "E-M1 ISO-profiled denoise",
+  "ai.strength": "Strength",
+  "ai.scale": "Upscale",
+  "ai.scale1": "1× (off)",
+  "ai.scale2": "2× upscale",
+  "ai.scale4": "4× upscale",
+  "ai.tiff": "Also 16-bit TIFF (RAW)",
+  "ai.apply": "Save copy on this computer",
+  "ai.close": "Close",
+  "ai.working": "Processing full resolution ...",
+  "ai.previewing": "Updating preview ...",
+  "ai.done": "Saved: {name} ({sec} s)",
+  "ai.savingOriginal": "Saving original to computer ...",
+  "ai.compare": "Before and after AI comparison, drag or use the arrow keys",
+  "ai.noneSelected": "Enable denoise or choose 2× / 4× upscale",
+  "ai.fast": "Fast built-in",
+  "ai.lanczos": "Lanczos",
+  "ai.denoiseShort": "Denoise",
+  "ai.applyShort": "Apply",
   "layout.panels": "Panels",
   "layout.settings": "Settings",
   "layout.close": "Close",
@@ -1447,6 +1522,7 @@ function mcpText(e){ // one MCP action in words, with the page's own names
   if(p==='shoot'||(p==='take'&&b.action==='start')) return tr('mcp.shoot');
   if(p==='hslauto'){if(!b.enabled)return tr('hsl.btn')+' → Off';const pts=[b.preset||hslAutoCfg.preset||'On'];if(typeof b.intensity==='number')pts.push(Math.round(b.intensity*100)+'%');if(b.auto_bright)pts.push(tr('hsl.bright'));return tr('hsl.btn')+' → '+pts.join(', ')}
   if(p==='hsl') return tr('hsl.btn')+' → '+(b.profile||tr('hsl.custom'));
+  if(p==='ai'){const pts=[];if(b.denoise!==false)pts.push(tr('ai.denoiseShort')+' '+Math.round(b.strength!=null?b.strength:50)+'%');if(b.scale>1)pts.push(b.scale+'×');return tr('ai.btn')+' → '+(pts.join(', ')||tr('ai.applyShort'))}
   return p+(Object.keys(b).length?' '+Object.entries(b).map(([k,v])=>k+'='+v).join(' '):'');
 }
 function mcpControl(e){ // the control a user would have pressed for this action
@@ -1458,6 +1534,7 @@ function mcpControl(e){ // the control a user would have pressed for this action
   if(p==='mfdrive') return q('[data-mf="'+b.direction+':'+(b.step||1)+'"]');
   if(p==='staraf') return $('#starAuto');
   if(p==='shoot'||(p==='take'&&b.action==='start')) return $('#shoot');
+  if(p==='ai') return $('#vAi');
   if(p==='hslauto') return $('#hslAutoPreset');
   return null; // an AF field shows in the grid itself (the page reloads the AF area)
 }
@@ -2378,6 +2455,8 @@ async function showShot(){
   $('#vHsl').hidden=!(s.localUrl||(s.files||[]).some(x=>/\.(jpe?g|orf)$/i.test(x.local||x.name)));
   $('#vGet').hidden=!!s.localUrl;
   $('#vPrev').disabled=vIdx===0; $('#vNext').disabled=vIdx===vList.length-1;
+  $('#vAi').hidden=!(s.files||[]).some(x=>/\.(jpe?g|orf)$/i.test(x.local||x.name));
+  if(!$('#vAiPanel').hidden) aiSyncShot(token);
   showInfo(s,token);
   if(s.localUrl){
     vImgQuality='local';
@@ -2478,13 +2557,14 @@ $('#vInfoBtn').onclick=()=>{gv.info=INFO_MODES[(INFO_MODES.indexOf(gv.info)+1)%3
 $('#vImg').onload=()=>{
   if(gv.info==='overall') drawVHist();
   if(!$('#vHslPanel').hidden&&!hslFile&&!hslBusy&&vImgQuality!=='loading'){hslRenderThumbs();hslSchedulePreview()}
+  if(!$('#vAiPanel').hidden&&!aiFile)aiSchedulePreview();
 };
 $('#vFit').onclick=()=>{vZoomReset();const b=$('#vImgBox');b.classList.toggle('full');$('#vFit').textContent=tr(b.classList.contains('full')?'view.full':'view.fit')};
 /* Pinch to zoom in the single-frame view (phone), pan with one finger while zoomed, double tap 1x / 2.5x,
    mouse wheel on the computer (user 2026-11-14). Only in the fitted view; "Fit" (1:1) keeps scrolling. */
 const vZoom={s:1,x:0,y:0}, vPtrs=new Map();
 let vGest=null, vTapAt=0, vTapPos=null;
-function vSetTransform(tr,tx){for(const im of [$('#vImg'),$('#vImgAfter')]){if(tr!=null)im.style.transition=tr;im.style.transform=tx}}
+function vSetTransform(tr,tx){for(const im of [$('#vImg'),$('#vImgAfter'),$('#vAiAfter')]){if(tr!=null)im.style.transition=tr;im.style.transform=tx}}
 function vZoomApply(){vSetTransform(null,vZoom.s>1.001?`translate(${vZoom.x}px,${vZoom.y}px) scale(${vZoom.s})`:'')}
 function vZoomReset(){vZoom.s=1;vZoom.x=0;vZoom.y=0;vGest=null;vPtrs.clear();vZoomApply()}
 function vZoomClamp(){
@@ -2568,7 +2648,7 @@ function vCentre(e){const b=$('#vImgBox').getBoundingClientRect();return {x:e.cl
     const c=vCentre(e);vZoomTo(vZoom.s*Math.exp(-e.deltaY/300),c.x,c.y)},{passive:false});
 })();
 function openViewer(list,i){vList=list;vIdx=i;$('#viewer').hidden=false;$('#vImgBox').classList.remove('full');$('#vFit').textContent=tr('view.fit');showShot()}
-function closeViewer(){hslClose();vZoomReset();vToken++;$('#viewer').hidden=true;$('#vImg').removeAttribute('src');pump()}
+function closeViewer(){hslClose();aiClose();vZoomReset();vToken++;$('#viewer').hidden=true;$('#vImg').removeAttribute('src');pump()}
 function stepViewer(d){const n=vIdx+d;if(n>=0&&n<vList.length){vIdx=n;showShot()}}
 /* Swipe: slide the picture out to the side, show the next one and let it slide in from the other side */
 let vSliding=false;
@@ -2988,6 +3068,7 @@ async function hslSyncShot(token,resetLook=false){
   }catch(e){if(token===vToken&&!$('#vHslPanel').hidden){$('#hslMsg').className='warn';$('#hslMsg').textContent=e.message}}
 }
 async function hslOpen(){
+  if(!$('#vAiPanel').hidden) aiClose();
   $('#vHslPanel').hidden=false;
   $('#vHsl').classList.add('on');
   hslTab(0);
@@ -3102,6 +3183,134 @@ $('#vWs').onclick=async()=>{
     await api('/api/open',{name:loc(pick),app:openAppId}); vReport(tr('msg.openedIn',{app:openAppName()}));
   }catch(e){vReport(e.message)}
 };
+/* AI Denoise & Upscale in the single-frame viewer (REQ-F58): runs on the computer, writes only to out/ai/ */
+let aiFile=null, aiIsRaw=false, aiBusy=false, aiAftUrl=null, aiPrevCtrl=null, aiPrevTimer=0, aiStatusCache=null;
+function aiClip(){
+  const p=+$('#aiSlide').value;
+  $('#vAiClip').style.clipPath=`inset(0 0 0 ${p}%)`;
+  $('#aiHandle').style.left=p+'%';
+  $('#aiHandle').setAttribute('aria-valuenow',p);
+}
+function aiClearCmp(){
+  clearTimeout(aiPrevTimer);
+  if(aiPrevCtrl){aiPrevCtrl.abort();aiPrevCtrl=null}
+  if(aiAftUrl){URL.revokeObjectURL(aiAftUrl);aiAftUrl=null}
+  $('#vAiCmp').hidden=true;
+  $('#vAiAfter').removeAttribute('src');
+}
+function aiClose(){
+  aiFile=null;
+  $('#vAiPanel').hidden=true;
+  $('#vAi').classList.remove('on');
+  $('#aiMsg').textContent='';
+  aiClearCmp();
+}
+function aiGrabImage(maxW){
+  const im=$('#vImg'); if(!im.naturalWidth) return null;
+  const sc=Math.min(1,maxW/im.naturalWidth), w=Math.max(1,Math.round(im.naturalWidth*sc)), h=Math.max(1,Math.round(im.naturalHeight*sc));
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  c.getContext('2d').drawImage(im,0,0,w,h);
+  return c.toDataURL('image/jpeg',0.9);
+}
+async function aiFindLocal(s){
+  if(!s) return null;
+  let files=[]; try{files=await api('/api/local')}catch{}
+  const have=new Set(files.map(f=>f.name));
+  const localFiles=(s.files||[]).filter(f=>have.has(f.local||f.name)&&/\.(jpe?g|orf)$/i.test(f.local||f.name));
+  const f=localFiles.find(f=>/\.orf$/i.test(f.local||f.name))||localFiles[0];
+  return f?(f.local||f.name):null;
+}
+async function aiLoadStatus(){
+  if(!aiStatusCache){try{aiStatusCache=await api('/api/ai/status')}catch{return}}
+  const st=aiStatusCache;
+  const dn=st.denoise_engine==='drunet'?`DRUNet (${st.accelerator||'CPU'})`:tr('ai.fast');
+  const up=st.upscale_engine==='onnx'?`ONNX (${st.accelerator||'CPU'})`:tr('ai.lanczos');
+  $('#aiEngineInfo').textContent=`${dn} · ${up} · E-M1 ISO (${st.em1_iso_profiles||23})`;
+}
+function aiSchedulePreview(){
+  clearTimeout(aiPrevTimer);
+  aiPrevTimer=setTimeout(async()=>{
+    if(aiBusy||$('#viewer').hidden||$('#vAiPanel').hidden) return;
+    const denoise=$('#aiDenoise').checked, strength=+$('#aiStrength').value, scale=+$('#aiScale').value;
+    if(!denoise&&scale===1){aiClearCmp();$('#aiMsg').className='mut';$('#aiMsg').textContent=tr('ai.noneSelected');return}
+    let body={denoise,strength,scale,max_width:960};
+    if(aiFile){body.name=aiFile}
+    else{const image=aiGrabImage(960); if(!image) return; body.image=image}
+    if(aiPrevCtrl) aiPrevCtrl.abort();
+    const ctrl=aiPrevCtrl=new AbortController(), token=vToken;
+    $('#aiMsg').className='mut'; $('#aiMsg').textContent=tr('ai.previewing');
+    try{
+      const r=await fetch('/api/ai/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ctrl.signal});
+      if(!r.ok){let m=r.statusText;try{m=(await r.json()).error||m}catch{}throw new Error(m)}
+      const url=URL.createObjectURL(await r.blob());
+      if(token!==vToken||$('#viewer').hidden||$('#vAiPanel').hidden||aiPrevCtrl!==ctrl){URL.revokeObjectURL(url);return}
+      if(aiAftUrl) URL.revokeObjectURL(aiAftUrl);
+      aiAftUrl=url;
+      $('#vImgBox').classList.remove('full'); $('#vFit').textContent=tr('view.fit');
+      $('#vAiAfter').src=url;
+      $('#vAiCmp').hidden=false;
+      $('#aiMsg').textContent='';
+      vZoomApply(); aiClip();
+    }catch(e){if(e.name!=='AbortError'&&token===vToken&&!$('#vAiPanel').hidden){$('#aiMsg').className='warn';$('#aiMsg').textContent=e.message}}
+  },140);
+}
+async function aiSyncShot(token){
+  aiClearCmp();
+  const s=vList[vIdx];
+  if(!s||!(s.files||[]).some(x=>/\.(jpe?g|orf)$/i.test(x.local||x.name))){aiClose();return}
+  aiIsRaw=(s.files||[]).some(x=>/\.(orf|dng|raw)$/i.test(x.local||x.name));
+  $('#aiTiffWrap').hidden=!aiIsRaw; $('#aiTiff').checked=false;
+  $('#aiMsg').className='mut'; $('#aiMsg').textContent='';
+  aiLoadStatus();
+  aiFile=await aiFindLocal(s);
+  if(token!==vToken||$('#vAiPanel').hidden) return;
+  if(aiFile){aiIsRaw=/\.(orf|dng|raw)$/i.test(aiFile); $('#aiTiffWrap').hidden=!aiIsRaw}
+  aiSchedulePreview();
+}
+function aiOpen(){
+  if(!$('#vHslPanel').hidden) hslClose();
+  const s=vList[vIdx];
+  if(!s||!(s.files||[]).some(x=>/\.(jpe?g|orf)$/i.test(x.local||x.name))) return;
+  $('#vAiPanel').hidden=false;
+  $('#vAi').classList.add('on');
+  aiSyncShot(vToken);
+}
+$('#vAi').onclick=()=>{if($('#vAiPanel').hidden) aiOpen(); else aiClose()};
+$('#aiCloseBtn').onclick=aiClose;
+$('#aiDenoise').onchange=aiSchedulePreview;
+$('#aiStrength').oninput=()=>{$('#aiStrengthOut').textContent=$('#aiStrength').value+'%';aiSchedulePreview()};
+$('#aiScale').onchange=aiSchedulePreview;
+$('#aiApply').onclick=async()=>{
+  if(aiBusy) return;
+  const denoise=$('#aiDenoise').checked, strength=+$('#aiStrength').value, scale=+$('#aiScale').value;
+  if(!denoise&&scale===1){$('#aiMsg').className='warn';$('#aiMsg').textContent=tr('ai.noneSelected');return}
+  const s=vList[vIdx], token=vToken, m=$('#aiMsg');
+  aiBusy=true; $('#aiApply').disabled=true; m.className='mut';
+  try{
+    let file=aiFile;
+    if(!file&&s){
+      m.textContent=tr('ai.savingOriginal');
+      await downloadShot(s,t=>{if(token===vToken&&!$('#vAiPanel').hidden)m.textContent=tr('ai.savingOriginal')+' '+t});
+      file=await aiFindLocal(s); aiFile=file; local();
+    }
+    if(!file) throw new Error(tr('hsl.notLocal'));
+    m.textContent=tr('ai.working');
+    const j=await api('/api/ai',{name:file,denoise,strength,scale,tiff:aiIsRaw&&$('#aiTiff').checked});
+    if(token!==vToken) return;
+    m.className='mut'; m.textContent=tr('ai.done',{name:j.name+(j.tiff?', '+j.tiff:''),sec:j.seconds});
+  }catch(e){if(token===vToken){m.className='warn';m.textContent=e.message}}
+  finally{aiBusy=false;$('#aiApply').disabled=false}
+};
+(()=>{
+  const handle=$('#aiHandle'), box=$('#vImgBox');
+  let drag=false;
+  const setX=e=>{const r=box.getBoundingClientRect();$('#aiSlide').value=Math.round(Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100)));aiClip()};
+  handle.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();drag=true;handle.setPointerCapture(e.pointerId);setX(e)});
+  handle.addEventListener('pointermove',e=>{if(!drag)return;e.stopPropagation();setX(e)});
+  const end=e=>{if(!drag)return;e.stopPropagation();drag=false};
+  handle.addEventListener('pointerup',end); handle.addEventListener('pointercancel',end);
+  handle.addEventListener('keydown',e=>{const d={ArrowLeft:-5,ArrowRight:5}[e.key];if(!d)return;e.preventDefault();e.stopPropagation();$('#aiSlide').value=Math.min(100,Math.max(0,+$('#aiSlide').value+d));aiClip()});
+})();
 $('#vOvl').onclick=()=>{const s=vList[vIdx];overlay(s.localUrl||bigUrl(s));closeViewer();closeGal()};
 document.addEventListener('keydown',e=>{
   if(document.querySelector('dialog[open]')) return;
@@ -3109,10 +3318,11 @@ document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){
       if(!$('#hslSaveRow').hidden) $('#hslSaveRow').hidden=true;
       else if(!$('#vHslPanel').hidden) hslClose();
+      else if(!$('#vAiPanel').hidden) aiClose();
       else closeViewer();
       return;
     }
-    if(e.target&&e.target.closest&&e.target.closest('select,input,textarea,#hslWheel,#hslHandle')) return;
+    if(e.target&&e.target.closest&&e.target.closest('select,input,textarea,#hslWheel,#hslHandle,#aiHandle')) return;
     if(e.key==='ArrowLeft') stepViewer(-1);
     else if(e.key==='ArrowRight') stepViewer(1);
   }else if(!$('#galOv').hidden&&e.key==='Escape') closeGal();

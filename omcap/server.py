@@ -46,8 +46,8 @@ SAVE_SCHEMES = ("original", "datetime", "prefix")
 save_cfg = {"dir": "", "scheme": "original", "prefix": ""}  # dir "" = default captures/
 # Folders that must never receive pictures: firmware material and camera dumps of the project
 PROTECTED_DIRS = [os.path.join(os.path.dirname(ROOT), d) for d in ("download", "out", "camera")]
-# ... except the HSL results folder inside out/
-PROTECTED_EXCEPT = [os.path.join(os.path.dirname(ROOT), "out", "hsl")]
+# ... except the HSL and AI results folders inside out/
+PROTECTED_EXCEPT = [os.path.join(os.path.dirname(ROOT), "out", d) for d in ("hsl", "ai")]
 PREVIEW_CACHE_MAX = 500 << 20  # bytes; above that the oldest previews are dropped
 IMAGE_MAX_AGE = 7 * 24 * 3600  # image URLs contain the file size, so they change with the file
 LV_PORT = 5555
@@ -1563,6 +1563,106 @@ def hsl_auto_run(dest):
     threading.Thread(target=run, daemon=True).start()
 
 
+# Computer-side AI Denoise & Upscaler (REQ-F58): never touches the camera, writes only to AI_OUT.
+AI_OUT = os.path.join(os.getcwd(), "out", "ai")
+AI_MODELS = os.path.join(os.getcwd(), "out", "ai_models")
+ai_lock = threading.Lock()
+
+
+def _ai_module():
+    try:
+        from . import ai
+        return ai
+    except ImportError as e:
+        raise ValueError("AI denoise/upscale needs numpy and Pillow (install with: pip install '.[ai]')") from e
+
+
+def _ai_model_dirs():
+    env = os.environ.get("OMCAP_AI_MODELS", "").strip()
+    return [d for d in (env, AI_MODELS) if d]
+
+
+def ai_out_path(name):
+    p = os.path.join(AI_OUT, os.path.basename(name))
+    if not os.path.isfile(p):
+        raise KeyError("File not found: %s" % name)
+    return p
+
+
+def ai_status():
+    return _ai_module().status(_ai_model_dirs())
+
+
+def _decode_inline_rgb(image_b64):
+    if not isinstance(image_b64, str) or not image_b64 or len(image_b64) > 12 * 1024 * 1024:
+        raise ValueError("Inline image missing or too large (max 12 MB)")
+    if "," in image_b64[:64] and image_b64.startswith("data:"):
+        image_b64 = image_b64.split(",", 1)[1]
+    raw = base64.b64decode(image_b64, validate=True)
+    import numpy as np
+    from PIL import Image, ImageOps
+    try:
+        im = Image.open(io.BytesIO(raw))
+    except Image.DecompressionBombError:
+        raise ValueError("Inline image exceeds 30 MP limit")
+    with im:
+        if im.width * im.height > 30_000_000:
+            raise ValueError("Inline image exceeds 30 MP limit")
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        return np.asarray(im, dtype=np.float32) / np.float32(255.0)
+
+
+def _norm_strength(v):
+    f = float(50.0 if v is None else v)
+    if not (0.0 <= f <= 100.0):
+        raise ValueError("strength must be between 0 and 100")
+    return f / 100.0
+
+
+def _norm_ai_params(denoise, strength, scale, iso):
+    if not isinstance(denoise, bool):
+        raise ValueError("denoise must be a boolean")
+    if isinstance(scale, bool) or not isinstance(scale, int) or scale not in (1, 2, 4):
+        raise ValueError("scale must be 1, 2, or 4")
+    if iso is not None:
+        if isinstance(iso, bool) or not isinstance(iso, int) or not (50 <= iso <= 102400):
+            raise ValueError("iso must be an integer between 50 and 102400")
+    return denoise, _norm_strength(strength), scale, iso
+
+
+def ai_preview(name=None, denoise=True, strength=50.0, scale=1, iso=None, max_width=960, image=None):
+    ai = _ai_module()
+    if isinstance(max_width, bool) or not isinstance(max_width, int):
+        raise ValueError("max_width must be an integer")
+    mw = max(64, min(1600, max_width))
+    dn, s01, sc, iso_val = _norm_ai_params(denoise, strength, scale, iso)
+    try:
+        src = _decode_inline_rgb(image) if image else capture_path(name)
+        with ai_lock:
+            return ai.process_preview(
+                src, max_width=mw, denoise=dn, strength=s01,
+                scale=sc, iso=iso_val, models_dir=_ai_model_dirs(),
+            )
+    except (ImportError, RuntimeError) as e:
+        raise ValueError("AI preview failed: %s (install with: pip install '.[ai]')" % e) from e
+
+
+def ai_apply(name, denoise=True, strength=50.0, scale=1, iso=None, tiff=False):
+    ai = _ai_module()
+    dn, s01, sc, iso_val = _norm_ai_params(denoise, strength, scale, iso)
+    if not isinstance(tiff, bool):
+        raise ValueError("tiff must be a boolean")
+    src = capture_path(name)
+    try:
+        with ai_lock:
+            return ai.process_image(
+                src, AI_OUT, denoise=dn, strength=s01,
+                scale=sc, iso=iso_val, tiff=tiff, models_dir=_ai_model_dirs(),
+            )
+    except (ImportError, RuntimeError) as e:
+        raise ValueError("AI processing failed: %s (install with: pip install '.[ai]')" % e) from e
+
+
 # OM Workspace (OM System's free raw developer) for "Open in OM Workspace": the macOS app bundle and the
 # Windows program folder. All of them are checked on every system - a path that does not exist is one stat.
 OM_WORKSPACE_DIRS = (
@@ -2067,6 +2167,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(public_save_cfg())
             if u.path == "/api/local":
                 return self._send(local_files())
+            if u.path == "/api/ai/status":
+                return self._send(ai_status())
+            if u.path.startswith("/out-ai/"):
+                p = ai_out_path(urllib.parse.unquote(u.path[len("/out-ai/"):]))
+                with open(p, "rb") as f:
+                    return self._send(f.read(), "image/tiff" if p.lower().endswith(".tif") else "image/jpeg")
             if u.path == "/api/hsl/presets":
                 return self._send(hsl_presets_payload())
             if u.path.startswith("/out-hsl/"):
@@ -2231,6 +2337,16 @@ class Handler(BaseHTTPRequestHandler):
                                   intensity=b.get("intensity", 1.0),
                                   auto_bright=bool(b.get("auto_bright", False)),
                                   image=b.get("image"))
+            elif self.path == "/api/ai/preview":
+                jpg = ai_preview(
+                    name=b.get("name"), denoise=b.get("denoise", True),
+                    strength=b.get("strength", 50.0), scale=b.get("scale", 1),
+                    iso=b.get("iso"), max_width=b.get("max_width", 960),
+                    image=b.get("image"),
+                )
+            else:
+                jpg = None
+            if jpg is not None:
                 return self._send(jpg, "image/jpeg")
             extra = self._action(self.path, b)
             if extra is False:
@@ -2336,6 +2452,12 @@ class Handler(BaseHTTPRequestHandler):
             if req_app and entry["id"] != current_open_app(apps):
                 set_open_app(entry["id"], apps)
             return {"open_app": entry["id"], "app_name": entry["name"]}
+        if path == "/api/ai":
+            return ai_apply(
+                b["name"], denoise=b.get("denoise", True),
+                strength=b.get("strength", 50.0), scale=b.get("scale", 1),
+                iso=b.get("iso"), tiff=b.get("tiff", False),
+            )
         if path == "/api/hsl":
             return hsl_apply(b["name"], b.get("profile"), bool(b.get("tiff")),
                              intensity=b.get("intensity", 1.0),
@@ -2568,7 +2690,7 @@ def _port_taken(e):
 
 
 def main(argv=None):
-    global CAPTURES, PREVIEW_CACHE, SETTINGS_FILE, HSL_OUT, http_server
+    global CAPTURES, PREVIEW_CACHE, SETTINGS_FILE, HSL_OUT, AI_OUT, AI_MODELS, http_server
     p = argparse.ArgumentParser(prog="em1-capture", description="Local web app to control an Olympus OM-D E-M1 over Wi-Fi or USB.")
     p.add_argument("--version", action="version", version="%(prog)s " + __version__)
     p.add_argument("--host", default="192.168.0.10", help="camera IP in the camera's Wi-Fi (default 192.168.0.10)")
@@ -2616,6 +2738,8 @@ def main(argv=None):
     SETTINGS_FILE = os.path.join(a.data_dir, "omcap-settings.json")
     load_save_cfg()
     HSL_OUT = os.path.join(a.data_dir, "out", "hsl")
+    AI_OUT = os.path.join(a.data_dir, "out", "ai")
+    AI_MODELS = os.path.join(a.data_dir, "out", "ai_models")
     options.update(host=a.host, allow_write=a.allow_write, usb_backend=a.usb_backend)
     from . import ptp_gphoto
     ptp_gphoto.Camera.index_cache = os.path.join(a.data_dir, "out", "cache", "ptp_index.json")
