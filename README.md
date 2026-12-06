@@ -73,7 +73,7 @@ More in [Start and stop](#start-and-stop).
 | Star AF (live star-size aid, HFR tone by ear) | 🟡 | ✅ |
 | Focus distance and depth of field of a shot (Overall display, read-only) | 🟡 | ✅ |
 | Auto Star AF with Focus Lock | – | ✅ |
-| Take picture, Press halfway, self-timer, BULB/LIVE TIME/LIVECOMP | ✅ | ✅ |
+| Take picture, Press halfway, self-timer, BULB/LIVE TIME/LIVECOMP | ✅ (LIVECOMP saves no file) | ✅ |
 | Movie recording | ✅ | ✅ |
 | LV super control panel (exposure, ISO, WB, Picture Mode, drive) | ✅ | ✅ |
 | Partial Color colour ring (18 colours, drag live) | ✅ | 🟡 (modded FW) |
