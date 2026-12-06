@@ -1,0 +1,248 @@
+"""Offline tests for USB movie settings (REQ-F11): d08b, d08c, d08e, d0bc-d0bf, d0c5."""
+import os
+import threading
+import unittest
+
+from omcap import mcp_server, usb_camera
+from omcap.camera import CameraError, WriteBlocked
+
+HTML_PATH = os.path.join(os.path.dirname(__file__), "..", "omcap", "web", "index.html")
+
+
+class _FakeWidget:
+    def __init__(self, value, choices, readonly=False):
+        self._value = str(value)
+        self._choices = [str(c) for c in choices]
+        self._readonly = readonly
+
+    def get_value(self):
+        return self._value
+
+    def set_value(self, v):
+        self._value = str(v)
+
+    def get_choices(self):
+        return list(self._choices)
+
+    def get_readonly(self):
+        return self._readonly
+
+
+class _FakeError(Exception):
+    pass
+
+
+class _FakeGP:
+    GPhoto2Error = _FakeError
+
+
+class _FakeCam:
+    def __init__(self, widgets):
+        self.widgets = {k: _FakeWidget(*v) for k, v in widgets.items()}
+        self.writes = []
+
+    def get_single_config(self, name):
+        if name not in self.widgets:
+            raise _FakeError("missing: " + name)
+        return self.widgets[name]
+
+    def set_single_config(self, name, widget):
+        self.writes.append((name, widget.get_value()))
+        self.widgets[name]._value = widget.get_value()
+
+
+def _make_usb_cam(extra_widgets=None, allow_write=True):
+    base = {
+        "d006": ("8", ["1", "2", "3", "4", "8"], True),
+        "shutterspeed": ("1/60", ["1/60", "1/125"], False),
+        "aperture": ("2.8", ["2.8", "4.0"], False),
+        "exposurecompensation": ("0.0", ["-0.3", "0.0", "+0.3"], False),
+        "iso": ("Auto", ["Auto", "200", "400"], False),
+        "whitebalance": ("0", ["0", "18"], False),
+        "d009": ("1", ["1"], False),
+        "d010": ("2", ["2"], False),
+        "d003": ("2", ["2", "1"], False),
+        "d004": ("32769", ["32769"], False),
+        "d005": ("2", ["2"], False),
+        "d00d": ("258", ["258"], False),
+        "d01b": ("1", ["1"], False),
+        "d01d": ("1", ["0", "1"], False),
+        "d01a": ("0", ["0"], False),
+    }
+    if extra_widgets:
+        base.update(extra_widgets)
+    cam = usb_camera.UsbCamera.__new__(usb_camera.UsbCamera)
+    cam.allow_write = allow_write
+    cam.gp = _FakeGP
+    cam._c = _FakeCam(base)
+    cam._lock = threading.Lock()
+    cam.live = None
+    cam.gone = False
+    cam.last_press = 0.0
+    cam._cc_ok = False
+    cam._pc_ok = False
+    cam._lens_limits = None
+    return cam
+
+
+MOVIE_WIDGETS = {
+    "d08c": ("2", ["1", "2", "3", "4"], False),
+    "d08b": ("17", ["17", "18", "19", "20"], False),
+    "d0bc": ("3", ["1", "2", "3"], False),
+    "d0bd": ("2", ["1", "2", "3"], False),
+    "d0be": ("1", ["1", "2", "3"], False),
+    "d0bf": ("3", ["1", "2", "3"], False),
+    "d08e": ("3", ["1", "3", "4"], False),
+    "d0c5": ("32770", ["2", "32770", "1", "32769"], False),
+}
+
+
+class UsbMoviePropsTests(unittest.TestCase):
+    def test_props_reads_all_movie_settings_and_translates_exposemovie(self):
+        cam = _make_usb_cam(MOVIE_WIDGETS)
+        p = cam.props()
+
+        self.assertEqual(p["takemode"]["value"], "movie")
+        self.assertEqual(p["exposemovie"]["value"], "A")
+        self.assertEqual(p["exposemovie"]["enum"], ["P", "A", "S", "M"])
+        self.assertEqual(p["exposemovie"]["names"]["M"], "M Manual")
+
+        self.assertEqual(p["moviequality"]["value"], "17")
+        self.assertEqual(p["moviequality"]["names"]["17"], "FHD F")
+        self.assertEqual(p["moviequality"]["names"]["20"], "HD N")
+
+        # d08b == 17 -> slot d0bc (value 3 = 30p)
+        self.assertEqual(p["movieframerate"]["value"], "3")
+        self.assertEqual(p["movieframerate"]["names"], {"1": "24p", "2": "25p", "3": "30p"})
+
+        self.assertEqual(p["moviestabilizer"]["value"], "3")
+        self.assertEqual(p["moviestabilizer"]["names"], {"1": "M-IS Off", "3": "M-IS1", "4": "M-IS2"})
+
+        self.assertEqual(p["moviefocusmode"]["value"], "32770")
+        self.assertEqual(p["moviefocusmode"]["names"]["32770"], "C-AF")
+        self.assertEqual(p["moviefocusmode"]["names"]["1"], "MF")
+
+    def test_movieframerate_follows_active_quality_slot_and_omits_mjpeg(self):
+        w = dict(MOVIE_WIDGETS)
+        w["d08b"] = ("19", ["17", "18", "19", "20"], False)  # HD F -> slot d0be (value 1 = 24p)
+        cam = _make_usb_cam(w)
+        self.assertEqual(cam.props()["movieframerate"]["value"], "1")
+
+        # M-JPEG HD (21) has no FrameRateSet slot
+        w["d08b"] = ("21", ["17", "18", "19", "20", "21"], False)
+        cam2 = _make_usb_cam(w)
+        p2 = cam2.props()
+        self.assertEqual(p2["moviequality"]["value"], "21")
+        self.assertEqual(p2["moviequality"]["names"]["21"], "M-JPEG HD")
+        self.assertNotIn("movieframerate", p2)
+
+    def test_missing_movie_props_are_optional(self):
+        cam = _make_usb_cam()  # no movie widgets
+        p = cam.props()
+        for k in ("exposemovie", "moviequality", "movieframerate", "moviestabilizer", "moviefocusmode"):
+            self.assertNotIn(k, p)
+
+
+class UsbMovieSetPropTests(unittest.TestCase):
+    def test_set_exposemovie_translates_and_validates(self):
+        cam = _make_usb_cam(MOVIE_WIDGETS, allow_write=True)
+        cam.set_prop("exposemovie", "M")
+        cam.set_prop("exposemovie", "p")
+        cam.set_prop("exposemovie", "3")
+        self.assertEqual(cam._c.writes, [("d08c", "4"), ("d08c", "1"), ("d08c", "3")])
+        with self.assertRaises(CameraError):
+            cam.set_prop("exposemovie", "X")
+
+    def test_set_movieframerate_writes_active_slot_and_blocks_mjpeg(self):
+        cam = _make_usb_cam(MOVIE_WIDGETS, allow_write=True)
+        cam.set_prop("movieframerate", "1")
+        cam.set_prop("moviequality", "19")
+        cam.set_prop("movieframerate", "2")
+        self.assertEqual(cam._c.writes, [("d0bc", "1"), ("d08b", "19"), ("d0be", "2")])
+
+        cam._c.widgets["d08b"].set_value("21")
+        with self.assertRaises(CameraError):
+            cam.set_prop("movieframerate", "1")
+
+    def test_set_moviestabilizer_and_moviefocusmode_and_readonly_guard(self):
+        cam = _make_usb_cam(MOVIE_WIDGETS, allow_write=True)
+        cam.set_prop("moviestabilizer", "1")
+        cam.set_prop("moviefocusmode", "1")
+        self.assertEqual(cam._c.writes, [("d08e", "1"), ("d0c5", "1")])
+
+        ro = _make_usb_cam(MOVIE_WIDGETS, allow_write=False)
+        for prop, val in (("exposemovie", "M"), ("moviequality", "18"), ("movieframerate", "1"),
+                          ("moviestabilizer", "1"), ("moviefocusmode", "1")):
+            with self.assertRaises(WriteBlocked):
+                ro.set_prop(prop, val)
+
+
+class McpAndUiMovieTests(unittest.TestCase):
+    def _usb_movie_props(self):
+        return {
+            "takemode": {"value": "movie", "writable": False, "enum": []},
+            "exposemovie": {"value": "P", "writable": True, "enum": ["P", "A", "S", "M"],
+                            "names": {"P": "P Program Auto", "M": "M Manual"}},
+            "moviequality": {"value": "17", "writable": True, "enum": ["17", "18", "19", "20"],
+                             "names": {"17": "FHD F", "18": "FHD N", "19": "HD F", "20": "HD N"}},
+            "movieframerate": {"value": "3", "writable": True, "enum": ["1", "2", "3"],
+                               "names": {"1": "24p", "2": "25p", "3": "30p"}},
+            "moviestabilizer": {"value": "3", "writable": True, "enum": ["1", "3", "4"],
+                                "names": {"1": "M-IS Off", "3": "M-IS1", "4": "M-IS2"}},
+            "moviefocusmode": {"value": "32770", "writable": True, "enum": ["2", "32770", "1", "32769"],
+                               "names": {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF"}},
+            "shutspeedvalue": {"value": "1/60", "writable": True, "enum": ["1/60", "1/125"], "names": {}},
+        }
+
+    def test_mcp_plans_usb_movie_settings_and_orders_quality_before_framerate(self):
+        status = {"type": "usb", "connected": True}
+        changes, unchanged, manual, invalid, pending = mcp_server._plan_settings(
+            status, self._usb_movie_props(),
+            {"movieframerate": "24p", "moviequality": "HD F", "moviestabilizer": "M-IS Off",
+             "moviefocusmode": "MF", "exposemovie": "M", "shutspeedvalue": "1/125"},
+        )
+        self.assertEqual(invalid, [])
+        self.assertEqual(manual, [])
+        props_in_order = [c["prop"] for c in changes]
+        self.assertLess(props_in_order.index("moviequality"), props_in_order.index("movieframerate"))
+        by_prop = {c["prop"]: c["target"] for c in changes}
+        self.assertEqual(by_prop["exposemovie"], "M")
+        self.assertEqual(by_prop["moviequality"], "19")
+        self.assertEqual(by_prop["movieframerate"], "1")
+        self.assertEqual(by_prop["moviestabilizer"], "1")
+        self.assertEqual(by_prop["moviefocusmode"], "1")
+        self.assertEqual(by_prop["shutspeedvalue"], "1/125")
+
+    def test_mcp_rejects_usb_movie_settings_in_photo_mode_and_over_wifi(self):
+        p_props = self._usb_movie_props()
+        p_props["takemode"]["value"] = "P"
+        _, _, _, invalid, _ = mcp_server._plan_settings(
+            {"type": "usb", "connected": True}, p_props, {"moviestabilizer": "1"},
+        )
+        self.assertEqual(len(invalid), 1)
+
+        wifi_props = {k: v for k, v in self._usb_movie_props().items() if k not in mcp_server.USB_ONLY}
+        _, _, manual_wifi, invalid_wifi, _ = mcp_server._plan_settings(
+            {"type": "wifi", "connected": True}, wifi_props, {"moviestabilizer": "1"},
+        )
+        self.assertEqual(invalid_wifi, [])
+        self.assertEqual(len(manual_wifi), 1)
+        self.assertIn("Wi-Fi", manual_wifi[0])
+
+    def test_web_ui_has_usb_movie_setting_keys_and_rules(self):
+        with open(HTML_PATH, encoding="utf-8") as f:
+            html = f.read()
+        for token in (
+            '"prop.moviequality"', '"prop.movieframerate"',
+            '"prop.moviestabilizer"', '"prop.moviefocusmode"',
+            "moviequality:{show:inMode('movie')}",
+            "movieframerate:{show:inMode('movie')}",
+            "moviestabilizer:{show:inMode('movie')}",
+            "moviefocusmode:{show:inMode('movie')}",
+            "valName('moviequality',p.moviequality.value)",
+        ):
+            self.assertIn(token, html)
+
+
+if __name__ == "__main__":
+    unittest.main()

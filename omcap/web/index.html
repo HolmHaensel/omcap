@@ -1246,6 +1246,10 @@ const I18N={en:{
   "msg.movieStarted": "Recording started",
   "msg.movieStopped": "Recording stopped",
   "prop.exposemovie": "Shooting mode (Movie)",
+  "prop.moviequality": "Record mode (Movie)",
+  "prop.movieframerate": "Frame rate (Movie)",
+  "prop.moviestabilizer": "Image stabilizer (Movie)",
+  "prop.moviefocusmode": "AF mode (Movie)",
   "prog.timelapse": "Time lapse shooting",
   "prog.frame": "Frame",
   "prog.interval": "Interval Time",
@@ -1724,8 +1728,10 @@ const FEATURES={
   drivemode:{show:(p=>(inMode('iAuto','P','A','S','M','ART','B'))(p)&&!(p.focusstacking&&p.focusstacking.value==='1')),names:{normal:'Single','lowvib-normal':'Anti-Shock Single','silent-normal':'Silent Single','continuous-H':'Sequential H','silent-continuous-H':'Silent Sequential H','continuous-L':'Sequential L','lowvib-continuous-L':'Anti-Shock Sequential L','silent-continuous-L':'Silent Sequential L',selftimer:'Self-timer','lowvib-selftimer':'Anti-Shock Self-timer','silent-selftimer':'Silent Self-timer',customselftimer:'Custom Self-timer','lowvib-customselftimer':'Anti-Shock Custom Self-timer','silent-customselftimer':'Silent Custom Self-timer'}},
   colortone:{show:inMode('P','A','S','M'),names:{ifinish:'i-Enhance',vivid:'Vivid',natural:'Natural',flat:'Muted',portrait:'Portrait',monotone:'Monotone',custom:'Custom',eportrait:'e-Portrait',underwater:'Underwater',colorcreator:'Color Creator',...ART_NAMES}},
   artfilter:{show:inMode('ART'),names:{...ART_NAMES,program:'ART BKT'}},
-  // Movie mode (n): exposure for movies (manual p.71)
+  // Movie mode (n): exposure and USB movie settings (manual p.71-72)
   exposemovie:{show:inMode('movie'),names:{P:'P Program Auto',A:'A Aperture priority',S:'S Shutter priority',M:'M Manual'}},
+  moviequality:{show:inMode('movie')}, movieframerate:{show:inMode('movie')},
+  moviestabilizer:{show:inMode('movie')}, moviefocusmode:{show:inMode('movie')},
   // USB only (no Wi-Fi command): Super Control Panel items, P/A/S/M only (manual p.24); live control (p.30) may
   // also offer some in ART and Movie: widen only after a camera check (QA 2026-11-13)
   focusmode:{show:inMode('P','A','S','M')}, metering:{show:inMode('P','A','S','M')},
@@ -1801,10 +1807,15 @@ async function props(){
   catch(e){propsFailed=true;msg(tr('msg.settingsNeedRec'),true);applyContext();return}
   renderProps();
 }
-/* Record mode (movie): QualityMovie2 points to one of the sets PixelSetN/CompSetN/FrameRateSetN */
+/* Record mode (movie): Wi-Fi uses QualityMovie2 -> PixelSetN/CompSetN/FrameRateSetN; USB uses moviequality + movieframerate */
 function showMovieQuality(p){
   const n=((p.QualityMovie2||{}).value||'').replace('set',''), v=k=>(p[k+n]||{}).value;
-  const q=[v('PixelSet'),v('CompSet'),v('FrameRateSet')].filter(Boolean).join(' · ');
+  let q=[v('PixelSet'),v('CompSet'),v('FrameRateSet')].filter(Boolean).join(' · ');
+  if(!q&&p.moviequality&&p.moviequality.value){
+    const parts=[valName('moviequality',p.moviequality.value)];
+    if(p.movieframerate&&p.movieframerate.value) parts.push(valName('movieframerate',p.movieframerate.value));
+    q=parts.join(' · ');
+  }
   $('#movQuality').textContent=q?tr('movie.quality',{q}):'';
 }
 /* Value text as shown in selects and the strip: table, camera names, FEATURES names */

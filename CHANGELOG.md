@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- USB movie settings (`REQ-F11`): Shooting mode (Movie) P/A/S/M (`d08c`, unlocks shutter/aperture/EV/ISO gating as on Wi-Fi), Record mode (Movie) (`d08b`: FHD F/N, HD F/N, M-JPEG HD), Frame rate (Movie) (`d0bc`–`d0bf` per active slot: 24p/25p/30p), Image stabilizer (Movie) (`d08e`: M-IS Off/1/2) and AF mode (Movie) (`d0c5`: S-AF/C-AF/MF/S-AF+MF), plus Record mode readout in the Movie panel and MCP support (offline-tested; read-only USB camera test 2026-12-08 OK, writes untested).
 - AI Denoise: ORF files are now denoised on the RAW sensor data (RawNIND model from darktable-ai, new entry in the model download; JPG keeps DRUNet). 9 s instead of 66 s for 16 MP on an Apple M5; offline-tested, panel browser-tested without camera 2026-12-07, real model download tested without camera 2026-12-07 (REQ-F58).
 - README: AI Denoise & Upscale highlighted with local processing and measured times (docs only, REQ-F58).
 - README: screenshots of Looks & HSL, the HSL color wheel, AI Denoise, the Pop Art art filter and the Partial Color and Color Creator rings (docs only).

@@ -253,7 +253,19 @@ USB_TABLES = {
              "32771": "Face & R. Eye Priority On", "32772": "Face & L. Eye Priority On"},  # 32771 inferred
     "d0cb": {"1": "On", "2": "Off"},  # Focus BKT (user's firmware: d0ce is Focus Stacking, mapped 2026-11-16)
     "d0ea": {"2": "Off", "1": "On1", "3": "On2"},  # Live View Boost, Others row (P/A/S; E-M1 manual p.176/179)
+    # Movie settings over USB (REQ-F11; E-M1 4.6 firmware property table: d08b/d08c/d08e/d0bc-d0bf/d0c5)
+    "d08b": {"17": "FHD F", "18": "FHD N", "19": "HD F", "20": "HD N", "21": "M-JPEG HD"},
+    "d08e": {"1": "M-IS Off", "3": "M-IS1", "4": "M-IS2"},
+    "d0c5": {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF", "32771": "C-AF+TR"},
 }
+MOVIE_EXPOSURE_FROM_USB = {"1": "P", "2": "A", "3": "S", "4": "M"}
+MOVIE_EXPOSURE_TO_USB = {v: k for k, v in MOVIE_EXPOSURE_FROM_USB.items()}
+MOVIE_EXPOSURE_NAMES = {
+    "P": "P Program Auto", "A": "A Aperture priority",
+    "S": "S Shutter priority", "M": "M Manual",
+}
+MOVIE_FRAMERATE_SLOT = {"17": "d0bc", "18": "d0bd", "19": "d0be", "20": "d0bf"}
+MOVIE_FRAMERATE_NAMES = {"1": "24p", "2": "25p", "3": "30p", "4": "50p", "5": "60p"}
 # Focus Stacking = Bracketing On + Focus BKT + stacking flag; the camera then switches by itself to Silent Sequential H,
 # electronic shutter (1/16000 … 1/8 s) and flash off (E-M1 manual, p.174). d020 is not written: a
 # value the camera sets itself (3 with Bracketing On, 2 with Off; OM Capture never writes it, trace round C 2026-11-22;
@@ -556,8 +568,13 @@ class UsbCamera:
         "facepriority": ("d01a", _table_names("d01a")),
         "focusstacking": ("d0cb", _table_names("d0cb")),
         "lvboost": ("d0ea", _table_names("d0ea")),
+        "exposemovie": ("d08c", lambda cs: {c: MOVIE_EXPOSURE_NAMES[c] for c in cs if c in MOVIE_EXPOSURE_NAMES}),
+        "moviequality": ("d08b", _table_names("d08b")),
+        "moviestabilizer": ("d08e", _table_names("d08e")),
+        "moviefocusmode": ("d0c5", _table_names("d0c5")),
     }
-    OPTIONAL = {"focusstacking", "lvboost"}  # not on every body / firmware
+    OPTIONAL = {"focusstacking", "lvboost", "exposemovie", "moviequality",
+                "moviestabilizer", "moviefocusmode"}  # not on every body / firmware
 
     def __init__(self, allow_write=False, backend="gphoto2"):
         """backend: "ptp" (own PTP layer, omcap/ptp_gphoto.py), "gphoto2" (libgphoto2) or "auto"
@@ -948,12 +965,32 @@ class UsbCamera:
                 specials = list(LONG_EXPOSURE)
                 value = LONG_LABELS.get(value, value)
                 choices = specials + choices
+            if key == "exposemovie":  # translate USB 1..4 to Wi-Fi P/A/S/M so UI & MCP mode gating match
+                value = MOVIE_EXPOSURE_FROM_USB.get(str(value), str(value))
+                choices = [MOVIE_EXPOSURE_FROM_USB[c] for c in choices if c in MOVIE_EXPOSURE_FROM_USB]
             if name in USB_TABLES:  # offer only mapped values
                 choices = [c for c in choices if c in USB_TABLES[name]]
             if key == "focalvalue":  # the lens limits (current at session setup, at the current focal length)
                 choices = self._within_lens_limits(choices)
             out[key] = {"value": value, "writable": writable, "enum": choices,
                         "names": namer([c for c in choices if not c.startswith("live")]) if namer else {}}
+        # Movie frame rate (REQ-F11): per-slot property d0bc..d0bf follows the active movie quality slot (d08b 17..20)
+        slot_code = MOVIE_FRAMERATE_SLOT.get(str((out.get("moviequality") or {}).get("value", "")))
+        if slot_code:
+            def read_fr():
+                w = self._c.get_single_config(slot_code)
+                return w.get_value(), list(w.get_choices()), not w.get_readonly()
+            try:
+                fr_val, fr_choices, fr_writable = self._call(read_fr)
+                fr_choices = [c for c in fr_choices if c in MOVIE_FRAMERATE_NAMES]
+                out["movieframerate"] = {
+                    "value": str(fr_val),
+                    "writable": fr_writable,
+                    "enum": fr_choices,
+                    "names": {c: MOVIE_FRAMERATE_NAMES[c] for c in fr_choices},
+                }
+            except CameraError:
+                pass
         # Modded firmware colour rings (REQ-F74): dyn flag is 0, so re-read live via GetDevicePropValue (0x1015).
         if self._has_color_creator():
             out["colorcreatorhue"] = {
@@ -1394,9 +1431,22 @@ class UsbCamera:
                 raise CameraError("Not available on this camera: %s" % prop)
             self._set(PC_HUE_CODE, clamp_pc_hue(value))
             return "step%d" % clamp_pc_hue(self._prop_now(PC_HUE_CODE))
+        if prop == "movieframerate":
+            self._need_write()
+            slot_code = MOVIE_FRAMERATE_SLOT.get(str(self._value("d08b")))
+            if not slot_code:
+                raise CameraError("Movie frame rate is not available for the current movie record mode")
+            self._set(slot_code, value)
+            return
         if prop not in self.PROPS:
             raise CameraError("Not available over USB: %s" % prop)
-        if prop == "focusstacking":
+        if prop == "exposemovie":
+            s = str(value).strip()
+            raw = MOVIE_EXPOSURE_TO_USB.get(s.upper()) or (s if s in MOVIE_EXPOSURE_FROM_USB else None)
+            if not raw:
+                raise CameraError("Unknown movie exposure mode: %s" % value)
+            self._set("d08c", raw)
+        elif prop == "focusstacking":
             if str(value) == "1":
                 self._set_focus_stacking(True)
             else:  # only Off follows a shot: the camera may still write and answer busy
