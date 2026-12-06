@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- README: screenshots of Looks & HSL, the HSL color wheel, AI Denoise, the Pop Art art filter and the Partial Color and Color Creator rings (docs only).
+
 ## 0.9.0 – 2026-12-06
 
 - Viewer: **Fit / 100 %** keeps the Before/After divider in Looks & HSL and AI Denoise (REQ-I01, REQ-F58; browser-tested without camera, card-only AI untested).

@@ -242,6 +242,14 @@ USB runs over libgphoto2; the `gphoto2` Python package ships it for Linux (x86_6
 
 Reports from Linux users are welcome (open an issue with distribution, camera firmware and what worked).
 
+### Art filters and colour rings (USB)
+
+Art filters are in the Picture Mode list. Partial Color and Color Creator show the colour ring like the camera does; the rings need the modded firmware (see the table above).
+
+| Art filter (Pop Art) | Partial Color (orange) | Color Creator (hue 4) |
+|---|---|---|
+| ![Live view with the Pop Art filter](design/screenshots/live-view-art-filter.jpg) | ![Partial Color ring with orange selected, the rest in grey](design/screenshots/partial-color-wheel.jpg) | ![Color Creator hue ring with a warm hue](design/screenshots/color-creator-wheel.jpg) |
+
 ### Larger USB live view (libgphoto2)
 
 Only needed for the libgphoto2 fallback – on macOS the app's own USB layer already offers sizes up to 1280×960.
@@ -289,6 +297,12 @@ Over USB at 1024×768 the webcam gets the full 30 fps.
 
 ## Looks & HSL color profiles
 
+![Looks & HSL in the viewer: look cards, intensity and a before/after divider](design/screenshots/looks-and-hsl.jpg)
+
+![The 12-sector HSL color wheel with hue, saturation and lightness](design/screenshots/hsl-color-wheel.jpg)
+
+*Looks & HSL beside the picture, with the synced before/after divider and the 12-sector color wheel (browser view on an ORF file, no camera connected).*
+
 Modelled on the PEN-F front-dial COLOR mode (12 sectors, hue/saturation/lightness −7…+7, three profile slots),
 applied on the computer to ORF or JPG files. In the app (browser-tested without camera 2026-12-06): **HSL** in the single-frame view of Playback
 or under **On the computer** opens the Looks & HSL color wheel editor directly beside the picture with a synced before/after divider (`COLOR1–3` slots and own looks are stored by the app on the computer, not in the camera). On the command line
@@ -305,6 +319,8 @@ camera's values.
 
 
 ## AI Denoise & Upscale
+
+![AI Denoise & Upscale panel with strength presets 50, 75 and 100 and a before/after divider](design/screenshots/ai-denoise.jpg)
 
 Computer-side offline denoising and 2×/4× upscaling for ORF and JPG files, using the measured 23-stop Olympus E-M1
 Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). In the app (browser-tested without camera 2026-12-06):
