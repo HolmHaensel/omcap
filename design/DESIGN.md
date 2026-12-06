@@ -131,6 +131,7 @@ recording a movie, read only, Wi-Fi drop-out (last good frame kept, "No signal f
 | Press halfway / Take picture | "press the shutter button halfway" / "press fully" | p.20 |
 | Index display, Calendar display, single-frame playback, close-up playback | same | p.31–33, p.63 |
 | Image only / Simplified display / Overall display | INFO button cycle during playback | p.62 |
+| Info off / Info minimal / Info on | App wording (user decision 2026-12-06) on the viewer's info button for the same three states: Image only = Info off, Simplified display = Info minimal, Overall display = Info on; the camera's own terms stay in the manual and docs | p.62 |
 | View zoom 1×–4× (smooth; buttons 1×/2×/4×) | not a camera function (the camera's own is Magnify / Zoom frame AF, ×3–×14); label it as the app's view zoom | – |
 
 ## Build order for `omcap/web/index.html` (done in 0.4.0; kept as record)

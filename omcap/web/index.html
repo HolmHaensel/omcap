@@ -201,7 +201,7 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 /* Phone, upright or turned (REQ-F49): the app picks the live view size itself (Wi-Fi: adaptive, USB: 1024×768),
    and second-monitor windows and the OBS webcam window make no sense on a phone */
 @media(max-width:700px),(orientation:landscape) and (max-height:520px) and (max-width:1100px){
-  label[data-feat=lvsize],#popLive,#popCam,#popPhoto{display:none!important}
+  label[data-feat=lvsize],#lvOut,#popLive,#popCam,#popPhoto{display:none!important}
 }
 #autoLvStatus:not([hidden]){display:inline-flex}
 #viewport.rec{box-shadow:0 0 0 2px var(--rec)}
