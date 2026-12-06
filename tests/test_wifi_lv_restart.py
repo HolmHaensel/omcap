@@ -37,7 +37,7 @@ class Watch(unittest.TestCase):
     def setUp(self):
         self.old = server.cam, server.live, server.conn_type
         server.live, server.conn_type = FakeLive(), "wifi"
-        server.wifi_watch.update(lost=False, backoff=5.0, retry_at=0.0, seq=-1)
+        server.wifi_watch.update(lost=False, backoff=5.0, retry_at=0.0, seq=-1, fast_until=0.0)
         server.state.update(pressing=False, take=None, movie=None, play=None)
         server.job["running"] = False
         self.starts = []
@@ -51,7 +51,7 @@ class Watch(unittest.TestCase):
     def tearDown(self):
         self.p.stop()
         server.cam, server.live, server.conn_type = self.old
-        server.wifi_watch.update(lost=False, backoff=5.0, retry_at=0.0)
+        server.wifi_watch.update(lost=False, backoff=5.0, retry_at=0.0, fast_until=0.0)
 
     def check(self, c):
         server.cam = c
@@ -131,6 +131,33 @@ class Watch(unittest.TestCase):
         server.cam = object()
         server.wifi_check(c, server.wifi_watch["gen"])
         self.assertEqual(c.calls, [])
+
+
+    def test_after_long_exposure_stop_restart_comes_after_one_second_of_silence(self):
+        c = FakeCam()
+        server.live.age = 2.0  # below the normal 5 s, above the 1 s of the noise reduction window
+        self.check(c)
+        self.assertEqual(self.starts, [])
+        server.wifi_watch["fast_until"] = server.time.monotonic() + 30
+        self.check(c)
+        self.assertEqual(self.starts, [1])
+
+    def test_failed_restart_in_noise_reduction_window_retries_without_back_off(self):
+        c = FakeCam(restart_ok=False)
+        server.live.age = 2.0
+        server.wifi_watch["fast_until"] = server.time.monotonic() + 30
+        self.check(c)
+        self.assertEqual(server.wifi_watch["backoff"], 5.0)  # not doubled
+        self.assertLess(server.wifi_watch["retry_at"] - server.time.monotonic(), 1.5)
+
+
+    def test_accepted_restart_in_noise_reduction_window_waits_for_the_first_frame(self):
+        c = FakeCam()
+        server.live.age = 2.0
+        server.wifi_watch["fast_until"] = server.time.monotonic() + 30
+        self.check(c)
+        self.assertEqual(self.starts, [1])
+        self.assertGreater(server.wifi_watch["retry_at"] - server.time.monotonic(), 3.0)
 
 
 if __name__ == "__main__":

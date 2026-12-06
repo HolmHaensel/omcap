@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Wi-Fi: after a BULB/LIVE TIME stop the live view restarts every second during noise reduction (8 s + 1.2 x exposure); gap after a 3 s BULB 16-18 s -> 12 s (REQ-F31; Wi-Fi-tested 2026-12-06).
 - USB: every full card listing, Playback **Reload** and MCP `list_card_images(fresh=true)` reload the PTP card index, so body and long-exposure shots appear; `last_shot` follows the newest card JPG (REQ-F31, REQ-F35; USB-tested 2026-12-06).
 - USB long exposure stop returns `new_files`, corner picture and auto-copy; it waits for noise reduction (8 s + 1.2 x exposure, max 60 s); a second stop meanwhile is ignored (REQ-F31; USB-tested 2026-12-06).
 - MCP `camera_settings` (`REQ-F35`): outside A/M, `focalvalue` carries `aperture_live` (Wi-Fi live view) and a note when no fresh live view runs (offline-tested, camera test pending).

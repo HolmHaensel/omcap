@@ -369,5 +369,43 @@ class UsbRefreshAndTakeStop(unittest.TestCase):
             server.allowed_hosts.update(ah)
 
 
+
+class WifiTakeStop(unittest.TestCase):
+    def test_wifi_take_stop_opens_the_noise_reduction_window(self):
+        import http.client
+        import json
+        import threading
+        from http.server import ThreadingHTTPServer
+
+        class _Cam:
+            def take_stop(self):
+                pass
+
+        old = (server.cam, server.conn_type, server.state["take"], server.wifi_watch["fast_until"], set(server.allowed_hosts))
+        server.cam, server.conn_type = _Cam(), "wifi"
+        server.state["take"] = server.time.time() - 5.0
+        server.wifi_watch["fast_until"] = 0.0
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        port = srv.server_address[1]
+        server.allowed_hosts.add("127.0.0.1:%d" % port)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("POST", "/api/take", json.dumps({"action": "stop"}).encode("utf-8"),
+                      {"Content-Type": "application/json"})
+            self.assertEqual(c.getresponse().status, 200)
+            c.close()
+            window = server.wifi_watch["fast_until"] - server.time.monotonic()
+            self.assertGreater(window, 8.0 + 5.0 * 1.2 - 1.0)  # 8 s + 1.2 x exposure
+            self.assertLess(window, 8.0 + 5.0 * 1.2 + 1.0)
+            self.assertIsNone(server.state["take"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            server.cam, server.conn_type, server.state["take"], server.wifi_watch["fast_until"], ah = old
+            server.allowed_hosts.clear()
+            server.allowed_hosts.update(ah)
+
+
 if __name__ == "__main__":
     unittest.main()

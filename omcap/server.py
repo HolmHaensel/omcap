@@ -125,7 +125,10 @@ busy = threading.Lock()  # only one shooting sequence at a time
 # Wi-Fi: when the Wi-Fi drops and comes back the camera answers again but has ended the live view; the app restarts
 # it once the camera answers (REQ-Q14, seen 2026-11-15). lost: the camera does not answer; backoff after a failed restart
 WIFI_STALL, WIFI_CHECK = 5.0, 2.0
-wifi_watch = {"gen": 0, "lost": False, "backoff": 5.0, "retry_at": 0.0, "seq": -1}  # seq: live.seq at the last restart
+# After a long exposure stop (BULB/LIVE TIME) the camera sends no frames during noise reduction and answers the live view
+# restart with 520 until it is done: the watchdog then looks every second (fast_until, monotonic) instead of 5/10/20 s (REQ-F31)
+WIFI_FAST_STALL, WIFI_FAST_CHECK, WIFI_NR_BASE, WIFI_NR_MAX = 1.0, 1.0, 8.0, 60.0
+wifi_watch = {"gen": 0, "lost": False, "backoff": 5.0, "retry_at": 0.0, "seq": -1, "fast_until": 0.0}  # seq: live.seq at the last restart
 connecting = threading.Lock()  # one connect at a time (auto-connect and a click came together, 2026-11-15)
 stop_job = threading.Event()
 job = {"name": None, "running": False, "done": 0, "total": 0, "error": None}
@@ -198,7 +201,7 @@ def connect(kind):
         c.features = WIFI_FEATURES
         c.caminfo()  # reports at once if the camera does not answer
         cam, live = c, LiveView(LV_PORT)
-        wifi_watch.update(gen=wifi_watch["gen"] + 1, lost=False, backoff=5.0, retry_at=0.0, seq=-1)
+        wifi_watch.update(gen=wifi_watch["gen"] + 1, lost=False, backoff=5.0, retry_at=0.0, seq=-1, fast_until=0.0)
         threading.Thread(target=wifi_watchdog, args=(c, wifi_watch["gen"]), daemon=True).start()
     elif kind == "usb":
         c = usb_camera.UsbCamera(allow_write=options["allow_write"], backend=options["usb_backend"])
@@ -546,17 +549,21 @@ def power_off():
 
 def wifi_watchdog(c, gen):
     while cam is c and wifi_watch["gen"] == gen:
-        time.sleep(WIFI_CHECK)
+        time.sleep(WIFI_FAST_CHECK if time.monotonic() < wifi_watch["fast_until"] else WIFI_CHECK)
         try:
             wifi_check(c, gen)
         except Exception as e:  # unexpected errors only; the watchdog must not die
             print("Wi-Fi watchdog:", e, flush=True)
 
 
+def _wifi_stall():
+    return WIFI_FAST_STALL if time.monotonic() < wifi_watch["fast_until"] else WIFI_STALL
+
+
 def _wifi_paused(c, gen, held=False):
     """True when the watchdog must not act: another connection, live view off or flowing, or paused on purpose."""
     return (cam is not c or wifi_watch["gen"] != gen or conn_type != "wifi" or not live.running
-            or live.age is None or live.age < WIFI_STALL or (busy.locked() and not held) or state["pressing"] or state["take"]
+            or live.age is None or live.age < _wifi_stall() or (busy.locked() and not held) or state["pressing"] or state["take"]
             or state["movie"] or job["running"] or state["play"] is not None or c.stage or zoom_state["moving"] is not None)
 
 
@@ -564,10 +571,10 @@ def wifi_check(c, gen):
     """One look: live view stalled while nothing else holds the camera -> does the camera answer -> restart."""
     if cam is not c or wifi_watch["gen"] != gen:
         return
-    if live.running and live.seq != wifi_watch["seq"] and live.age is not None and live.age < WIFI_STALL:
+    if live.running and live.seq != wifi_watch["seq"] and live.age is not None and live.age < _wifi_stall():
         wifi_watch.update(lost=False, backoff=5.0, seq=-1)  # real new frames: the wait starts over
     if _wifi_paused(c, gen):
-        if not live.running or (live.age is not None and live.age < WIFI_STALL):
+        if not live.running or (live.age is not None and live.age < _wifi_stall()):
             wifi_watch["lost"] = False
         return
     now = time.monotonic()
@@ -586,12 +593,17 @@ def wifi_check(c, gen):
         if _wifi_paused(c, gen, held=True):  # the probe took a while: Playback, a stop or a new connection may have come
             return
         # the next try waits 5, 10 … 60 s, also after a restart that brings no frames (e.g. a firewall)
-        wifi_watch.update(retry_at=now + WIFI_STALL + wifi_watch["backoff"],
-                          backoff=min(wifi_watch["backoff"] * 2, 60.0), seq=live.seq)
+        if now < wifi_watch["fast_until"]:  # camera still busy with noise reduction: try again in a second, no back-off
+            wifi_watch.update(retry_at=now + WIFI_FAST_CHECK, seq=live.seq)
+        else:
+            wifi_watch.update(retry_at=now + WIFI_STALL + wifi_watch["backoff"],
+                              backoff=min(wifi_watch["backoff"] * 2, 60.0), seq=live.seq)
         stalled = live.age
         try:
             c.set_mode("rec", c.lvqty)  # play -> rec, as after a connect: the camera takes lvqty only then
             start_live()
+            if now < wifi_watch["fast_until"]:  # accepted: give the first frame the normal time, only a 520 retries every second
+                wifi_watch["retry_at"] = time.monotonic() + WIFI_STALL
             print("Wi-Fi: live view restarted after %.0f s without frames" % stalled, flush=True)
         except CameraError as e:
             print("Wi-Fi: live view restart failed (%s)" % e, flush=True)
@@ -2633,9 +2645,13 @@ class Handler(BaseHTTPRequestHandler):
                 if state.get("take_stopping"):  # a second stop during the noise reduction wait would press again and may restart the exposure
                     return {"stopping": True}
                 state["take_stopping"] = True
+                t_start = state.get("take")
                 try:
                     cam.take_stop()
                 finally:
+                    if conn_type == "wifi" and t_start:  # noise reduction follows: restart the live view as soon as the camera is ready
+                        wifi_watch.update(fast_until=time.monotonic() + WIFI_NR_BASE + min((time.time() - t_start) * 1.2, WIFI_NR_MAX),
+                                          retry_at=0.0, backoff=5.0)  # before take is cleared: the watchdog never sees one without the other
                     state["take"] = None
                     state["take_stopping"] = False
                 invalidate_device()  # card space has changed
