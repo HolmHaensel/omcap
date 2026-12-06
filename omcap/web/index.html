@@ -3235,17 +3235,17 @@ async function changeOpenApp(sel){
 }
 $('#vWsApp').onchange=()=>$('#vWsApp').value&&changeOpenApp($('#vWsApp'));
 /* Menus in the bars (viewer Save/Open with, live view aids and views): click elsewhere or Escape closes; Escape closes the menu first, not the viewer */
-function vMenuShow(on){const was=!$('#vMenu').hidden;$('#vMenu').hidden=!on;$('#vMore').setAttribute('aria-expanded',on);if(!on&&was)$('#vMore').focus()}
-$('#vWsApp').addEventListener('change',()=>vMenuShow(false));
+function vMenuShow(on,refocus){const was=!$('#vMenu').hidden;$('#vMenu').hidden=!on;$('#vMore').setAttribute('aria-expanded',on);if(!on&&was&&refocus)$('#vMore').focus()} // focus back to the arrow only for Escape or a choice, not when the user clicked elsewhere
+$('#vWsApp').addEventListener('change',()=>vMenuShow(false,true));
 $('#vMore').onclick=e=>{e.stopPropagation();vMenuShow($('#vMenu').hidden)};
-$('#vMenu').onclick=e=>{if(e.target.id==='vWs')vMenuShow(false)};
+$('#vMenu').onclick=e=>{if(e.target.id==='vWs')vMenuShow(false,true)};
 document.addEventListener('click',e=>{
   if(!e.target.closest('#vSaveGrp'))vMenuShow(false);
   document.querySelectorAll('.lvdet[open]').forEach(d=>{if(!d.contains(e.target))d.open=false})});
 document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
   const open=[...document.querySelectorAll('.lvdet[open]')];
-  if(!$('#vMenu').hidden||open.length){vMenuShow(false);open.forEach(d=>d.open=false);e.stopPropagation()}},true);
+  if(!$('#vMenu').hidden||open.length){vMenuShow(false,true);open.forEach(d=>d.open=false);e.stopPropagation()}},true);
 $('#localWsApp').onchange=()=>$('#localWsApp').value&&changeOpenApp($('#localWsApp'));
 $('#vWs').onclick=async()=>{
   const s=vList[vIdx];
