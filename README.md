@@ -34,7 +34,7 @@ on your own computer, without the internet. A new life for a great classic camer
 **Look at your pictures**
 - **Playback** with Index and Calendar display, shooting data, pinch zoom and swipe.
 - **Copy to the computer** while you shoot, or save pictures from the card later.
-- **Looks & HSL color wheel editor (offline-tested):** inspired by the PEN-F COLOR mode (12-sector wheel H/S/L −7…+7, look cards, intensity blend, `COLOR1–3` slots and own looks stored on the computer, and synced before/after view inside Playback).
+- **Looks & HSL color wheel editor (browser-tested without camera 2026-12-06):** inspired by the PEN-F COLOR mode (12-sector wheel H/S/L −7…+7, look cards, intensity blend, `COLOR1–3` slots and own looks stored on the computer, and synced before/after view inside Playback).
 
 **Beyond the camera**
 - **Use it on a phone** in your home Wi-Fi – scan a QR code, done.
@@ -290,7 +290,7 @@ Over USB at 1024×768 the webcam gets the full 30 fps.
 ## Looks & HSL color profiles
 
 Modelled on the PEN-F front-dial COLOR mode (12 sectors, hue/saturation/lightness −7…+7, three profile slots),
-applied on the computer to ORF or JPG files. In the app (offline-tested): **HSL** in the single-frame view of Playback
+applied on the computer to ORF or JPG files. In the app (browser-tested without camera 2026-12-06): **HSL** in the single-frame view of Playback
 or under **On the computer** opens the Looks & HSL color wheel editor directly beside the picture with a synced before/after divider (`COLOR1–3` slots and own looks are stored by the app on the computer, not in the camera). On the command line
 (needs `pip install ".[film]"`):
 
@@ -307,7 +307,7 @@ camera's values.
 ## AI Denoise & Upscale
 
 Computer-side offline denoising and 2×/4× upscaling for ORF and JPG files, using the measured 23-stop Olympus E-M1
-Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). In the app (offline-tested):
+Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). In the app (browser-tested without camera 2026-12-06):
 **AI Denoise** in the single-frame view of Playback opens the side panel with a synced before/after divider. Results
 are saved only to `out/ai/` (originals stay untouched); output size is capped at 70 MP (2× on a full 16 MP E-M1 shot is about 64 MP; 4× is refused),
 and 16-bit TIFF export is RAW-only.
@@ -338,7 +338,7 @@ Safety tiers (cumulative, opt-in via CLI flags; E-M1 Capture must also run with 
 
 | Flag | Added tools | Safety rule |
 |---|---|---|
-| *(default)* | `camera_status`, `camera_settings`, `live_view_frame`, `list_card_images` (card, local `captures/`, Wi-Fi Share Order), `last_picture`; prompts `setup_for_scene`, `check_composition`, `critique_last_shot` | Read-only (no POST requests) |
+| *(default)* | `camera_status`, `camera_settings`, `live_view_frame`, `list_card_images` (card, local `captures/`, Wi-Fi Share Order), `last_picture`; prompts `setup_for_scene`, `check_composition`, `critique_last_shot` | Read-only (no POST requests) `camera_settings` also gives `aperture_live` outside A/M (Wi-Fi live view only). |
 | `--allow-write` | `camera_configure`, `camera_focus` (AF point/current, USB AF Area, USB Focus ring (MF) steps, USB Auto Star AF, USB Zoom AF), `live_view` (start/stop/size), `playback` (Playback, download, HSL, AI Denoise/Upscale, open in the chosen editor), `app_control` (connect/disconnect/Wi-Fi Turn off camera/USB refresh/transfer/save config) | No shutter release, no card erase; `camera_configure` defaults to `apply=false`; `camera_focus` (AF, AF point, AF Area, MF, Star AF start, Zoom AF on/move), `live_view` start, Playback enter/exit, `connect`, `disconnect`, `refresh` and `poweroff` require `confirm=true`; computer-side actions (download, HSL, AI Denoise/Upscale, open in the chosen editor, transfer, save config) run at once |
 | `--allow-shutter` *(needs `--allow-write`)* | `camera_shoot` (single shot + optional self-timer, Press halfway, BULB/LIVE TIME/LIVECOMP in M, Time lapse shooting, AE BKT, movie, `stop_job` also ends a started BULB/LIVE TIME/LIVECOMP, not a merely prepared LIVECOMP) | Dry-run plan by default; capture starts only with `confirm=true` after your yes; stop actions run immediately |
 | `--allow-erase` *(needs `--allow-write`)* | `card_erase` (USB card erase, Wi-Fi Reset Share Order) | Dry-run lists exact files; executes only with `confirm=true` after your yes |
