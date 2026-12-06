@@ -43,7 +43,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Shutter blackout: short black frame over the live view on Take picture | ✅ | ✅ | |
 | Self-timer (Off, 2 s, 12 s, cancel while it runs) | ✅ | ✅ | |
 | New picture in the corner and in the Index display right after the shot | ✅ | ✅ | Wi-Fi about 8 s (7 s of it is the camera's shot), USB 5–6 s after the click |
-| The corner picture fades out after 6 s | 🟡 | 🟡 | |
+| The corner picture fades out after 6 s | 🟡 | 🟡 | still clickable after the fade (`#lastShot`); opens the single-frame view; no card, USB, 2026-12-06 after self-timer and BULB |
 | M mode quick select: BULB, LIVE TIME, LIVECOMP | ✅ | ✅ | |
 | Movie: Start/Stop recording, movie shooting mode P/A/S/M | ✅ | ✅ | Wi-Fi: the app switches to Movie mode and back (MCP does not: Movie mode must be set first) (movie record mode cannot be changed over Wi-Fi); USB works like the REC button (not in PHOTO STORY and some SCN modes); movie settings over USB not built; needs a card: REC hidden over USB without one |
 | Time lapse, AE BKT | 🟡 | ✅ | |
