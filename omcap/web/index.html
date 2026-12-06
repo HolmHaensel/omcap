@@ -4959,8 +4959,11 @@ $('#jobStop').onclick=()=>act(tr('msg.stopping'),'/api/job/stop',{});
 $('#takePrep').onclick=()=>act(tr('msg.lcPrepared'),'/api/take',{action:'prepare'});
 $('#takeStart').onclick=()=>act(tr('msg.started',{name:$('#longName').textContent}),'/api/take',{action:'start'});
 $('#takeStop').onclick=async()=>{
+  const latestBefore=st.latest, newestBefore=lastOpen&&lastOpen.preview.path||(cardLive&&cardShots&&(cardShots.find(x=>isJpg(x.preview))||{preview:{}}).preview.path)||null;
   const j=await act(tr('msg.stopped',{name:$('#longName').textContent}),'/api/take',{action:'stop'});
-  if(j&&j.saved&&j.saved.length){msg(tr('msg.savedNoCard',{n:j.saved.map(p=>p.split(/[\\/]/).pop()).join(', ')}));local();if(isUsb)gallery()} // USB without a card (REQ-F61)
+  if(!j) return;
+  if(j.saved&&j.saved.length) msg(tr('msg.savedNoCard',{n:j.saved.map(p=>p.split(/[\\/]/).pop()).join(', ')})); // USB without a card (REQ-F61)
+  if((j.saved&&j.saved.length)||(j.new_files&&j.new_files.length)){showLast(latestBefore,0,newestBefore);local();if(isUsb){gallery();loadLens()}}
 };
 /* Movie: start/stop like the R button (manual p.22); the app briefly switches to Movie mode for it */
 $('#movStart').onclick=()=>act(tr('msg.movieStarted'),'/api/movie',{action:'start'});

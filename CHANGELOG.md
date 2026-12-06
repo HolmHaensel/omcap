@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- USB: every full card listing, Playback **Reload** and MCP `list_card_images(fresh=true)` reload the PTP card index, so body and long-exposure shots appear; `last_shot` follows the newest card JPG (REQ-F31, REQ-F35; USB-tested 2026-12-06).
+- USB long exposure stop returns `new_files`, corner picture and auto-copy; it waits for noise reduction (8 s + 1.2 x exposure, max 60 s); a second stop meanwhile is ignored (REQ-F31; USB-tested 2026-12-06).
+- MCP `camera_settings` (`REQ-F35`): outside A/M, `focalvalue` carries `aperture_live` (Wi-Fi live view) and a note when no fresh live view runs (offline-tested, camera test pending).
+- MCP `camera_configure` over USB: when the camera answers Device Busy (0x2019, e.g. LIVECOMP still running) the answer carries a recovery hint (offline-tested, camera test pending, `REQ-F35`).
+- MCP `camera_shoot stop_job` now also ends a running long exposure (BULB, LIVE TIME, LIVECOMP) and returns `saved_to_computer`/`new_files`; before, it answered "stopped" while the camera kept exposing. Only for an exposure the app started (a prepared LIVECOMP is not stopped; use `long_exposure` step `stop`); Wi-Fi uses the same stop and is untested (`REQ-F35`, `REQ-F31`; camera-tested 2026-12-06 over USB with the branch code: ends LIVECOMP, answers `new_files`, shutter speed settable right after).
 - AI Denoise RAW read only (HSL path unchanged) uses a fixed gain 2.5× (+1.32 EV), offline-checked against the camera JPG, not camera-tested; the noise profile was measured unlifted, so sigma may under-predict lifted RAW noise at ISO 800/1600 (REQ-F58).
 - Looks & HSL: RAW **Brightness like camera JPG** follows and updates auto-HSL when enabled, otherwise keeps the saved user choice (offline-tested, REQ-I01).
 - UI tidy-up (layout only, no function changed, browser-checked without camera and camera-tested over USB 2026-12-06): Info button now reads Info on / Info minimal / Info off (camera terms Overall display / Simplified display / Image only, manual p.62); **Pick color** only on the Color tab of Looks & HSL; viewer bar: **Open in …** and the program choice sit behind a ▾ next to Save to computer; live view bar: Histogram, RGB, Highlight&Shadow, Peaking behind **Display aids ▾**, Second monitor and Webcam behind **More views ▾**.

@@ -364,6 +364,101 @@ class ShutterLive(unittest.TestCase):
             self.assertIsNone(_json_payload(res)["shutspeedvalue"]["shutter_live"])
 
 
+class ApertureLive(unittest.TestCase):
+    """Outside A/M focalvalue is stale; the aperture in use is lvinfo.aperture (Wi-Fi live view), as on the page."""
+
+    def _settings(self, mode, aperture, args=None, movie_exp=None):
+        props = dict(
+            CameraSettingsTool.PROPS,
+            takemode={"value": mode, "writable": True, "enum": []},
+            focalvalue={"value": "2.8", "writable": mode in ("A", "M"), "enum": ["2.8", "4.0", "5.6"]},
+        )
+        if movie_exp:
+            props["exposemovie"] = {"value": movie_exp, "writable": True, "enum": []}
+        state = {"live": True, "lv_age": 0.2, "lvinfo": {"aperture": aperture}} if aperture is not None else {"lvinfo": None}
+        res = _call(FakeClient(json_map={"/api/props": props, "/api/state": state}), "camera_settings", args or {})
+        self.assertFalse(res["isError"])
+        return _json_payload(res)["focalvalue"]
+
+    def test_p_and_s_add_the_aperture_in_use(self):
+        self.assertEqual(self._settings("P", 5.6)["aperture_live"], "f/5.6")
+        self.assertEqual(self._settings("S", 2.8)["aperture_live"], "f/2.8")
+        self.assertEqual(self._settings("S", 4.0, {"prop": "focalvalue"})["aperture_live"], "f/4.0")
+
+    def test_a_m_and_movie_a_keep_the_set_value(self):
+        for mode in ("A", "M"):
+            self.assertNotIn("aperture_live", self._settings(mode, 5.6))
+        self.assertNotIn("aperture_live", self._settings("movie", 5.6, movie_exp="A"))
+        self.assertEqual(self._settings("movie", 5.6, movie_exp="P")["aperture_live"], "f/5.6")
+
+    def test_usb_or_no_live_view_warns_without_an_aperture(self):
+        out = self._settings("P", None)
+        self.assertIsNone(out["aperture_live"])
+        self.assertIn("last A/M value", out["note"])
+        self.assertIsNone(self._settings("P", 0.0)["aperture_live"])
+
+    def test_stale_live_view_is_not_used(self):
+        props = dict(
+            CameraSettingsTool.PROPS,
+            takemode={"value": "P", "writable": True, "enum": []},
+            focalvalue={"value": "2.8", "writable": False, "enum": ["2.8", "5.6"]},
+        )
+        for state in ({"live": True, "lv_age": 9, "lvinfo": {"aperture": 5.6}},
+                      {"live": False, "lv_age": 0, "lvinfo": {"aperture": 5.6}}):
+            res = _call(FakeClient(json_map={"/api/props": props, "/api/state": state}), "camera_settings")
+            self.assertIsNone(_json_payload(res)["focalvalue"]["aperture_live"])
+
+
+class UsbBusyHintAndLongStop(unittest.TestCase):
+    def test_usb_device_busy_adds_livecomp_recovery_hint(self):
+        class BusyClient(FakeClient):
+            def post_json(self, path, body=None, timeout=10.0):
+                if path == "/api/set":
+                    raise mcp_server.ApiError("PTP 0x2019 (Device Busy)", status=500)
+                return super().post_json(path, body, timeout)
+
+        props = dict(WriteSafetyAndConfigure.USB_PROPS,
+                     takemode={"value": "M", "writable": False, "enum": ["M"]},
+                     shutspeedvalue={"value": "livecomp", "writable": True, "enum": ["livecomp", "1/250"]})
+        client = BusyClient(json_map={
+            "/api/status": {"type": "usb", "allow_write": True},
+            "/api/props": props,
+        })
+        res = _call(client, "camera_configure", {"settings": {"shutspeedvalue": "1/250"}, "apply": True},
+                    allow_write=True)
+        data = _json_payload(res)
+        self.assertFalse(data["applied"])
+        self.assertIn("LIVECOMP", data["hint"])
+        self.assertIn("disconnect", data["hint"])
+        self.assertNotIn("camera_shoot", data["hint"])  # --allow-shutter is off
+
+        res_sh = _call(client, "camera_configure", {"settings": {"shutspeedvalue": "1/250"}, "apply": True},
+                       allow_write=True, allow_shutter=True)
+        self.assertIn("camera_shoot", _json_payload(res_sh)["hint"])
+
+    def test_long_exposure_stop_reports_new_files(self):
+        class TakeClient(FakeClient):
+            def post_json(self, path, body=None, timeout=10.0):
+                if path == "/api/take":
+                    return {"new_files": ["/store_00010001/DCIM/100OLYMP/PC060068.JPG"]}
+                return super().post_json(path, body, timeout)
+
+        res = _call(TakeClient(), "camera_shoot", {"action": "long_exposure", "step": "stop"},
+                    allow_write=True, allow_shutter=True)
+        data = _json_payload(res)
+        self.assertEqual(data["long_exposure"], "stopped")
+        self.assertEqual(data["new_files"], ["/store_00010001/DCIM/100OLYMP/PC060068.JPG"])
+
+        # Wi-Fi /api/take stop returns no new_files key: omit it rather than reporting a misleading empty list
+        class WifiTakeClient(FakeClient):
+            def post_json(self, path, body=None, timeout=10.0):
+                return {"ok": True}
+
+        res_wifi = _call(WifiTakeClient(), "camera_shoot", {"action": "long_exposure", "step": "stop"},
+                         allow_write=True, allow_shutter=True)
+        self.assertNotIn("new_files", _json_payload(res_wifi))
+
+
 class LiveViewFrameTool(unittest.TestCase):
     def test_returns_jpeg_and_metadata_when_running(self):
         client = FakeClient(
@@ -1204,6 +1299,17 @@ class ShutterAndEraseTools(unittest.TestCase):
                                   allow_write=True, allow_shutter=True)["isError"])
         slp2.assert_not_called()
         self.assertEqual(ro_srv.posts, [])
+
+    def test_stop_job_also_ends_running_long_exposure(self):
+        client = self._client(state={"busy": False, "take": 12.5})
+        out = _json_payload(_call(client, "camera_shoot", {"action": "stop_job"}, allow_write=True, allow_shutter=True))
+        self.assertEqual(out["stopped"], "job")
+        self.assertEqual(out["long_exposure"], "stopped")
+        self.assertEqual(client.posts, [("/api/job/stop", {}), ("/api/take", {"action": "stop"})])
+        idle = self._client(state={"busy": False, "take": None})
+        out = _json_payload(_call(idle, "camera_shoot", {"action": "stop_job"}, allow_write=True, allow_shutter=True))
+        self.assertNotIn("long_exposure", out)
+        self.assertEqual(idle.posts, [("/api/job/stop", {})])
 
     def test_long_exposure_interval_bracket_movie_and_stop(self):
         # Bracket dry-run & confirm in A mode

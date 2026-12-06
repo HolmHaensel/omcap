@@ -130,6 +130,244 @@ class LiveStartRetry(unittest.TestCase):
             self.run_start(9)
 
 
+class UsbRefreshAndTakeStop(unittest.TestCase):
+    """USB card index refresh, last_shot update on /api/images, and /api/take stop."""
+
+    def test_usb_refresh_images_reloads_index_and_clears_cache(self):
+        from omcap.usb_camera import UsbCamera
+        refreshed = []
+        holds = []
+        cam = UsbCamera.__new__(UsbCamera)
+        cam._files = {"/old.JPG": {"path": "/old.JPG"}}
+        cam._pending = ["/pending.JPG"]
+        cam._hold_add = lambda d: holds.append(d)
+        cam._call = lambda fn, *a, **kw: fn(*a, **kw)
+
+        class _C:
+            def refresh_index(self):
+                refreshed.append(True)
+
+        cam._c = _C()
+        cam.refresh_images()
+        self.assertEqual(refreshed, [True])
+        self.assertEqual(holds, [1, -1])
+        self.assertIsNone(cam._files)
+        self.assertEqual(cam._pending, [])
+
+    def test_usb_refresh_images_is_noop_on_libgphoto2(self):
+        from omcap.usb_camera import UsbCamera
+        holds = []
+        cam = UsbCamera.__new__(UsbCamera)
+        cam._files = {"/old.JPG": {"path": "/old.JPG"}}
+        cam._pending = ["/pending.JPG"]
+        cam._hold_add = lambda d: holds.append(d)
+        cam._c = object()  # no refresh_index method
+        cam.refresh_images()
+        self.assertEqual(holds, [])
+        self.assertEqual(cam._files, {"/old.JPG": {"path": "/old.JPG"}})
+        self.assertEqual(cam._pending, ["/pending.JPG"])
+
+    def test_ptp_gphoto_refresh_index_reloads_card_index(self):
+        from omcap import ptp_gphoto
+        loaded_with = []
+        c = ptp_gphoto.Camera.__new__(ptp_gphoto.Camera)
+        fake_ptp = object()
+        c._cam = lambda: fake_ptp
+
+        class _Idx:
+            def load(self, cam):
+                loaded_with.append(cam)
+
+        c._index = _Idx()
+        c.refresh_index()
+        self.assertEqual(loaded_with, [fake_ptp])
+
+    def test_usb_take_start_clears_stale_new_files(self):
+        from omcap.usb_camera import UsbCamera
+        cam = UsbCamera.__new__(UsbCamera)
+        cam._new_files = ["/stale.JPG"]
+        cam._pre_release = lambda: None
+        cam._is_bulb = lambda: False
+        cam._pulse = lambda: None
+        cam.take_start()
+        self.assertEqual(cam._new_files, [])
+
+    def test_usb_take_prepare_and_stop_pause_liveview_and_wait_second_format(self):
+        from omcap.usb_camera import UsbCamera, SECOND_FORMAT_WAIT
+        holds = []
+        ev_calls = []
+        cam = UsbCamera.__new__(UsbCamera)
+        cam._take_t0 = 100.0
+        cam._direct_wait = False
+        cam.shooting = True
+        cam._new_files = []
+        cam._hold_add = lambda d: holds.append(d)
+        cam._is_bulb = lambda: False
+        cam._pulse = lambda: None
+
+        def fake_events(sec, stop=None):
+            ev_calls.append((sec, stop))
+            if len(ev_calls) == 1:
+                cam._new_files.append("/store_00010001/DCIM/100OLYMP/PC060068.JPG")
+
+        cam._events = fake_events
+        cam.take_prepare()
+        self.assertEqual(holds, [1, -1])
+        holds.clear()
+        cam.take_stop()
+        self.assertEqual(holds, [1, -1])
+        self.assertEqual(len(ev_calls), 2)
+        self.assertEqual(ev_calls[1], (SECOND_FORMAT_WAIT, None))
+
+    def test_api_images_usb_refreshes_and_updates_last_shot(self):
+        import http.client
+        import json
+        import threading
+        from http.server import ThreadingHTTPServer
+
+        refreshed = []
+
+        class _UsbCam:
+            usb = True
+
+            def refresh_images(self):
+                refreshed.append(True)
+
+            def images(self, root):
+                # Ascending order with identical 2s FAT timestamp: DCF tie-breaker must still pick PC060074.JPG first
+                return [
+                    {"path": "/store_00010001/DCIM/100OLYMP/PC060048.JPG", "dir": "/store_00010001/DCIM/100OLYMP",
+                     "name": "PC060048.JPG", "size": 10, "date": 2, "time": 2},
+                    {"path": "/store_00010001/DCIM/100OLYMP/PC060074.JPG", "dir": "/store_00010001/DCIM/100OLYMP",
+                     "name": "PC060074.JPG", "size": 10, "date": 2, "time": 2},
+                ]
+
+        old = (server.cam, server.conn_type, server.PREVIEW_CACHE,
+               server.state["last_shot"], server.state["last_shot_jpeg"], set(server.allowed_hosts))
+        with tempfile.TemporaryDirectory() as d:
+            server.cam, server.conn_type = _UsbCam(), "usb"
+            server.PREVIEW_CACHE = os.path.join(d, "cache", "previews")
+            server.state["last_shot"] = "/store_00010001/DCIM/100OLYMP/PC060048.JPG"
+            server.state["last_shot_jpeg"] = None
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+            port = srv.server_address[1]
+            server.allowed_hosts.add("127.0.0.1:%d" % port)
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request("GET", "/api/images")
+                r = c.getresponse()
+                data = json.loads(r.read().decode("utf-8"))
+                c.close()
+                self.assertEqual(r.status, 200)
+                self.assertEqual(refreshed, [True])
+                self.assertEqual(data[0]["name"], "PC060074.JPG")
+                self.assertEqual(server.state["last_shot"], "/store_00010001/DCIM/100OLYMP/PC060074.JPG")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+                server.cam, server.conn_type, server.PREVIEW_CACHE, server.state["last_shot"], server.state["last_shot_jpeg"], ah = old
+                server.allowed_hosts.clear()
+                server.allowed_hosts.update(ah)
+
+    def test_api_take_stop_usb_remembers_new_files(self):
+        import http.client
+        import json
+        import threading
+        from http.server import ThreadingHTTPServer
+
+        class _UsbCam:
+            usb = True
+
+            def take_stop(self):
+                pass
+
+            def refresh_card(self):
+                return True
+
+            def take_new_files(self):
+                return [
+                    "/store_00010001/DCIM/100OLYMP/PC060068.ORF",
+                    "/store_00010001/DCIM/100OLYMP/PC060068.JPG",
+                ]
+
+            def take_direct_files(self):
+                return []
+
+        old = (server.cam, server.conn_type, server.state["take"], server.state["transfer"],
+               server.state["last_shot"], server.state["last_shot_jpeg"], server.save_capture, set(server.allowed_hosts))
+        saved_paths = []
+        server.cam, server.conn_type = _UsbCam(), "usb"
+        server.state["take"] = 1.0
+        server.state["transfer"] = "both"
+        server.state["last_shot"] = None
+        server.state["last_shot_jpeg"] = None
+        server.save_capture = lambda p, *a, **kw: saved_paths.append(p)
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        port = srv.server_address[1]
+        server.allowed_hosts.add("127.0.0.1:%d" % port)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("POST", "/api/take", json.dumps({"action": "stop"}).encode("utf-8"),
+                      {"Content-Type": "application/json"})
+            r = c.getresponse()
+            data = json.loads(r.read().decode("utf-8"))
+            c.close()
+            self.assertEqual(r.status, 200)
+            self.assertEqual(data["new_files"], [
+                "/store_00010001/DCIM/100OLYMP/PC060068.ORF",
+                "/store_00010001/DCIM/100OLYMP/PC060068.JPG",
+            ])
+            self.assertEqual(server.state["last_shot"], "/store_00010001/DCIM/100OLYMP/PC060068.JPG")
+            self.assertEqual(saved_paths, [
+                "/store_00010001/DCIM/100OLYMP/PC060068.ORF",
+                "/store_00010001/DCIM/100OLYMP/PC060068.JPG",
+            ])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            server.cam, server.conn_type, server.state["take"], server.state["transfer"], server.state["last_shot"], server.state["last_shot_jpeg"], server.save_capture, ah = old
+            server.allowed_hosts.clear()
+            server.allowed_hosts.update(ah)
+
+    def test_second_take_stop_while_stopping_does_not_press_again(self):
+        import http.client
+        import json
+        import threading
+        from http.server import ThreadingHTTPServer
+        calls = []
+
+        class _Cam:
+            def take_stop(self):
+                calls.append(1)
+
+        old = (server.cam, server.conn_type, server.state.get("take_stopping"), set(server.allowed_hosts))
+        server.cam, server.conn_type = _Cam(), "usb"
+        server.state["take_stopping"] = True
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        port = srv.server_address[1]
+        server.allowed_hosts.add("127.0.0.1:%d" % port)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("POST", "/api/take", json.dumps({"action": "stop"}).encode("utf-8"),
+                      {"Content-Type": "application/json"})
+            r = c.getresponse()
+            data = json.loads(r.read().decode("utf-8"))
+            c.close()
+            self.assertEqual(r.status, 200)
+            self.assertTrue(data.get("stopping"))
+            self.assertEqual(calls, [])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            server.cam, server.conn_type, server.state["take_stopping"], ah = old
+            server.allowed_hosts.clear()
+            server.allowed_hosts.update(ah)
+
 
 if __name__ == "__main__":
     unittest.main()

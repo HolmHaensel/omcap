@@ -113,7 +113,7 @@ CONTROL = (
 SHUTTER_RULES = (
     "Shutter: camera_shoot covers single shot (optional self-timer), Press halfway, long exposure (BULB/LIVE TIME/"
     "LIVECOMP in M), Time lapse shooting (interval), AE BKT (exposure bracketing in P/A/S), movie recording, and "
-    "stop_job. For any capture start, ALWAYS call without confirm first to get the dry-run plan (including exact "
+    "stop_job (also ends a running long exposure). For any capture start, ALWAYS call without confirm first to get the dry-run plan (including exact "
     "frame count, interval, or EV sequence), tell the user, and call with confirm=true ONLY after their explicit "
     "yes for that specific action (one yes = one named action). Stop actions (stop_job, long_exposure stop, movie "
     "stop, Press halfway release) run immediately."
@@ -518,9 +518,34 @@ def _shutter_live(props, state):
     return {"shutter_live": text, "note": "shutspeedvalue is not the shutter time in use in this mode; shutter_live is"}
 
 
+def _aperture_live(props, state):
+    """In modes where the camera picks the aperture (P, S, iAUTO, ART, ...), focalvalue keeps the last A/M value.
+    The aperture in use comes with the Wi-Fi live view (lvinfo.aperture, f-number float); USB has none. Same rule as the page."""
+    mode = str((props.get("takemode") or {}).get("value"))
+    if mode == "movie":
+        mode = str((props.get("exposemovie") or {}).get("value"))
+    if mode in ("A", "M", "B"):
+        return None
+    state = state or {}
+    fresh = state.get("live") and (state.get("lv_age") or 0) <= 3  # the page treats older values as lost too
+    av = (state.get("lvinfo") or {}).get("aperture") if fresh else None
+    if isinstance(av, bool) or not isinstance(av, (int, float)) or not math.isfinite(av) or av <= 0:
+        return {"aperture_live": None, "note": "the camera picks the aperture in this mode; focalvalue is the last "
+                "A/M value; the aperture in use is only known with a running Wi-Fi live view"}
+    return {"aperture_live": "f/%.1f" % av, "note": "focalvalue is not the aperture in use in this mode; aperture_live is"}
+
+
 def tool_camera_settings(client, args, ctx):
     props = client.get_json("/api/props")
-    live = lambda: _shutter_live(props, _optional_json(client, "/api/state"))  # only where shutspeedvalue is shown
+    state_box = []
+
+    def _get_state():
+        if not state_box:
+            state_box.append(_optional_json(client, "/api/state"))
+        return state_box[0]
+
+    live_shutter = lambda: _shutter_live(props, _get_state())  # only where shutspeedvalue is shown
+    live_aperture = lambda: _aperture_live(props, _get_state())  # only where focalvalue is shown
     prop = args.get("prop")
     if prop is not None:
         if not isinstance(prop, str) or not prop.strip():
@@ -530,7 +555,9 @@ def tool_camera_settings(client, args, ctx):
             raise ApiError("Unknown setting %r. Available: %s" % (prop, ", ".join(sorted(props))))
         out = {prop: _format_prop(_with_names(prop, props[prop]), include_enum=True)}
         if prop == "shutspeedvalue":
-            out[prop].update(live() or {})
+            out[prop].update(live_shutter() or {})
+        elif prop == "focalvalue":
+            out[prop].update(live_aperture() or {})
         return _text(out)
     if args.get("choices") is True:  # the map an assistant needs to turn a wish into settings
         mode = str((props.get("takemode") or {}).get("value"))
@@ -546,7 +573,9 @@ def tool_camera_settings(client, args, ctx):
         return _text({"shooting_mode": mode, "selectable": out, "body_only": body_only})
     out = {k: _format_prop(_with_names(k, v), include_enum=False) for k, v in props.items()}
     if "shutspeedvalue" in out:
-        out["shutspeedvalue"].update(live() or {})
+        out["shutspeedvalue"].update(live_shutter() or {})
+    if "focalvalue" in out:
+        out["focalvalue"].update(live_aperture() or {})
     return _text(out)
 
 
@@ -947,7 +976,7 @@ def tool_camera_configure(client, args, ctx):
         except ApiError as e:
             failed.append({**ch, "error": str(e)})
 
-    return _text({
+    out = {
         "applied": not failed and not invalid,
         "dry_run": False,
         "connection": status.get("type"),
@@ -957,7 +986,18 @@ def tool_camera_configure(client, args, ctx):
         "pending": pending,
         "invalid": invalid,
         "failed": failed,
-    })
+    }
+    if status.get("type") == "usb" and any("0x2019" in f["error"].lower() or "device busy" in f["error"].lower() for f in failed):
+        stop_step = (
+            "call camera_shoot(action='long_exposure', step='stop') or disconnect"
+            if ctx.get("allow_shutter")
+            else "stop the exposure in E-M1 Capture or disconnect"
+        )
+        out["hint"] = (
+            "The camera is busy (Device Busy, code 0x2019). If LIVECOMP or a long exposure is still running on the body, "
+            + stop_step + ", or press the shutter button again to end the shooting (manual p.41)."
+        )
+    return _text(out)
 
 
 # --- Photo Coach MCP Prompts ---------------------------------------------------------------------
@@ -1075,7 +1115,8 @@ READ_TOOLS = {
         "drive, Picture Mode, AF mode, IS, etc.). Omit 'prop' for a compact overview of all settings; "
         "pass 'prop' to also receive its allowed values (enum); pass choices=true for every setting selectable in "
         "the current mode with its values and readable labels, plus what only the camera body can set (body_only). "
-        "Outside S/M shutspeedvalue is the last S/M value: read shutter_live (time in use, Wi-Fi live view only).",
+        "Outside S/M shutspeedvalue is the last S/M value: read shutter_live (time in use, Wi-Fi live view only). "
+        "Outside A/M focalvalue is the last A/M value: read aperture_live (aperture in use, Wi-Fi live view only).",
         _schema({"prop": {"type": "string", "description": "Optional setting name, e.g. shutspeedvalue, isospeedvalue."},
                  "choices": {"type": "boolean", "description": "All settings selectable now, with values and labels."}}),
         READ_ONLY_ANNOTATIONS,
@@ -1564,13 +1605,24 @@ def tool_camera_shoot(client, args, ctx):
     # Stop/release actions run immediately so a running series, exposure or recording can always be stopped.
     if action == "stop_job":
         client.post_json("/api/job/stop", {})
-        return _text({"stopped": "job"})
+        out = {"stopped": "job"}
+        # A running long exposure (BULB, LIVE TIME, LIVECOMP) is not a job: end it too, else the camera keeps exposing.
+        if (_optional_json(client, "/api/state") or {}).get("take") is not None:
+            res = client.post_json("/api/take", {"action": "stop"}, timeout=120.0) or {}
+            out["long_exposure"] = "stopped"
+            out["saved_to_computer"] = res.get("saved") or []
+            if "new_files" in res:
+                out["new_files"] = res["new_files"] or []
+        return _text(out)
     if action == "half_press" and args.get("step") == "release":
         res = client.post_json("/api/shutter", {"stage": 0}) or {}
         return _text({"half_press": False, "saved_to_computer": res.get("saved") or []})
     if action == "long_exposure" and args.get("step") == "stop":
         res = client.post_json("/api/take", {"action": "stop"}, timeout=120.0) or {}
-        return _text({"long_exposure": "stopped", "saved_to_computer": res.get("saved") or []})
+        out = {"long_exposure": "stopped", "saved_to_computer": res.get("saved") or []}
+        if "new_files" in res:
+            out["new_files"] = res["new_files"] or []
+        return _text(out)
     if action == "movie" and args.get("step") == "stop":
         state = _optional_json(client, "/api/state") or {}
         if "movie" in state and not state.get("movie"):
@@ -1902,7 +1954,7 @@ SHUTTER_TOOLS = {
     "camera_shoot": (
         "Trigger or stop camera capture: single shot (action='shot', optional self-timer), Press halfway ('half_press'), "
         "long exposure BULB/LIVE TIME/LIVECOMP in M ('long_exposure'), Time lapse shooting ('interval', P/A/S/M), "
-        "AE BKT exposure bracketing in P/A/S ('bracket'), movie recording ('movie'), or stop a running series ('stop_job'). "
+        "AE BKT exposure bracketing in P/A/S ('bracket'), movie recording ('movie'), or stop a running series or long exposure ('stop_job'). "
         "Defaults to confirm=false (safe dry-run plan); set confirm=true ONLY after the user said yes for this "
         "specific action. Stop actions execute immediately.",
         _schema({

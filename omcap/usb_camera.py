@@ -125,6 +125,8 @@ DIRECT_EVENT = re.compile(r"PTP Event c004\b|PTP Property d0de changed", re.I)
 DIRECT_GRACE = 0.5  # after the event: a card file may still be announced (then the card path stays the truth)
 SECOND_FORMAT_WAIT = 1.5  # s to wait for the second format (ORF or JPG) of a card shot
 DIRECT_NEXT_WAIT = 1.0  # seconds without a new event after a non-JPG file (ORF): no JPG follows; after a JPG we stop at once
+TAKE_STOP_NR_BASE = 8.0  # s extra wait for a real exposure (camera test 2026-12-06: file came about 8-10 s after a 4-6 s exposure)
+TAKE_STOP_NR_MAX = 60.0  # s cap for the extra wait after a long exposure (noise reduction)
 TAKE_STOP_EVENTS = 2.0  # s of events read after a long-exposure Stop with a card (the card announces the file)
 
 
@@ -1250,6 +1252,18 @@ class UsbCamera:
             "path": folder.rstrip("/") + "/" + name,
         }
 
+    def refresh_images(self):
+        """Reload the card file list from the camera so new or erased shots appear on refresh."""
+        if not hasattr(self._c, "refresh_index"):
+            return  # libgphoto2 has no fast index refresh (a full re-walk takes 30-70 s)
+        self._hold_add(1)  # live view paused while reading handles
+        try:
+            self._call(self._c.refresh_index)
+        finally:
+            self._hold_add(-1)
+        self._files = None
+        self._pending = []
+
     def images(self, root="/"):
         """All files on the card, date and time in FAT format as over Wi-Fi.
 
@@ -1495,7 +1509,11 @@ class UsbCamera:
 
     def take_prepare(self):
         """LIVECOMP: first press, the camera prepares the exposure."""
-        self._pulse()
+        self._hold_add(1)
+        try:
+            self._pulse()
+        finally:
+            self._hold_add(-1)
 
     def _is_bulb(self):
         return LONG_LABELS.get(self._value("shutterspeed")) == "livebulb"
@@ -1505,6 +1523,7 @@ class UsbCamera:
         self.shooting = True  # no live view images during the exposure: never rebuild the session meanwhile
         self._take_t0 = time.monotonic()
         try:
+            self._new_files = []
             self.direct_paths, self._direct_hit = [], False
             self._pre_release()  # no card: decided here, while the camera is idle
             if self._is_bulb():
@@ -1517,24 +1536,37 @@ class UsbCamera:
 
     def take_stop(self):
         t_start = self._take_t0
+        if not self.shooting:
+            self._new_files = []  # stop without a running take_start (e.g. stuck LIVECOMP): drop stale events
+        self._hold_add(1)  # pause live view so frames do not collide with the stop command or file events
+        t_stop = time.monotonic()
+        t_rel = t_events = None
         try:
             if self._is_bulb():
                 self._shutter(OP_RELEASE)
             else:
                 self._pulse()
+            t_rel = time.monotonic() - t_stop
             if self._direct_wait:
                 # no card: noise reduction takes about as long as the exposure, then the camera offers the picture
                 t0 = time.monotonic()
                 wait = max(SHOT_TIMEOUT, (t0 - t_start if t_start else 0.0) * 1.2 + 15.0)
-                self._hold_add(1)
-                try:
-                    self._events(wait, "quiet")
-                    self._direct_store(t0 + wait)
-                finally:
-                    self._hold_add(-1)
+                self._events(wait, "quiet")
+                self._direct_store(t0 + wait)
             else:
-                self._events(TAKE_STOP_EVENTS)
+                # noise reduction after the exposure takes about as long as the exposure: the card announces
+                # the file only afterwards (camera test 2026-12-06: 2 s BULB and 4 s LIVE TIME missed a 2 s window)
+                nr = TAKE_STOP_NR_BASE + min((time.monotonic() - t_start) * 1.2, TAKE_STOP_NR_MAX) if t_start else 0.0
+                self._events(TAKE_STOP_EVENTS + nr, "quiet")
+                t_events = time.monotonic() - t_stop
+                if self._new_files:
+                    self._events(SECOND_FORMAT_WAIT)  # second format (ORF or JPG) follows shortly after
         finally:
+            self._hold_add(-1)
+            if t_rel is not None:
+                print("USB long stop: release %.1f s, file events %s, done %.1f s (exposure %.1f s)" % (
+                    t_rel, "%.1f s" % t_events if t_events is not None else "-", time.monotonic() - t_stop,
+                    time.monotonic() - t_start if t_start else 0.0), flush=True)
             self._direct_wait = False
             self.shooting = False
             # noise reduction after a long exposure takes about as long as the exposure and ends with

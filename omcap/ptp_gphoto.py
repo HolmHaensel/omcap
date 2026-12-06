@@ -520,6 +520,11 @@ class Camera:
         if not self._index.loaded:
             self._index.load(self._cam())
 
+    @_wrap
+    def refresh_index(self):
+        """Re-read object handles from the camera so new or erased card files show up (existing handles stay cached)."""
+        self._index.load(self._cam())
+
     def _handle(self, folder, name):
         self._ensure_index()
         h = self._index.find(folder.rstrip("/") + "/" + name)

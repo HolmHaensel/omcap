@@ -2252,10 +2252,17 @@ class Handler(BaseHTTPRequestHandler):
                 if q.get("newest") == "1" and conn_type == "wifi":
                     return self._send(wifi_images_newest())
                 root = q.get("dir", "/DCIM")
+                if root == "/DCIM" and conn_type == "usb" and hasattr(cam, "refresh_images"):
+                    cam.refresh_images()
                 imgs = cam.images(root)
-                imgs.sort(key=lambda e: (e["date"], e["time"]), reverse=True)
+                imgs.sort(key=lambda e: (e["date"], e["time"], e.get("dir", ""),
+                                         dcf_number(e.get("name", "")), e["path"]), reverse=True)
                 if root == "/DCIM":  # only the whole card replaces the saved list
                     card_cache(conn_type, imgs)
+                    if conn_type == "usb" and not state.get("last_shot_jpeg"):
+                        newest = next((e["path"] for e in imgs if e["path"].lower().endswith((".jpg", ".jpeg"))), None)
+                        if newest:
+                            state["last_shot"] = newest
                 return self._send(imgs)
             if u.path == "/api/shareorder":
                 if conn_type != "wifi":
@@ -2623,14 +2630,36 @@ class Handler(BaseHTTPRequestHandler):
                 cam.take_start(b.get("exposuremin"), b.get("upperlimit"))
                 state["take"] = time.time()
             else:
+                if state.get("take_stopping"):  # a second stop during the noise reduction wait would press again and may restart the exposure
+                    return {"stopping": True}
+                state["take_stopping"] = True
                 try:
                     cam.take_stop()
                 finally:
                     state["take"] = None
+                    state["take_stopping"] = False
+                invalidate_device()  # card space has changed
                 if conn_type == "usb":
+                    t_card = time.monotonic()
                     cam.refresh_card()
+                    print("USB long stop: card state %.1f s" % (time.monotonic() - t_card), flush=True)
+                    new = cam.take_new_files() if hasattr(cam, "take_new_files") else []
+                    if new:
+                        remember_shot(new)
+                        if state["transfer"] == "both":
+                            state["transfer_error"] = None
+                            try:
+                                for p in jpg_last(new):
+                                    save_capture(p)
+                            except (CameraError, OSError) as e:
+                                state["transfer_error"] = str(e)
                     saved = cam.take_direct_files()  # no card: saved straight to the computer (REQ-F61)
-                    return {"saved": saved} if saved else None
+                    out = {}
+                    if saved:
+                        out["saved"] = saved
+                    if new:
+                        out["new_files"] = new
+                    return out or None
         elif path == "/api/movie" and conn_type == "usb":
             # USB: the movie button records in every shooting mode (manual p.26), no mode switch
             # the REC button toggles: never press it for Stop when the app did not start a recording
