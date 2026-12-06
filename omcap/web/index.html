@@ -297,6 +297,21 @@ dialog h2{margin-top:12px}
 #galBody{flex:1;overflow:auto;padding:8px;min-height:0;touch-action:pan-x pan-y} /* pinch changes the grid size, not the page */
 .galbar .seg button{width:auto;padding:0 12px;height:34px}
 .galbar .tog{height:34px}
+/* Save to computer + Open with in one control: the arrow only appears where an editor can be opened (local page) */
+#vSaveGrp{position:relative;display:inline-flex}
+#vSaveGrp #vMore{display:none;width:auto;min-width:0;padding:0 8px;margin-left:-1px;border-top-left-radius:0;border-bottom-left-radius:0}
+#vSaveGrp:has(#vWs:not([hidden])) #vMore{display:inline-block}
+#vSaveGrp:has(#vWs:not([hidden])) #vGet{border-top-right-radius:0;border-bottom-right-radius:0}
+#vMenu{position:absolute;top:100%;left:0;z-index:30;margin-top:4px;padding:6px;display:flex;flex-direction:column;gap:6px;min-width:100%;background:var(--panel,#1c1c1e);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+#vMenu[hidden]{display:none}
+/* Live view bar: rarely used display aids and the extra windows sit behind two small menus */
+.lvdet{position:relative;display:inline-block}
+.lvdet>summary{list-style:none;cursor:pointer;height:34px;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
+.lvdet>summary::-webkit-details-marker{display:none}
+.lvdet>summary::after{content:"\25BE";margin-left:6px;opacity:.7}
+.lvdet[open]>summary{border-color:var(--acc)}
+.lvdetbody{position:absolute;bottom:100%;left:0;z-index:30;margin-bottom:4px;padding:8px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.4);white-space:nowrap}
+#vMenu button,#vMenu select{white-space:nowrap}
 .dayh{margin:var(--s4) 0 var(--s2);font-size:var(--fs-label);font-weight:600;color:var(--muted);letter-spacing:.3px;display:flex;gap:var(--s2);align-items:baseline}
 .dayh:first-child{margin-top:0}
 .tile .bd{position:absolute;right:6px;top:6px;padding:1px 7px;border-radius:var(--r-pill);background:var(--overlay);font-size:11px;font-family:var(--font-value)}
@@ -531,15 +546,19 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <label class="tog"><span data-i18n="lv.grid">Displayed Grid</span> <select id="gridType"><option value="" data-i18n="lv.gridOff">Off</option><option value="thirds" data-i18n="lv.gridThirds">Rule of thirds</option><option value="cross" data-i18n="lv.gridCross">Crosshair</option><option value="mesh" data-i18n="lv.gridMesh">Grid</option></select></label>
       <label class="gridAdj" hidden>X <input type="range" id="gridX" min="-50" max="50" value="0"></label>
       <label class="gridAdj" hidden>Y <input type="range" id="gridY" min="-50" max="50" value="0"></label>
+      <details class="lvdet" id="lvAids"><summary data-i18n="lv.aids">Display aids</summary><div class="lvdetbody">
       <label class="tog"><input type="checkbox" id="aidHist"> <span data-i18n="lv.hist">Histogram</span></label>
       <label class="tog"><input type="checkbox" id="aidRgb"> <span data-i18n="lv.histRgb">RGB</span></label>
       <label class="tog"><input type="checkbox" id="aidClip"> <span data-i18n="lv.clip">Highlight&amp;Shadow</span></label>
       <label class="tog"><input type="checkbox" id="aidPeak"> <span data-i18n="lv.peak">Peaking</span></label>
       <label class="tog"><span data-i18n="lv.peakColor">Peaking Settings</span> <select id="aidPeakCol"><option value="white" data-i18n="lv.peakWhite">White</option><option value="black" data-i18n="lv.peakBlack">Black</option><option value="red" data-i18n="lv.peakRed">Red</option><option value="yellow" data-i18n="lv.peakYellow">Yellow</option></select></label>
+      </div></details>
     </span>
     <span class="sp"></span>
-    <button id="popLive" data-i18n="lv.second">Second monitor</button>
-    <button id="popCam" data-i18n="lv.webcam">Webcam (OBS)</button>
+    <details class="lvdet" id="lvOut"><summary data-i18n="lv.outputs">More views</summary><div class="lvdetbody">
+      <button id="popLive" data-i18n="lv.second">Second monitor</button>
+      <button id="popCam" data-i18n="lv.webcam">Webcam (OBS)</button>
+    </div></details>
     <button class="w" id="lvStart" data-i18n="lv.start">Start live view</button>
     <button id="lvStop" data-i18n="lv.stop">Stop live view</button>
   </div>
@@ -710,7 +729,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <span class="sp"></span>
     <button id="vInfoBtn" data-i18n-title="info.title"></button>
     <button id="vFit" data-i18n="view.fit">Fit</button>
-    <button id="vGet" data-i18n="card.saveToMac">Save to computer</button><button id="vHsl" data-i18n="hsl.btn">HSL</button><button id="vAi" data-i18n="ai.btn">AI Denoise</button><button id="vWs" hidden>Open in OM Workspace</button><select id="vWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select><button id="vOvl" hidden data-i18n="card.overlay">Overlay</button><button id="vClose" data-i18n="card.close">Close</button>
+    <span id="vSaveGrp"><button id="vGet" data-i18n="card.saveToMac">Save to computer</button><button id="vMore" type="button" aria-haspopup="true" aria-expanded="false" data-i18n-aria="view.openWith" aria-label="Choose program to open with">&#9662;</button><span id="vMenu" hidden><button id="vWs" hidden>Open in OM Workspace</button><select id="vWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select></span></span><button id="vHsl" data-i18n="hsl.btn">HSL</button><button id="vAi" data-i18n="ai.btn">AI Denoise</button><button id="vOvl" hidden data-i18n="card.overlay">Overlay</button><button id="vClose" data-i18n="card.close">Close</button>
   </div>
   <div id="vBody">
     <div id="vImgBox">
@@ -742,7 +761,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <div class="hsl-top" role="toolbar" data-i18n-aria="hsl.toolbar" aria-label="Preview tools">
         <button type="button" id="hslUndo" data-i18n-aria="hsl.undo" aria-label="Undo" disabled>&#8630;</button>
         <button type="button" id="hslRedo" data-i18n-aria="hsl.redo" aria-label="Redo" disabled>&#8631;</button>
-        <button type="button" id="hslEye" aria-pressed="false" data-i18n="hsl.pick">Pick color</button>
+        <button type="button" id="hslEye" aria-pressed="false" data-i18n="hsl.pick" hidden>Pick color</button>
         <label id="hslBrightWrap" class="mut" hidden><input type="checkbox" id="hslBright"> <span data-i18n="hsl.bright">Brightness like camera JPG</span></label>
       </div>
       <div class="hsl-tabs" role="tablist">
@@ -938,9 +957,9 @@ const I18N={en:{
   "card.eraseFail": "{n} pictures could not be erased (protected?)",
   "card.eraseFail1": "1 picture could not be erased (protected?)",
   "card.saveSelDone": "{n} shots saved on the computer",
-  "info.image": "Image only",
-  "info.simple": "Simplified display",
-  "info.overall": "Overall display",
+  "info.image": "Info off",
+  "info.simple": "Info minimal",
+  "info.overall": "Info on",
   "info.title": "Picture information (INFO button on the camera)",
   "view.fit": "Fit",
   "view.full": "100 %",
@@ -1040,6 +1059,8 @@ const I18N={en:{
   "lv.fps": " · {fps} fps",
   "lv.gphoto2": " · libgphoto2",
   "lv.hist": "Histogram",
+  "lv.aids": "Display aids",
+  "lv.outputs": "More views",
   "lv.histRgb": "RGB",
   "lv.clip": "Highlight&Shadow",
   "lv.peak": "Peaking",
@@ -2762,6 +2783,9 @@ function hslUpdateHistBtns(){
 }
 function hslTab(i){
   [0,1].forEach(j=>{$('#hslTab'+j).setAttribute('aria-selected',i===j);$('#hslPane'+j).hidden=i!==j});
+  // Pick color only matters on the Color tab (wheel); leaving it also ends the pick mode
+  $('#hslEye').hidden=i!==1;
+  if(i!==1&&hslEye){hslEye=false;$('#hslEye').setAttribute('aria-pressed',false);$('#vImgBox').classList.remove('pick')}
 }
 [0,1].forEach(i=>$('#hslTab'+i).onclick=()=>hslTab(i));
 
@@ -3204,6 +3228,14 @@ async function changeOpenApp(sel){
   catch(e){openAppId=prev;syncOpenAppsUi();local();vReport(e.message)}
 }
 $('#vWsApp').onchange=()=>$('#vWsApp').value&&changeOpenApp($('#vWsApp'));
+/* Save / Open with menu in the viewer bar: the arrow opens the editor choice, a click elsewhere, Escape or choosing closes it */
+document.addEventListener('click',e=>{document.querySelectorAll('.lvdet[open]').forEach(d=>{if(!d.contains(e.target))d.open=false})});
+function vMenuShow(on){$('#vMenu').hidden=!on;$('#vMore').setAttribute('aria-expanded',on)}
+$('#vMore').onclick=e=>{e.stopPropagation();vMenuShow($('#vMenu').hidden)};
+$('#vMenu').onclick=e=>{if(e.target.id==='vWs')vMenuShow(false)};
+$('#vWsApp').addEventListener('change',()=>vMenuShow(false));
+document.addEventListener('click',e=>{if(!e.target.closest('#vSaveGrp'))vMenuShow(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#vMenu').hidden){vMenuShow(false);e.stopPropagation()}},true); // Escape closes the menu first, not the viewer
 $('#localWsApp').onchange=()=>$('#localWsApp').value&&changeOpenApp($('#localWsApp'));
 $('#vWs').onclick=async()=>{
   const s=vList[vIdx];
