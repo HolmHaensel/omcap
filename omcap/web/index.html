@@ -304,6 +304,11 @@ dialog h2{margin-top:12px}
 #vSaveGrp:has(#vWs:not([hidden])) #vGet{border-top-right-radius:0;border-bottom-right-radius:0}
 #vMenu{position:absolute;top:100%;left:0;z-index:30;margin-top:4px;padding:6px;display:flex;flex-direction:column;gap:6px;min-width:100%;background:var(--panel,#1c1c1e);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
 #vMenu[hidden]{display:none}
+/* No Save button (picture only on the computer): the open-with entries sit in the bar directly, no menu */
+#vSaveGrp:has(#vGet[hidden]) #vMore{display:none!important}
+#vSaveGrp:has(#vGet[hidden]) #vMenu,#vSaveGrp:has(#vGet[hidden]) #vMenu[hidden]{position:static;display:inline-flex!important;flex-direction:row;align-items:center;margin:0;padding:0;border:0;box-shadow:none;background:none;min-width:0}
+/* Phones: the toolbar scrolls sideways and clips floating menus, so the live view menus open as a sheet in the upper half (the shutter bar sits at the bottom) */
+@media (max-width:599px){.lvdet[open]>.lvdetbody{position:fixed;left:12px;right:12px;top:12vh;bottom:auto;margin:0;max-height:55vh;overflow:auto;z-index:60}}
 /* Live view bar: rarely used display aids and the extra windows sit behind two small menus */
 .lvdet{position:relative;display:inline-block}
 .lvdet>summary{list-style:none;cursor:pointer;height:34px;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg)}
@@ -729,7 +734,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <span class="sp"></span>
     <button id="vInfoBtn" data-i18n-title="info.title"></button>
     <button id="vFit" data-i18n="view.fit">Fit</button>
-    <span id="vSaveGrp"><button id="vGet" data-i18n="card.saveToMac">Save to computer</button><button id="vMore" type="button" aria-haspopup="true" aria-expanded="false" data-i18n-aria="view.openWith" aria-label="Choose program to open with">&#9662;</button><span id="vMenu" hidden><button id="vWs" hidden>Open in OM Workspace</button><select id="vWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select></span></span><button id="vHsl" data-i18n="hsl.btn">HSL</button><button id="vAi" data-i18n="ai.btn">AI Denoise</button><button id="vOvl" hidden data-i18n="card.overlay">Overlay</button><button id="vClose" data-i18n="card.close">Close</button>
+    <span id="vSaveGrp"><button id="vGet" data-i18n="card.saveToMac">Save to computer</button><button id="vMore" type="button" aria-haspopup="true" aria-expanded="false" data-i18n-aria="view.moreSave" aria-label="More save options">&#9662;</button><span id="vMenu" hidden><button id="vWs" hidden>Open in OM Workspace</button><select id="vWsApp" hidden data-i18n-aria="view.openWith" aria-label="Choose program to open with"></select></span></span><button id="vHsl" data-i18n="hsl.btn">HSL</button><button id="vAi" data-i18n="ai.btn">AI Denoise</button><button id="vOvl" hidden data-i18n="card.overlay">Overlay</button><button id="vClose" data-i18n="card.close">Close</button>
   </div>
   <div id="vBody">
     <div id="vImgBox">
@@ -1305,6 +1310,7 @@ const I18N={en:{
   "local.ws": "OM Workspace",
   "view.openIn": "Open in {app}",
   "view.openWith": "Choose program to open with",
+  "view.moreSave": "More save options",
   "msg.openedIn": "Opened in {app}",
   "hsl.btn": "HSL",
   "hsl.title": "Looks & HSL",
@@ -3228,14 +3234,18 @@ async function changeOpenApp(sel){
   catch(e){openAppId=prev;syncOpenAppsUi();local();vReport(e.message)}
 }
 $('#vWsApp').onchange=()=>$('#vWsApp').value&&changeOpenApp($('#vWsApp'));
-/* Save / Open with menu in the viewer bar: the arrow opens the editor choice, a click elsewhere, Escape or choosing closes it */
-document.addEventListener('click',e=>{document.querySelectorAll('.lvdet[open]').forEach(d=>{if(!d.contains(e.target))d.open=false})});
-function vMenuShow(on){$('#vMenu').hidden=!on;$('#vMore').setAttribute('aria-expanded',on)}
+/* Menus in the bars (viewer Save/Open with, live view aids and views): click elsewhere or Escape closes; Escape closes the menu first, not the viewer */
+function vMenuShow(on){const was=!$('#vMenu').hidden;$('#vMenu').hidden=!on;$('#vMore').setAttribute('aria-expanded',on);if(!on&&was)$('#vMore').focus()}
+$('#vWsApp').addEventListener('change',()=>vMenuShow(false));
 $('#vMore').onclick=e=>{e.stopPropagation();vMenuShow($('#vMenu').hidden)};
 $('#vMenu').onclick=e=>{if(e.target.id==='vWs')vMenuShow(false)};
-$('#vWsApp').addEventListener('change',()=>vMenuShow(false));
-document.addEventListener('click',e=>{if(!e.target.closest('#vSaveGrp'))vMenuShow(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#vMenu').hidden){vMenuShow(false);e.stopPropagation()}},true); // Escape closes the menu first, not the viewer
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#vSaveGrp'))vMenuShow(false);
+  document.querySelectorAll('.lvdet[open]').forEach(d=>{if(!d.contains(e.target))d.open=false})});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  const open=[...document.querySelectorAll('.lvdet[open]')];
+  if(!$('#vMenu').hidden||open.length){vMenuShow(false);open.forEach(d=>d.open=false);e.stopPropagation()}},true);
 $('#localWsApp').onchange=()=>$('#localWsApp').value&&changeOpenApp($('#localWsApp'));
 $('#vWs').onclick=async()=>{
   const s=vList[vIdx];
