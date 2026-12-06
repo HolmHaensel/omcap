@@ -44,7 +44,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Self-timer (Off, 2 s, 12 s, cancel while it runs) | ✅ | ✅ | |
 | New picture in the corner and in the Index display right after the shot | ✅ | ✅ | Wi-Fi about 8 s (7 s of it is the camera's shot), USB 5–6 s after the click |
 | The corner picture fades out after 6 s | 🟡 | 🟡 | still clickable after the fade (`#lastShot`); opens the single-frame view; no card, USB, 2026-12-06 after self-timer and BULB |
-| M mode quick select: BULB, LIVE TIME, LIVECOMP | ✅ | ✅ | |
+| M mode quick select: BULB, LIVE TIME, LIVECOMP | ✅ | 🟡 | Wi-Fi 2026-12-06 (with card): BULB and LIVE TIME save to the card; LIVECOMP starts and stops but no file arrives |
 | Movie: Start/Stop recording, movie shooting mode P/A/S/M | ✅ | ✅ | Wi-Fi: the app switches to Movie mode and back (MCP does not: Movie mode must be set first) (movie record mode cannot be changed over Wi-Fi); USB works like the REC button (not in PHOTO STORY and some SCN modes); movie settings over USB not built; needs a card: REC hidden over USB without one |
 | Time lapse, AE BKT | 🟡 | ✅ | |
 | Switch "Copy to computer" (the camera always writes to the card); save folder and file names | ✅ | ✅ | USB-tested 2026-11-22 (card: copy; no card: direct store; card change). A click into the Folder field opens the system folder dialog (on the computer only; a phone over `--lan` types the path; Windows/Linux untried, REQ-F62). USB without a card: no switch, note "No card: photos go to the computer". Wi-Fi: always the switch (the camera always needs a card). Files stored without a card are named `E-M1_<time>`: the prefix scheme applies, "datetime" adds nothing, the original name does not exist |
