@@ -70,7 +70,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 |---|---|---|---|
 | Index display, Calendar display, single-frame view, save to computer | ✅ | ✅ | |
 | Card list saved on the computer, shown at once when you connect | ✅ | ✅ | |
-| Shooting data (Overall display), line on thumbnails | ✅ | ✅ | |
+| Shooting data (Overall display = "Info on" on the viewer's info button), line on thumbnails | ✅ | ✅ | |
 | Focus distance and depth of field of a shot (Overall display; an app addition, the camera's own info display (E-M1 manual p.62) has no such rows; from the file's MakerNote, near/far limit with c = 0.015 mm; at infinity the near limit is the hyperfocal distance) | 🟡 | ✅ | USB: camera-tested in the app 2026-11-29 (user: all rows there); Wi-Fi not tried (same file read, same code); offline-tested on cached previews (Lumix 14-140); no value when the lens records no distance; Olympus and manual lenses not checked |
 | Pinch zoom and swipe between pictures (phone, trackpad, Magic Mouse, Shift + wheel) | ✅ | 🟡 | same page code; not tried separately over USB |
 | Open with external photo editor (OM Workspace default on install, free choice of installed editors, remembered workflow; computer only, REQ-F17, REQ-F57) | 🟡 | 🟡 | OM Workspace (`REQ-F17`) USB-tested; multi-editor picker, remembered workflow and editor list (`REQ-F57`) offline-tested only |

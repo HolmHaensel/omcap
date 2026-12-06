@@ -278,7 +278,7 @@ Start the app with `--lan` (for example `.venv/bin/em1-capture --allow-write --l
 
 Works over Wi-Fi and USB. Start the app, connect and press **Start live view** (the live view must keep running). Then:
 
-1. Press **Webcam (OBS)** next to **Second monitor**. It opens the webcam view and copies its link. In OBS add a
+1. Open **More views ▾** and press **Webcam (OBS)** next to **Second monitor**. It opens the webcam view and copies its link. In OBS add a
    **Browser Source** with `http://127.0.0.1:8765/?view=webcam` (optional letterbox size:
    `?view=webcam&w=1280&h=720`, with the same width and height in the source).
 2. In OBS press **Start Virtual Camera**; Zoom, Teams and browsers then list "OBS Virtual Camera".
