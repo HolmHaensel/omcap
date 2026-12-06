@@ -1391,7 +1391,6 @@ const I18N={en:{
   "ai.close": "Close",
   "ai.working": "Processing full resolution ...",
   "ai.previewing": "Updating preview ...",
-  "ai.cropNeedsFile": "Needs the file on this computer: save the shot first (Save to computer).",
   "ai.waitPic": "Waiting for the picture to load ...",
   "ai.modelsGet": "Download models",
   "ai.modelsStop": "Cancel",
@@ -2614,16 +2613,39 @@ $('#vImg').onload=()=>{
   if(!$('#vHslPanel').hidden&&!hslFile&&!hslBusy&&vImgQuality!=='loading'){hslRenderThumbs();hslSchedulePreview()}
   if(!$('#vAiPanel').hidden&&!aiFile)aiSchedulePreview();
 };
+function vFullScale(){
+  const im=$('#vImg'), b=$('#vImgBox').getBoundingClientRect();
+  if(!im.naturalWidth||!im.naturalHeight||!b.width||!b.height) return 2.5;
+  const fit=Math.min(b.width/im.naturalWidth,b.height/im.naturalHeight);
+  return Math.max(2,Math.min(6,fit>0?(1/fit):2.5));
+}
+function vFitSync(){
+  const b=$('#vFit');
+  b.disabled=false; b.title='';
+  let full;
+  if(!$('#vAiPanel').hidden&&aiFile) full=aiCropOn;
+  else if(!$('#vHslPanel').hidden||!$('#vAiPanel').hidden) full=Math.abs(vZoom.s-vFullScale())<0.05; // "100 %" only at the synced zoom step
+  else full=$('#vImgBox').classList.contains('full');
+  b.textContent=tr(full?'view.full':'view.fit');
+}
 $('#vFit').onclick=()=>{
-  // AI panel open: Fit / 100 % switches the preview between the whole picture and a 100 % crop of the file (needs the file on the computer)
-  if(!$('#vAiPanel').hidden&&aiFile){aiCropOn=!aiCropOn;aiFitSync();aiSchedulePreview();return}
-  vZoomReset();const b=$('#vImgBox');b.classList.toggle('full');$('#vFit').textContent=tr(b.classList.contains('full')?'view.full':'view.fit')};
+  // AI panel open with local file: Fit / 100 % switches the preview between the whole picture and a 100 % crop of the file
+  if(!$('#vAiPanel').hidden&&aiFile){aiCropOn=!aiCropOn;vZoomReset();vFitSync();aiSchedulePreview();return}
+  // HSL or card-only AI compare: zoom both before/after layers together so the comparison divider stays visible
+  if(!$('#vHslPanel').hidden||!$('#vAiPanel').hidden){
+    $('#vImgBox').classList.remove('full');
+    if(vZoom.s>1.001) vZoomReset();
+    else vZoomTo(vFullScale(),0,0);
+    vFitSync();
+    return;
+  }
+  vZoomReset();const b=$('#vImgBox');b.classList.toggle('full');vFitSync()};
 /* Pinch to zoom in the single-frame view (phone), pan with one finger while zoomed, double tap 1x / 2.5x,
    mouse wheel on the computer (user 2026-11-14). Only in the fitted view; "Fit" (1:1) keeps scrolling. */
 const vZoom={s:1,x:0,y:0}, vPtrs=new Map();
 let vGest=null, vTapAt=0, vTapPos=null;
 function vSetTransform(tr,tx){for(const im of [$('#vImg'),$('#vImgAfter'),$('#vAiAfter'),$('#vAiBefore')]){if(tr!=null)im.style.transition=tr;im.style.transform=tx}}
-function vZoomApply(){vSetTransform(null,vZoom.s>1.001?`translate(${vZoom.x}px,${vZoom.y}px) scale(${vZoom.s})`:'')}
+function vZoomApply(){vSetTransform(null,vZoom.s>1.001?`translate(${vZoom.x}px,${vZoom.y}px) scale(${vZoom.s})`:'');if(!$('#vHslPanel').hidden||(!$('#vAiPanel').hidden&&!aiFile))vFitSync()}
 function vZoomReset(){vZoom.s=1;vZoom.x=0;vZoom.y=0;vGest=null;vPtrs.clear();vZoomApply()}
 function vZoomClamp(){
   const b=$('#vImgBox').getBoundingClientRect(), mx=b.width*(vZoom.s-1)/2, my=b.height*(vZoom.s-1)/2;
@@ -2936,6 +2958,7 @@ function hslClose(){
   $('#hslMsg').textContent='';
   vHslClearCmp();
   hslThumbUrls.forEach(u=>URL.revokeObjectURL(u)); hslThumbUrls=[];
+  vZoomReset(); vFitSync();
 }
 function hslSchedulePreview(){
   clearTimeout(hslPrevTimer);
@@ -2957,7 +2980,7 @@ function hslSchedulePreview(){
       if(token!==vToken||$('#viewer').hidden||$('#vHslPanel').hidden||hslPrevCtrl!==ctrl){URL.revokeObjectURL(url);return}
       if(hslAftUrl) URL.revokeObjectURL(hslAftUrl);
       hslAftUrl=url;
-      $('#vImgBox').classList.remove('full'); $('#vFit').textContent=tr('view.fit');
+      $('#vImgBox').classList.remove('full'); vFitSync();
       $('#vImgAfter').src=url;
       $('#vHslCmp').hidden=false;
       if(!hslFile&&vImgQuality==='thumb'){$('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.previewThumb')}
@@ -3140,8 +3163,10 @@ async function hslSyncShot(token,resetLook=false){
 }
 async function hslOpen(){
   if(!$('#vAiPanel').hidden) aiClose();
+  $('#vImgBox').classList.remove('full');
   $('#vHslPanel').hidden=false;
   $('#vHsl').classList.add('on');
+  vFitSync();
   hslTab(0);
   await hslSyncShot(vToken,true);
 }
@@ -3167,7 +3192,7 @@ $('#hslApply').onclick=async()=>{
     if(token!==vToken||$('#viewer').hidden||$('#vHslPanel').hidden) return;
     m.textContent=tr('hsl.done',{name:j.name+(j.tiff?', '+j.tiff:'')});
     const t='?t='+Date.now();
-    $('#vImgBox').classList.remove('full'); $('#vFit').textContent=tr('view.fit');
+    $('#vImgBox').classList.remove('full'); vFitSync();
     if(hslAftUrl){URL.revokeObjectURL(hslAftUrl);hslAftUrl=null}
     if(!hslIsRaw) $('#vImg').src='/captures/'+encodeURIComponent(file)+t;
     $('#vImgAfter').src='/out-hsl/'+encodeURIComponent(j.name)+t;
@@ -3285,11 +3310,12 @@ function aiClearCmp(){
   $('#vAiBefore').hidden=true; $('#vAiBefore').removeAttribute('src');
 }
 function aiClose(){
-  aiFile=null; aiCropOn=false; $('#vFit').disabled=false; $('#vFit').title=''; $('#vFit').textContent=tr('view.fit');
+  aiFile=null; aiCropOn=false;
   $('#vAiPanel').hidden=true;
   $('#vAi').classList.remove('on');
   $('#aiMsg').textContent='';
   aiClearCmp();
+  vZoomReset(); vFitSync();
 }
 function aiGrabImage(maxW){
   const im=$('#vImg'); if(!im.naturalWidth) return null;
@@ -3306,12 +3332,7 @@ async function aiFindLocal(s){
   const f=localFiles.find(f=>/\.orf$/i.test(f.local||f.name))||localFiles[0];
   return f?(f.local||f.name):null;
 }
-// While the AI panel is open the Fit / 100 % button drives the crop preview (a real 100 % view needs the file on the computer).
-function aiFitSync(){
-  const b=$('#vFit'); if($('#vAiPanel').hidden) return;
-  b.disabled=!aiFile; b.title=aiFile?'':tr('ai.cropNeedsFile');
-  b.textContent=tr(aiFile&&aiCropOn?'view.full':'view.fit');
-}
+// While the AI panel is open with a local file, Fit / 100 % drives the crop preview; otherwise synced zoom keeps the divider visible.
 let aiModelsTimer=0;
 const aiMb=b=>(b/1048576).toFixed(b<10485760?1:0);
 async function aiModelsLoad(){
@@ -3390,7 +3411,7 @@ function aiSchedulePreview(){
       }
       if(aiAftUrl) URL.revokeObjectURL(aiAftUrl);
       aiAftUrl=url;
-      $('#vImgBox').classList.remove('full'); aiFitSync();
+      $('#vImgBox').classList.remove('full'); vFitSync();
       $('#vAiAfter').src=url;
       $('#vAiCmp').hidden=false;
       $('#aiMsg').textContent=cropMode?tr('ai.cropNote'):'';
@@ -3409,15 +3430,17 @@ async function aiSyncShot(token){
   aiFile=await aiFindLocal(s);
   if(token!==vToken||$('#vAiPanel').hidden) return;
   if(aiFile){aiIsRaw=/\.(orf|dng|raw)$/i.test(aiFile); $('#aiTiffWrap').hidden=!aiIsRaw}
-  aiFitSync();
+  vFitSync();
   aiSchedulePreview();
 }
 function aiOpen(){
   if(!$('#vHslPanel').hidden) hslClose();
   const s=vList[vIdx];
   if(!s||!(s.files||[]).some(x=>/\.(jpe?g|orf)$/i.test(x.local||x.name))) return;
+  $('#vImgBox').classList.remove('full');
   $('#vAiPanel').hidden=false;
   $('#vAi').classList.add('on');
+  vFitSync();
   aiSyncShot(vToken);
 }
 $('#vAi').onclick=()=>{if($('#vAiPanel').hidden) aiOpen(); else aiClose()};

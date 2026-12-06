@@ -293,6 +293,17 @@ class TestAiAndHslMcp(unittest.TestCase):
         ):
             self.assertIn(token, html)
 
+    def test_fit_100_keeps_compare_slider_in_hsl_and_ai(self):
+        with open(HTML_PATH, encoding="utf-8") as f:
+            html = f.read()
+        for token in (
+            "function vFullScale()",
+            "function vFitSync()",
+            "vZoomTo(vFullScale(),0,0)",
+        ):
+            self.assertIn(token, html)
+        self.assertNotIn("ai.cropNeedsFile", html)  # key went away with the old aiFitSync
+
 
 class PreviewWithoutAi(unittest.TestCase):
     def test_preview_without_denoise_or_upscale_returns_plain_resized_picture(self):
