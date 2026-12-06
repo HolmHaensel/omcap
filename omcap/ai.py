@@ -45,7 +45,12 @@ def load_em1_noise_profile():
 
 
 def sigma_for_iso(iso, strength=0.75):
-    """Estimate DRUNet noise level sigma (0..255 scale) from E-M1 ISO profile and user strength (0..1)."""
+    """Estimate DRUNet noise level sigma (0..255 scale) from E-M1 ISO profile and user strength (0..1).
+
+    Note: ``em1_noise_profile.json`` was measured on unlifted linear RAW data, whereas ``_read_rgb``
+    lifts RAW files by ``RAW_EXP_SHIFT`` (2.5x). Measured on two E-M1 ORFs (ISO 800/1600) the lift raises sRGB
+    noise by ~1.5-2.0x; ISO 3200/6400 not yet measured.
+    """
     s = float(strength)
     if not math.isfinite(s):
         s = 0.5
@@ -158,6 +163,11 @@ def status(models_dir=None):
     }
 
 
+# Fixed RAW exposure gain for AI Denoise reads (~+1.32 EV, full highlight preservation),
+# offline-checked against E-M1 camera JPGs; avoids rawpy's scene-dependent auto-bright.
+RAW_EXP_SHIFT = 2.5
+
+
 def _read_rgb(path, half_size=False):
     """Load ORF (rawpy 16-bit sRGB) or JPG/PNG (Pillow EXIF-transposed) as float32 HxWx3 in [0, 1]."""
     ext = os.path.splitext(path)[1].lower()
@@ -165,7 +175,9 @@ def _read_rgb(path, half_size=False):
         import rawpy
         with rawpy.imread(path) as raw:
             rgb = raw.postprocess(
-                use_camera_wb=True, no_auto_bright=True, half_size=bool(half_size),
+                use_camera_wb=True, no_auto_bright=True,
+                exp_shift=RAW_EXP_SHIFT, exp_preserve_highlights=1.0,
+                half_size=bool(half_size),
                 output_bps=16, output_color=rawpy.ColorSpace.sRGB,
             )
         return rgb.astype(np.float32) / np.float32(65535.0), True

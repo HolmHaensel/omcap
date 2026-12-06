@@ -82,7 +82,7 @@ More in [Start and stop](#start-and-stop).
 | AF mode, metering, flash, record mode, aspect, stabilizer | – | ✅ |
 | Playback, shooting data, save to computer | ✅ | ✅ |
 | Open with external photo editor (OM Workspace default, remembered choice) | 🟡 | 🟡 (OM Workspace ✅) |
-| AI Denoise & Upscale (computer-side, E-M1 ISO profile, optional ONNX) | 🟡 | 🟡 |
+| AI Denoise & Upscale (computer-side, E-M1 ISO profile, optional ONNX) | n/a | n/a |
 | Erase pictures on the card | – | ✅ |
 | Shoot without a card, straight to the computer | – (needs a card) | ✅ |
 | Phone view, second monitor, webcam (OBS) | ✅ | ✅ |

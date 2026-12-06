@@ -106,6 +106,33 @@ class TestAiCore(unittest.TestCase):
         self.assertEqual(out.shape, rgb.shape)
         self.assertTrue(np.allclose(out, rgb, atol=1e-4))
 
+    def test_read_rgb_uses_fixed_raw_brightness_lift_without_auto_bright(self):
+        calls = []
+
+        class _FakeRaw:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def postprocess(self, **kw):
+                calls.append(kw)
+                return np.full((8, 10, 3), 32768, dtype=np.uint16)
+
+        fake_rawpy = mock.MagicMock()
+        fake_rawpy.ColorSpace.sRGB = "sRGB"
+        fake_rawpy.imread.return_value = _FakeRaw()
+        with mock.patch.dict("sys.modules", {"rawpy": fake_rawpy}):
+            rgb, is_raw = ai._read_rgb("PC060057.ORF", half_size=True)
+        self.assertTrue(is_raw)
+        self.assertEqual(rgb.shape, (8, 10, 3))
+        self.assertEqual(len(calls), 1)
+        kw = calls[0]
+        self.assertTrue(kw["no_auto_bright"])
+        self.assertEqual(kw["exp_shift"], 2.5)
+        self.assertTrue(kw["half_size"])
+
 
 @unittest.skipUnless(HAVE_PIL, "needs Pillow")
 class TestAiServer(unittest.TestCase):

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AI Denoise RAW read only (HSL path unchanged) uses a fixed gain 2.5× (+1.32 EV), offline-checked against the camera JPG, not camera-tested; the noise profile was measured unlifted, so sigma may under-predict lifted RAW noise at ISO 800/1600 (REQ-F58).
+- Looks & HSL: RAW **Brightness like camera JPG** follows and updates auto-HSL when enabled, otherwise keeps the saved user choice (offline-tested, REQ-I01).
 - UI tidy-up (layout only, no function changed, browser-checked without camera and camera-tested over USB 2026-12-06): Info button now reads Info on / Info minimal / Info off (camera terms Overall display / Simplified display / Image only, manual p.62); **Pick color** only on the Color tab of Looks & HSL; viewer bar: **Open in …** and the program choice sit behind a ▾ next to Save to computer; live view bar: Histogram, RGB, Highlight&Shadow, Peaking behind **Display aids ▾**, Second monitor and Webcam behind **More views ▾**.
 - MCP over USB without a card: `camera_shoot` shot (A), BULB about 2 s and `interval` 3 x 5 s (M) camera-tested 2026-12-06 (build main f7ba0b4, M.14-42mm); each saved JPG+ORF to the computer (REQ-F35, REQ-F61).
 - MCP `camera_shoot long_exposure` over Wi-Fi with a card, camera-tested 2026-12-06 (body 2, M): BULB and LIVE TIME save to the card, LIVECOMP starts and stops but saves no file (REQ-F35, REQ-F31).

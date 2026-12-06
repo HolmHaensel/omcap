@@ -767,7 +767,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
         <button type="button" id="hslUndo" data-i18n-aria="hsl.undo" aria-label="Undo" disabled>&#8630;</button>
         <button type="button" id="hslRedo" data-i18n-aria="hsl.redo" aria-label="Redo" disabled>&#8631;</button>
         <button type="button" id="hslEye" aria-pressed="false" data-i18n="hsl.pick" hidden>Pick color</button>
-        <label id="hslBrightWrap" class="mut" hidden><input type="checkbox" id="hslBright"> <span data-i18n="hsl.bright">Brightness like camera JPG</span></label>
+        <label id="hslBrightWrap" class="mut" data-i18n-title="hsl.brightTip" hidden><input type="checkbox" id="hslBright"> <span data-i18n="hsl.bright">Brightness like camera JPG</span></label>
       </div>
       <div class="hsl-tabs" role="tablist">
         <button type="button" role="tab" id="hslTab0" aria-selected="true" data-i18n="hsl.tabLooks">Looks</button>
@@ -1334,6 +1334,7 @@ const I18N={en:{
   "hsl.redo": "Redo",
   "hsl.pick": "Pick color",
   "hsl.bright": "Brightness like camera JPG",
+  "hsl.brightTip": "Applies to automatic development too",
   "hsl.tabLooks": "Looks",
   "hsl.tabColour": "Color",
   "hsl.lookLabel": "Look",
@@ -2749,6 +2750,7 @@ function hslNormSectors(sec){
 let hslData={looks:[],my_looks:[],slots:[hslNeutral(),hslNeutral(),hslNeutral()]};
 // RAW looks are hard to judge on the dark neutral development: "Brightness like camera JPG" is on unless the user turned it off
 function hslBrightPref(){try{return localStorage.getItem('omcap.hslBright')!=='0'}catch{return true}}
+function hslBrightInit(){return hslAutoCfg.enabled?!!hslAutoCfg.auto_bright:hslBrightPref()}
 let hslAutoCfg={enabled:false,preset:'Neutral',intensity:1,auto_bright:false};
 let hslFile=null,hslIsRaw=false,hslSel=0,hslAll=false,hslEye=false,hslBusy=false;
 let hslSt={id:'Neutral',name:'Neutral',sectors:hslNeutral(),k:1};
@@ -3021,7 +3023,11 @@ function hslRefresh(updatePreview){
   if(updatePreview) hslSchedulePreview();
 }
 
-$('#hslBright').onchange=()=>{try{localStorage.setItem('omcap.hslBright',$('#hslBright').checked?'1':'0')}catch{}hslLoadBefore();hslSchedulePreview();hslRenderThumbs()};
+$('#hslBright').onchange=()=>{
+  if(hslAutoCfg.enabled){hslAutoCfg.auto_bright=$('#hslBright').checked;hslAutoSend()}
+  else{try{localStorage.setItem('omcap.hslBright',$('#hslBright').checked?'1':'0')}catch{}}
+  hslLoadBefore();hslSchedulePreview();hslRenderThumbs();
+};
 $('#hslAutoInDlg').onchange=()=>{
   if($('#hslAutoInDlg').checked){
     const named=hslSt.id!=null?hslAllLooks().find(l=>l.id===hslSt.id):null;
@@ -3110,7 +3116,7 @@ async function hslSyncShot(token,resetLook=false){
   $('#hslName').textContent=s.name; $('#hslMsg').className='mut'; $('#hslMsg').textContent='';
   $('#hslSaveRow').hidden=true;
   $('#hslBrightWrap').hidden=!hslIsRaw; $('#hslTiffWrap').hidden=!hslIsRaw;
-  $('#hslBright').checked=hslIsRaw&&(hslAutoCfg.auto_bright||hslBrightPref()); $('#hslTiff').checked=false;
+  $('#hslBright').checked=hslIsRaw&&hslBrightInit(); $('#hslTiff').checked=false;
   $('#hslAutoInDlg').checked=$('#hslAuto').checked;
   hslEye=false; $('#hslEye').setAttribute('aria-pressed',false); $('#vImgBox').classList.remove('pick');
   try{
@@ -3126,7 +3132,7 @@ async function hslSyncShot(token,resetLook=false){
     const name=await hslFindLocal(s);
     if(token!==vToken||$('#viewer').hidden||$('#vHslPanel').hidden) return;
     hslFile=name;
-    if(name){const was=hslIsRaw; hslIsRaw=/\.(orf|dng|raw)$/i.test(name); if(hslIsRaw&&!was) $('#hslBright').checked=hslAutoCfg.auto_bright||hslBrightPref(); $('#hslName').textContent=name; $('#hslBrightWrap').hidden=!hslIsRaw; $('#hslTiffWrap').hidden=!hslIsRaw}
+    if(name){const was=hslIsRaw; hslIsRaw=/\.(orf|dng|raw)$/i.test(name); if(hslIsRaw&&!was) $('#hslBright').checked=hslBrightInit(); $('#hslName').textContent=name; $('#hslBrightWrap').hidden=!hslIsRaw; $('#hslTiffWrap').hidden=!hslIsRaw}
     if(hslFile&&hslIsRaw) await hslLoadBefore();
     hslRenderThumbs();
     hslRefresh(true);
