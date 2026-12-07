@@ -844,7 +844,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       </div>
       <label class="ai-row" style="min-height:44px">
         <input type="checkbox" id="aiDenoise" checked>
-        <span data-i18n="ai.denoise">E-M1 ISO-profiled denoise</span>
+        <span data-i18n="ai.denoise">Denoise</span>
       </label>
       <div class="ai-row">
         <span class="mut" data-i18n="ai.strength">Strength</span>
@@ -1380,7 +1380,7 @@ const I18N={en:{
   "hsl.sector.lime": "lime",
   "ai.btn": "AI Denoise",
   "ai.title": "AI Denoise & Upscale",
-  "ai.denoise": "E-M1 ISO-profiled denoise",
+  "ai.denoise": "Denoise",
   "ai.strength": "Strength",
   "ai.scale": "Upscale",
   "ai.scale1": "1× (off)",
@@ -1394,7 +1394,7 @@ const I18N={en:{
   "ai.waitPic": "Waiting for the picture to load ...",
   "ai.modelsGet": "Download models",
   "ai.modelsStop": "Cancel",
-  "ai.modelsMissing": "A simple built-in method runs. For better quality download {n} model file(s), {mb} MB, from Hugging Face (open-source community exports, checked against a fixed SHA-256).",
+  "ai.modelsMissing": "Download {n} model file(s) for better quality, {mb} MB, from GitHub (darktable) and Hugging Face (open-source models, checked against a fixed SHA-256).",
   "ai.modelsLoading": "Downloading {name}: {pct} % ({done} of {total} MB)",
   "ai.modelsError": "Download failed: {err}",
   "ai.strengthPreset": "Strength preset",
@@ -3364,7 +3364,8 @@ async function aiLoadStatus(){
   aiModelsLoad();
   if(!aiStatusCache){try{aiStatusCache=await api('/api/ai/status')}catch{return}}
   const st=aiStatusCache;
-  const dn=st.denoise_engine==='drunet'?`DRUNet (${st.accelerator||'CPU'})`:tr('ai.fast');
+  const jpg=st.denoise_engine==='drunet'?`DRUNet (${st.accelerator||'CPU'})`:tr('ai.fast');
+  const dn=st.raw_engine?`ORF: RAW (CPU) · JPG: ${jpg}`:jpg;
   const up=st.upscale_engine==='onnx'?`ONNX (${st.accelerator||'CPU'})`:tr('ai.lanczos');
   $('#aiEngineInfo').textContent=`${dn} · ${up} · E-M1 ISO (${st.em1_iso_profiles||23})`;
 }
