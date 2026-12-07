@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 import numpy as np
 
@@ -30,11 +31,24 @@ class RawDenoiseTest(unittest.TestCase):
         self.assertEqual(out.shape, cfa.shape)
         self.assertLessEqual(int(np.abs(out.astype(int) - cfa.astype(int)).max()), 1)
 
-    def test_strength_zero_keeps_the_input(self):
-        cfa = self.mosaic(300, 400)
-        cfa[10, 10] = 4000
-        out = rawdn.denoise_mosaic(cfa, (1, 1), 255, 4095, fake_model, strength=0.0)
-        self.assertLessEqual(int(np.abs(out.astype(int) - cfa.astype(int)).max()), 1)
+    def test_broken_model_file_gives_a_clear_error(self):
+        if ai._ort_module() is None:
+            self.skipTest("onnxruntime not installed")
+        with tempfile.TemporaryDirectory() as d:
+            model = os.path.join(d, "rawnind_bayer.onnx")
+            with open(model, "wb") as f:
+                f.write(b"not a model")
+            with self.assertRaisesRegex(RuntimeError, "download the models again"):
+                rawdn._session(model)
+
+    def test_orf_uses_the_raw_path_and_skips_drunet(self):
+        picture = np.full((8, 10, 3), 0.5, np.float32)
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(ai, "_read_raw_denoised", return_value=picture), \
+                mock.patch.object(ai, "denoise_rgb", side_effect=AssertionError("DRUNet used")):
+            res = ai.process_image("x.orf", d, iso=1600)
+            self.assertEqual(res["denoise_engine"], "raw (CPU)")
+            ai.process_preview("x.orf", iso=1600)
 
     def test_download_keeps_only_the_wanted_file_from_the_zip(self):
         with tempfile.TemporaryDirectory() as d:

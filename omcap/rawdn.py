@@ -3,8 +3,9 @@
 Runs darktable's `rawdenoise-nind` Bayer model (UtNet2 trained on RawNIND,
 GPL-3.0, https://github.com/trougnouf/rawnind_jddc). Pre- and post-processing
 follow darktable 5.6.2 `src/common/ai/restore_raw_bayer.c` (GPL-3.0-or-later),
-rewritten in NumPy. One difference: the brightness is matched on the re-mosaiced
-data, so it stays like the input (``match="cfa"``).
+Copyright (C) 2026 darktable developers, rewritten in NumPy for this project.
+One difference: the brightness is matched on the re-mosaiced data, so it stays
+like the input (darktable matches on the three-channel output).
 
 Computer-side only, never contacts the camera.
 
@@ -37,7 +38,7 @@ def _weights(core, first, last):
     return w
 
 
-def denoise_mosaic(cfa, red_at, black, white, run, strength=1.0, match="cfa"):
+def denoise_mosaic(cfa, red_at, black, white, run):
     """Denoise a Bayer mosaic (HxW uint16).
 
     ``red_at`` is the (row, col) of the first red photosite, ``black`` the black
@@ -66,7 +67,7 @@ def denoise_mosaic(cfa, red_at, black, white, run, strength=1.0, match="cfa"):
             mosaic = np.empty((size, size), np.float32)
             for r, c, ch in RGGB:
                 mosaic[r::2, c::2] = out[ch, r::2, c::2]
-            ref = float(mosaic.mean() if match == "cfa" else out.mean())
+            ref = float(mosaic.mean())
             if abs(ref) > 1e-6 * abs(float(packed.mean())):
                 mosaic *= float(packed.mean()) / ref
             # the core is shorter in the last row/column
@@ -80,8 +81,6 @@ def denoise_mosaic(cfa, red_at, black, white, run, strength=1.0, match="cfa"):
 
     area = (slice(m, m + 2 * hh), slice(m, m + 2 * wh))
     den = acc[area] / total[area]
-    a = min(1.0, max(0.0, float(strength)))
-    den = a * den + (1.0 - a) * work
     result = cfa.copy()
     result[y0:y0 + 2 * hh, x0:x0 + 2 * wh] = np.clip(den * rng + black + 0.5, 0, white)
     return result
@@ -91,15 +90,29 @@ _sessions = {}  # model path -> run function
 _cache = {}     # last denoised mosaic: {"k": (key, mosaic)}
 
 
+def _failed(model_path, error):
+    return RuntimeError("RAW denoise model failed (%s). Delete %s and download the models again."
+                        % (str(error)[:120], model_path))
+
+
 def _session(model_path):
     """CPU on purpose: the raw model output is around 1e6, which 16-bit float accelerators cannot hold."""
     if model_path not in _sessions:
         ort = ai._ort_module()
         if ort is None:
             raise RuntimeError('onnxruntime is missing: pip install ".[ai]"')
-        sess = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
-        name = sess.get_inputs()[0].name
-        _sessions[model_path] = lambda x: sess.run(None, {name: x})[0]
+        try:
+            sess = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+            name = sess.get_inputs()[0].name
+        except Exception as e:  # onnxruntime errors are not RuntimeErrors
+            raise _failed(model_path, e) from e
+
+        def run(x):
+            try:
+                return sess.run(None, {name: x})[0]
+            except Exception as e:
+                raise _failed(model_path, e) from e
+        _sessions[model_path] = run
     return _sessions[model_path]
 
 
@@ -107,14 +120,14 @@ def develop(path, model_path, strength=1.0, half_size=False):
     """Denoise a Bayer RAW file and develop it like ``ai._read_rgb``: HxWx3 float32 in [0, 1].
 
     The network runs once per file; other strengths only blend, so the slider stays quick.
-    Raises ValueError for sensors the prototype does not handle.
+    Raises ValueError for unsupported sensors, RuntimeError if the model cannot be used.
     """
     import rawpy
 
     with rawpy.imread(path) as raw:
         pattern = raw.raw_pattern
-        if pattern is None or pattern.shape != (2, 2):
-            raise ValueError("only 2x2 Bayer sensors are supported")
+        if pattern is None or pattern.shape != (2, 2) or raw.color_desc != b"RGBG":
+            raise ValueError("only 2x2 RGB Bayer sensors are supported")
         blacks = set(raw.black_level_per_channel)
         if len(blacks) != 1:
             raise ValueError("only one black level for all channels is supported")
@@ -125,7 +138,8 @@ def develop(path, model_path, strength=1.0, half_size=False):
         if hit and hit[0] == key:
             denoised = hit[1]
         else:
-            red_at = tuple(int(v) for v in np.argwhere(pattern == 0)[0])
+            # colours of the visible area: raw_pattern counts from the full sensor, margins can be odd
+            red_at = tuple(int(v) for v in np.argwhere(raw.raw_colors_visible[:2, :2] == 0)[0])
             denoised = denoise_mosaic(original, red_at, blacks.pop(), raw.white_level, _session(model_path))
             _cache["k"] = (key, denoised)
         a = min(1.0, max(0.0, float(strength)))
