@@ -36,6 +36,10 @@ on your own computer, without the internet. A new life for a great classic camer
 - **Copy to the computer** while you shoot, or save pictures from the card later.
 - **Looks & HSL color wheel editor (browser-tested without camera 2026-12-06):** inspired by the PEN-F COLOR mode (12-sector wheel H/S/L −7…+7, look cards, intensity blend, `COLOR1–3` slots and own looks stored on the computer, and synced before/after view inside Playback).
 
+**[AI Denoise & Upscale](#ai-denoise--upscale) – 100 % on your computer**
+- **RAW AI denoise for ORF** on the sensor data (RawNIND model, optional download): about 9 s for 16 MP on an Apple M5; 2× upscale.
+- **No cloud, no account, no subscription:** your pictures are never uploaded; after the one-time model download it works offline.
+
 **Beyond the camera**
 - **Use it on a phone** in your home Wi-Fi – scan a QR code, done.
 - **Webcam for OBS**, Zoom and Teams; **second monitor** for the live view.
@@ -82,7 +86,7 @@ More in [Start and stop](#start-and-stop).
 | AF mode, metering, flash, record mode, aspect, stabilizer | – | ✅ |
 | Playback, shooting data, save to computer | ✅ | ✅ |
 | Open with external photo editor (OM Workspace default, remembered choice) | 🟡 | 🟡 (OM Workspace ✅) |
-| AI Denoise & Upscale (computer-side, E-M1 ISO profile, optional ONNX) | n/a | n/a |
+| AI Denoise & Upscale (computer-side, RAW denoise for ORF, optional ONNX) | n/a | n/a |
 | Erase pictures on the card | – | ✅ |
 | Shoot without a card, straight to the computer | – (needs a card) | ✅ |
 | Phone view, second monitor, webcam (OBS) | ✅ | ✅ |
@@ -322,14 +326,34 @@ camera's values.
 
 ![AI Denoise & Upscale panel with strength presets 50, 75 and 100 and a before/after divider](design/screenshots/ai-denoise.jpg)
 
-Computer-side offline denoising and 2×/4× upscaling for ORF and JPG files, using the measured 23-stop Olympus E-M1
-Mark I ISO noise profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). In the app (browser-tested without camera 2026-12-06):
+**RAW AI denoising that runs completely on your own computer.** No upload, no account, no subscription, free and
+open source. The only network access is the optional one-time model download.
+
+- **ORF: denoised on the Bayer sensor data** with the [RawNIND](https://arxiv.org/abs/2501.08924) model, the same one
+  as darktable's raw denoise. Strength blends original and result (100 = full effect).
+- **JPG: DRUNet** ([cszn/DPIR](https://github.com/cszn/DPIR)), strength follows the ISO and a measured E-M1 Mark I noise
+  profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). **2×/4× upscale** with SPAN.
+
+**Speed** – one E-M1 ORF (16 MP, ISO 1600, strength 75), Apple M5 with 32 GB, macOS 27.2, command line, median of
+three runs (2026-12-07). RAW denoise runs on the CPU, upscale uses CoreML:
+
+| | Time | Peak memory |
+|---|---|---|
+| RAW denoise (4640×3472) | 9 s | about 1.9 GB |
+| RAW denoise + 2× upscale (9280×6944) | 43 s | about 4.7 GB |
+
+**Quality:** on our ISO 1600 test shot RAW denoise removes clearly more noise than DRUNet and keeps the detail. That is
+one picture judged by eye; there is no side-by-side test with Lightroom, DxO PureRAW or Topaz. A JPG with DRUNet
+takes about 80 s (one run). Not measured: other Macs, Windows.
+
+In the app (browser-tested without camera 2026-12-07):
 **AI Denoise** in the single-frame view of Playback opens the side panel with a synced before/after divider. Results
 are saved only to `out/ai/` (originals stay untouched); output size is capped at 70 MP (2× on a full 16 MP E-M1 shot is about 64 MP; 4× is refused),
 and 16-bit TIFF export is RAW-only.
 
-Optional ONNX acceleration (`pip install ".[ai]"`): the AI panel offers a **Download models** button (about 132 MB, only on
-click, with a progress bar). It fetches the community ONNX exports
+Models (`pip install ".[ai]"`): the AI panel offers a **Download models** button (about 190 MB, only on
+click, with a progress bar). It fetches `rawnind_bayer.onnx` from
+[darktable-ai](https://github.com/darktable-org/darktable-ai) (GPL-3.0) and the community ONNX exports
 [`drunet_color.onnx`](https://huggingface.co/synthscript/drunet-color-onnx) (SHA-256 `2ae3ab5e…`) and `span_x2.onnx`
 ([2x-spanx2-ch48](https://huggingface.co/notaneimu/onnx-image-models), SHA-256 `7856a538…`) and keeps a file only if size and
 SHA-256 match. Or place self-verified `drunet_color.onnx` (from upstream

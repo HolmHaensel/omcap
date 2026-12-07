@@ -7,12 +7,25 @@ exports of the original open-source models (reported by the maintainer, hashes v
 """
 import hashlib
 import os
+import shutil
 import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 
 MODELS = (
+    {
+        "id": "rawnind",
+        "file": "rawnind_bayer.onnx",
+        "label": "RawNIND (RAW Denoise)",
+        # a zip (.dtmodel) from darktable; size and SHA-256 are those of the zip, only `member` is kept
+        "url": "https://github.com/darktable-org/darktable-ai/releases/download/release-5.6.0/rawdenoise-nind.dtmodel",
+        "sha256": "d71b5f1e727c85a359e6f74dca9e2016c9d8fc3e2f7ac3e9b347d80ceca969af",
+        "size": 57700134,
+        "member": "model_bayer.onnx",
+        "license": "GPL-3.0 (darktable-ai, RawNIND)",
+    },
     {
         "id": "drunet",
         "file": "drunet_color.onnx",
@@ -79,6 +92,22 @@ def _set(model_id, **kw):
         _state.setdefault(model_id, {}).update(kw)
 
 
+def _extract(archive, member, final):
+    """Write the one file called `member` from the verified zip to `final` (no paths from the zip are used)."""
+    tmp = final + ".unzip"
+    try:
+        with zipfile.ZipFile(archive) as z:
+            found = [n for n in z.namelist() if n.rsplit("/", 1)[-1] == member]
+            if len(found) != 1:
+                raise ValueError("model file is missing in the download")
+            with z.open(found[0]) as src, open(tmp, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+        os.replace(tmp, final)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def fetch(m, dest_dir, allow_insecure=False):
     """Download one model into dest_dir (blocking). Raises on a size or hash mismatch; leaves no partial file."""
     if not allow_insecure and urllib.parse.urlsplit(m["url"]).scheme != "https":
@@ -108,7 +137,10 @@ def fetch(m, dest_dir, allow_insecure=False):
             raise ValueError("download has the wrong size")
         if h.hexdigest() != m["sha256"]:
             raise ValueError("SHA-256 does not match the pinned value, file deleted")
-        os.replace(part, final)
+        if m.get("member"):
+            _extract(part, m["member"], final)
+        else:
+            os.replace(part, final)
         _set(m["id"], state="done", done=m["size"], error=None)
     except InterruptedError:
         _set(m["id"], state="cancelled", error=None)

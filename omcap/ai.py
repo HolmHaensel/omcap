@@ -1,4 +1,4 @@
-"""Computer-side AI Denoise (E-M1 ISO-profiled DRUNet ONNX) and Upscaler (REQ-F58).
+"""Computer-side AI Denoise (RAW model for ORF, E-M1 ISO-profiled DRUNet for JPG) and Upscaler (REQ-F58).
 
 Runs strictly on local image files (ORF or JPG/PNG), never contacts the camera,
 and writes results only to the chosen output directory (default out/ai/).
@@ -27,6 +27,7 @@ from omcap import exif as exif_mod
 DATA_DIR = os.path.join(os.path.dirname(__file__), "data")
 NOISE_PROFILE_FILE = os.path.join(DATA_DIR, "em1_noise_profile.json")
 DRUNET_NAMES = ("drunet_color.onnx", "drunet_color_fp16.onnx")
+RAW_DN_NAMES = ("rawnind_bayer.onnx",)
 UPSCALE_NAMES = ("span_x2.onnx", "upscale_x2.onnx", "realesrgan_x2.onnx")
 
 _noise_cache = None
@@ -150,6 +151,7 @@ def status(models_dir=None):
     drunet_path = _find_model(models_dir, DRUNET_NAMES)
     upscale_path = _find_model(models_dir, UPSCALE_NAMES)
     has_drunet = bool(ort is not None and drunet_path)
+    has_raw = bool(ort is not None and _find_model(models_dir, RAW_DN_NAMES))
     has_upscale = bool(ort is not None and upscale_path)
     accel = "CoreML" if "CoreMLExecutionProvider" in providers else ("CUDA" if "CUDAExecutionProvider" in providers else "CPU")
     return {
@@ -157,6 +159,7 @@ def status(models_dir=None):
         "accelerator": accel if ort is not None else None,
         "denoise_engine": "drunet" if has_drunet else "fast",
         "upscale_engine": "onnx" if has_upscale else "lanczos",
+        "raw_engine": "rawnind" if has_raw else None,  # ORF only, runs on the CPU
         "drunet_model": os.path.basename(drunet_path) if drunet_path else None,
         "upscale_model": os.path.basename(upscale_path) if upscale_path else None,
         "em1_iso_profiles": len(load_em1_noise_profile()),
@@ -186,6 +189,20 @@ def _read_rgb(path, half_size=False):
         im = ImageOps.exif_transpose(im).convert("RGB")
         arr = np.asarray(im)
     return arr.astype(np.float32) / np.float32(255.0), False
+
+
+def _read_raw_denoised(path, strength, models_dir, engine, half_size=False):
+    """Developed picture from denoised Bayer data, or None (no ORF, no model, sensor not supported)."""
+    if engine != "auto" or strength <= 0 or os.path.splitext(path)[1].lower() not in (".orf", ".dng", ".raw"):
+        return None
+    model = _find_model(models_dir, RAW_DN_NAMES)
+    if not model or _ort_module() is None:
+        return None
+    from omcap import rawdn
+    try:
+        return rawdn.develop(path, model, strength, half_size=half_size)
+    except ValueError:
+        return None
 
 
 def _pad_to_mult(arr, mult=8):
@@ -336,15 +353,18 @@ def _resize_max_width(rgb, max_width):
 def process_preview(src, max_width=960, denoise=True, strength=0.75, scale=1, iso=None, models_dir=None, engine="auto"):
     """In-memory JPEG preview bytes for interactive single-frame comparison. Writes nothing to disk."""
     from PIL import Image
+    cleaned = None
     if isinstance(src, str):
-        rgb, _ = _read_rgb(src, half_size=bool(max_width and max_width <= 1200))
+        half = bool(max_width and max_width <= 1200)
+        cleaned = _read_raw_denoised(src, strength, models_dir, engine, half) if denoise else None
+        rgb = cleaned if cleaned is not None else _read_rgb(src, half_size=half)[0]
         if iso is None:
             iso = read_iso_from_file(src)
     else:
         rgb = src
     rgb = _resize_max_width(rgb, max_width)
     sigma = sigma_for_iso(iso, strength) if denoise else 0.0
-    if denoise and sigma > 0.0:
+    if denoise and sigma > 0.0 and cleaned is None:
         rgb, _ = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
     if int(scale) > 1:
         # Keep preview crisp (avoid crushing 4x down to 240 px before upscaling) while capping output <= 1920 px
@@ -360,17 +380,20 @@ def process_preview(src, max_width=960, denoise=True, strength=0.75, scale=1, is
 _crop_cache = {}
 
 
+def _center_of(rgb, size):
+    h, w = rgb.shape[:2]
+    cw, ch = min(size[0], w), min(size[1], h)
+    y, x = (h - ch) // 2, (w - cw) // 2
+    return np.ascontiguousarray(rgb[y:y + ch, x:x + cw])
+
+
 def _center_crop_100(path, size=(480, 360)):
     """Centre crop at 100 % of the full-resolution development of `path` (last file cached, develop takes seconds)."""
     key = (path, os.path.getmtime(path), size)
     hit = _crop_cache.get("k")
     if hit and hit[0] == key:
         return hit[1]
-    rgb, _ = _read_rgb(path, half_size=False)
-    h, w = rgb.shape[:2]
-    cw, ch = min(size[0], w), min(size[1], h)
-    y, x = (h - ch) // 2, (w - cw) // 2
-    crop = np.ascontiguousarray(rgb[y:y + ch, x:x + cw])
+    crop = _center_of(_read_rgb(path, half_size=False)[0], size)
     _crop_cache["k"] = (key, crop)
     return crop
 
@@ -389,7 +412,10 @@ def process_crop_preview(path, scale=2, denoise=True, strength=0.75, iso=None, m
         rgb = np.asarray(im.resize((w * scale, h * scale), Image.Resampling.LANCZOS), dtype=np.float32) / np.float32(255.0)
     else:
         rgb = crop
-        if denoise:
+        cleaned = _read_raw_denoised(path, strength, models_dir, engine) if denoise else None
+        if cleaned is not None:
+            rgb = _center_of(cleaned, (480, 360))
+        elif denoise:
             if iso is None:
                 iso = read_iso_from_file(path)
             sigma = sigma_for_iso(iso, strength)
@@ -413,7 +439,8 @@ def process_image(path, out_dir, denoise=True, strength=0.75, scale=1, iso=None,
     if not denoise and scale == 1:
         raise ValueError("Enable denoise or choose scale 2x/4x")
     t0 = time.monotonic()
-    rgb, is_raw = _read_rgb(path, half_size=False)
+    cleaned = _read_raw_denoised(path, strength, models_dir, engine) if denoise else None
+    rgb, is_raw = (cleaned, True) if cleaned is not None else _read_rgb(path, half_size=False)
     if tiff and not is_raw:
         raise ValueError("16-bit TIFF output is only supported for RAW (.ORF) files")
     if rgb.shape[0] * rgb.shape[1] * scale * scale > MAX_OUTPUT_PIXELS:
@@ -423,7 +450,9 @@ def process_image(path, out_dir, denoise=True, strength=0.75, scale=1, iso=None,
     sigma = sigma_for_iso(iso, strength) if denoise else 0.0
     d_eng = "none"
     u_eng = "none"
-    if denoise and sigma > 0.0:
+    if cleaned is not None:
+        d_eng = "raw (CPU)"
+    elif denoise and sigma > 0.0:
         rgb, d_eng = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
     if scale > 1:
         rgb, u_eng = upscale_rgb(rgb, scale=scale, models_dir=models_dir, engine=engine)
