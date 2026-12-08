@@ -253,7 +253,21 @@ USB_TABLES = {
              "32771": "Face & R. Eye Priority On", "32772": "Face & L. Eye Priority On"},  # 32771 inferred
     "d0cb": {"1": "On", "2": "Off"},  # Focus BKT (user's firmware: d0ce is Focus Stacking, mapped 2026-11-16)
     "d0ea": {"2": "Off", "1": "On1", "3": "On2"},  # Live View Boost, Others row (P/A/S; E-M1 manual p.176/179)
+    # Movie settings over USB (REQ-F11; read-only camera-verified on E-M1 fw 4.6, 2026-12-08;
+    # d08b "21" M-JPEG HD inferred/unverified, not offered by the camera in that read)
+    "d08b": {"17": "FHD F", "18": "FHD N", "19": "HD F", "20": "HD N", "21": "M-JPEG HD"},
+    "d08e": {"1": "M-IS Off", "3": "M-IS1", "4": "M-IS2"},
+    "d0c5": {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF"},
 }
+# d08c P/A/S/M and d0bc..d0bf 24p/25p/30p read-only camera-verified on E-M1 fw 4.6 (2026-12-08)
+MOVIE_EXPOSURE_FROM_USB = {"1": "P", "2": "A", "3": "S", "4": "M"}
+MOVIE_EXPOSURE_TO_USB = {v: k for k, v in MOVIE_EXPOSURE_FROM_USB.items()}
+MOVIE_EXPOSURE_NAMES = {
+    "P": "P Program Auto", "A": "A Aperture priority",
+    "S": "S Shutter priority", "M": "M Manual",
+}
+MOVIE_FRAMERATE_SLOT = {"17": "d0bc", "18": "d0bd", "19": "d0be", "20": "d0bf"}
+MOVIE_FRAMERATE_NAMES = {"1": "24p", "2": "25p", "3": "30p"}
 # Focus Stacking = Bracketing On + Focus BKT + stacking flag; the camera then switches by itself to Silent Sequential H,
 # electronic shutter (1/16000 … 1/8 s) and flash off (E-M1 manual, p.174). d020 is not written: a
 # value the camera sets itself (3 with Bracketing On, 2 with Off; OM Capture never writes it, trace round C 2026-11-22;
@@ -556,8 +570,13 @@ class UsbCamera:
         "facepriority": ("d01a", _table_names("d01a")),
         "focusstacking": ("d0cb", _table_names("d0cb")),
         "lvboost": ("d0ea", _table_names("d0ea")),
+        "exposemovie": ("d08c", lambda cs: {c: MOVIE_EXPOSURE_NAMES[c] for c in cs if c in MOVIE_EXPOSURE_NAMES}),
+        "moviequality": ("d08b", _table_names("d08b")),
+        "moviestabilizer": ("d08e", _table_names("d08e")),
+        "moviefocusmode": ("d0c5", _table_names("d0c5")),
     }
-    OPTIONAL = {"focusstacking", "lvboost"}  # not on every body / firmware
+    OPTIONAL = {"focusstacking", "lvboost", "exposemovie", "moviequality",
+                "moviestabilizer", "moviefocusmode"}  # not on every body / firmware
 
     def __init__(self, allow_write=False, backend="gphoto2"):
         """backend: "ptp" (own PTP layer, omcap/ptp_gphoto.py), "gphoto2" (libgphoto2) or "auto"
@@ -925,20 +944,18 @@ class UsbCamera:
         out = {"takemode": {"value": EXPOSURE_PROGRAM.get(str(self._value("d006")), "?"),
                             "writable": False, "enum": []}}
         for key, (name, namer) in self.PROPS.items():
-            def read():
-                w = self._c.get_single_config(name)
-                return w.get_value(), list(w.get_choices()), not w.get_readonly()
             try:
-                value, choices, writable = self._call(read)
+                value, choices, writable = self._call(self._read_slot, name)
             except CameraError:
                 if key in self.OPTIONAL:
                     continue  # e.g. firmware without Focus Stacking: hide the setting, keep the panel
                 raise
             if key == "focusstacking":  # On only when the camera really stacks: Bracketing, Focus BKT and d0ce (live)
                 value = "1" if self._stacking_on() else "2"
-            if key == "lvboost":  # live value so menu or Star AF boost changes reflect immediately
+            if key in ("lvboost", "exposemovie", "moviequality", "moviestabilizer", "moviefocusmode"):
+                # live 0x1015 value so menu/dial/app changes reflect immediately even if 0x1014 stays cached
                 try:
-                    value = self._prop_now(LV_BOOST)
+                    value = self._prop_now(name)
                 except (CameraError, AttributeError, TypeError, ValueError):
                     pass
             if key == "artfilter":  # d010 also holds the kind of filter (from 34305)
@@ -948,12 +965,35 @@ class UsbCamera:
                 specials = list(LONG_EXPOSURE)
                 value = LONG_LABELS.get(value, value)
                 choices = specials + choices
+            if key == "exposemovie":  # translate USB 1..4 to Wi-Fi P/A/S/M so UI & MCP mode gating match
+                value = MOVIE_EXPOSURE_FROM_USB.get(str(value), str(value))
+                choices = [MOVIE_EXPOSURE_FROM_USB[c] for c in choices if c in MOVIE_EXPOSURE_FROM_USB]
             if name in USB_TABLES:  # offer only mapped values
                 choices = [c for c in choices if c in USB_TABLES[name]]
+            if key == "moviequality":  # 21 (M-JPEG HD) is unverified and set_prop refuses it: do not offer it
+                choices = [c for c in choices if c in MOVIE_FRAMERATE_SLOT]
             if key == "focalvalue":  # the lens limits (current at session setup, at the current focal length)
                 choices = self._within_lens_limits(choices)
             out[key] = {"value": value, "writable": writable, "enum": choices,
                         "names": namer([c for c in choices if not c.startswith("live")]) if namer else {}}
+        # Movie frame rate (REQ-F11): per-slot property d0bc..d0bf follows the active movie quality slot (d08b 17..20)
+        slot_code = MOVIE_FRAMERATE_SLOT.get(str((out.get("moviequality") or {}).get("value", "")))
+        if slot_code:
+            try:
+                fr_val, fr_choices, fr_writable = self._call(lambda: self._read_slot(slot_code))
+                try:
+                    fr_val = self._prop_now(slot_code)
+                except (CameraError, AttributeError, TypeError, ValueError):
+                    pass
+                fr_choices = [c for c in fr_choices if c in MOVIE_FRAMERATE_NAMES]
+                out["movieframerate"] = {
+                    "value": str(fr_val),
+                    "writable": fr_writable,
+                    "enum": fr_choices,
+                    "names": {c: MOVIE_FRAMERATE_NAMES[c] for c in fr_choices},
+                }
+            except CameraError as e:
+                print("USB movie frame rate read failed (%s): %s" % (slot_code, e), flush=True)
         # Modded firmware colour rings (REQ-F74): dyn flag is 0, so re-read live via GetDevicePropValue (0x1015).
         if self._has_color_creator():
             out["colorcreatorhue"] = {
@@ -1394,9 +1434,38 @@ class UsbCamera:
                 raise CameraError("Not available on this camera: %s" % prop)
             self._set(PC_HUE_CODE, clamp_pc_hue(value))
             return "step%d" % clamp_pc_hue(self._prop_now(PC_HUE_CODE))
+        if prop in ("exposemovie", "moviequality", "movieframerate", "moviestabilizer", "moviefocusmode"):
+            self._need_write()
+            if self.shooting:
+                raise CameraError("Movie settings cannot be changed while recording")
+            if self.take_mode() != "movie":
+                raise CameraError("Movie settings are only available in Movie mode")
+        if prop == "moviequality" and str(value) not in MOVIE_FRAMERATE_SLOT:  # 17..20; 21 (M-JPEG HD) is unverified
+            raise CameraError("Unknown movie record mode: %s" % value)
+        if prop == "movieframerate":
+            if str(value) not in MOVIE_FRAMERATE_NAMES:
+                raise CameraError("Unknown movie frame rate: %s" % value)
+            # d08b is read live; on the libgphoto2 backend that is the cached value, so a record mode changed on the
+            # body since the session start can still pick the old slot. A recording started with the body's REC
+            # button is not seen either (`shooting` only covers the app's own recordings).
+            slot_code = MOVIE_FRAMERATE_SLOT.get(str(self._prop_now("d08b")))
+            if not slot_code:
+                raise CameraError("Movie frame rate is not available for the current movie record mode")
+            _, offered, _ = self._call(lambda: self._read_slot(slot_code))
+            if str(value) not in offered:
+                raise CameraError("Frame rate %s is not offered for the current record mode"
+                                  % MOVIE_FRAMERATE_NAMES[str(value)])
+            self._set(slot_code, value)
+            return
         if prop not in self.PROPS:
             raise CameraError("Not available over USB: %s" % prop)
-        if prop == "focusstacking":
+        if prop == "exposemovie":
+            s = str(value).strip()
+            raw = MOVIE_EXPOSURE_TO_USB.get(s.upper()) or (s if s in MOVIE_EXPOSURE_FROM_USB else None)
+            if not raw:
+                raise CameraError("Unknown movie exposure mode: %s" % value)
+            self._set("d08c", raw)
+        elif prop == "focusstacking":
             if str(value) == "1":
                 self._set_focus_stacking(True)
             else:  # only Off follows a shot: the camera may still write and answer busy
@@ -1454,6 +1523,11 @@ class UsbCamera:
         except CameraError:
             return
         self._set("d0ce", value)
+
+    def _read_slot(self, code):
+        """(value, choices, writable) of one property from the camera config (own call, run it under ``_call``)."""
+        w = self._c.get_single_config(code)
+        return w.get_value(), list(w.get_choices()), not w.get_readonly()
 
     def _prop_now(self, code):
         """Property value as the camera has it now: live (GetDevicePropValue) on the own PTP layer, because the

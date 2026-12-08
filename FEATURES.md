@@ -45,7 +45,8 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | New picture in the corner and in the Index display right after the shot | ✅ | ✅ | Wi-Fi about 8 s (7 s of it is the camera's shot), USB 5–6 s after the click |
 | The corner picture fades out after 6 s | 🟡 | 🟡 | still clickable after the fade (`#lastShot`); opens the single-frame view; no card, USB, 2026-12-06 after self-timer and BULB |
 | M mode quick select: BULB, LIVE TIME, LIVECOMP | ✅ | ✅ | Wi-Fi 2026-12-06 (with card): BULB and LIVE TIME save to the card, `stop_job` ends all three; LIVECOMP starts and stops but no file arrives (REQ-F31); USB 2026-12-06 (body 2): BULB, LIVE TIME, LIVECOMP save; `stop_job` and step `stop` end LIVECOMP and report `new_files`; Wi-Fi: live view back about 12 s after a BULB 3 s stop |
-| Movie: Start/Stop recording, movie shooting mode P/A/S/M | ✅ | ✅ | Wi-Fi: the app switches to Movie mode and back (MCP does not: Movie mode must be set first) (movie record mode cannot be changed over Wi-Fi); USB works like the REC button (not in PHOTO STORY and some SCN modes); movie settings over USB not built; needs a card: REC hidden over USB without one |
+| Movie: Start/Stop recording, movie shooting mode P/A/S/M | ✅ | ✅ | Wi-Fi: the app switches to Movie mode and back (MCP does not: Movie mode must be set first) (movie record mode cannot be changed over Wi-Fi); USB works like the REC button (not in PHOTO STORY and some SCN modes); needs a card: REC hidden over USB without one |
+| Movie settings (shooting mode P/A/S/M, record mode, frame rate, M-IS, movie AF) | ✅ (P/A/S/M only) | 🟡 | Wi-Fi: P/A/S/M writable, record mode/frame rate read-only; USB: `d08c` (P/A/S/M), `d08b` (FHD/HD F/N), `d0bc`–`d0bf` (24p/25p/30p per slot), `d08e` (M-IS Off/1/2), `d0c5` (S-AF/C-AF/MF/S-AF+MF) + MCP support; read-only USB camera test in Movie mode 2026-12-08 OK (matches display), writes, recording state and other modes untested (REQ-F11) |
 | Time lapse, AE BKT | 🟡 | ✅ | |
 | Switch "Copy to computer" (the camera always writes to the card); save folder and file names | ✅ | ✅ | USB-tested 2026-11-22 (card: copy; no card: direct store; card change). A click into the Folder field opens the system folder dialog (on the computer only; a phone over `--lan` types the path; Windows/Linux untried, REQ-F62). USB without a card: no switch, note "No card: photos go to the computer". Wi-Fi: always the switch (the camera always needs a card). Files stored without a card are named `E-M1_<time>`: the prefix scheme applies, "datetime" adds nothing, the original name does not exist |
 
@@ -108,7 +109,7 @@ focus ring over Wi-Fi; setting the shooting mode and Electric Zoom (`0x948D` abs
 no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only when the firmware exposes
 their properties; stock bodies hide them.
 
-**Planned:** Mac app with a menu bar icon, Windows (Wi-Fi and USB, not tested by us), movie settings and Focus BKT over USB,
+**Planned:** Mac app with a menu bar icon, Windows (Wi-Fi and USB, not tested by us), Focus BKT over USB,
 subject detection in the live view on the computer (face/eye, later animals and birds) with "Focus on subject",
 and film looks. Ideas and wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discussions).
 

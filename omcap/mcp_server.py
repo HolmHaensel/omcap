@@ -768,11 +768,17 @@ MODE_RULES = {
     "colorcreatorhue": (PASM, ()), "colorcreatorsat": (PASM, ()),
     "colorphase": (("P", "A", "S", "M", "ART"), ()),
     "exposemovie": ((), ANY),
+    "moviequality": ((), ANY), "movieframerate": ((), ANY),
+    "moviestabilizer": ((), ANY), "moviefocusmode": ((), ANY),
     "focusmode": (PASM, ()), "metering": (PASM, ()), "flashmode": (PASM, ()), "recordmode": (PASM, ()),
     "aspect": (PASM, ()), "stabilizer": (PASM, ()), "facepriority": (PASM, ()), "focusstacking": (PASM, ()),
 }
-USB_ONLY = ("focusmode", "metering", "flashmode", "recordmode", "aspect", "stabilizer", "facepriority",
-            "focusstacking")  # Super Control Panel items without a Wi-Fi command
+# Super Control Panel and movie items without a Wi-Fi command
+USB_ONLY = (
+    "focusmode", "metering", "flashmode", "recordmode", "aspect", "stabilizer",
+    "facepriority", "focusstacking", "moviequality", "movieframerate",
+    "moviestabilizer", "moviefocusmode",
+)
 NOT_WITH_STACKING = ("drivemode", "flashmode")  # hidden while Focus Stacking is On (as on the page)
 PARTIAL_COLOR_VALUES = ("partcolor", "34318", "partial color")
 COLOR_CREATOR_VALUES = ("colorcreator", "34049", "color creator")
@@ -784,7 +790,9 @@ LABELS = {
     "expcomp": "Exposure compensation", "isospeedvalue": "ISO", "wbvalue": "WB", "drivemode": "Sequential/Self-timer",
     "colortone": "Picture Mode", "artfilter": "ART filter", "colorphase": "Partial Color",
     "colorcreatorhue": "Color Creator hue", "colorcreatorsat": "Color Creator saturation",
-    "exposemovie": "Movie exposure mode", "focusmode": "AF mode",
+    "exposemovie": "Shooting mode (Movie)", "moviequality": "Record mode (Movie)",
+    "movieframerate": "Frame rate (Movie)", "moviestabilizer": "Image stabilizer (Movie)",
+    "moviefocusmode": "AF mode (Movie)", "focusmode": "AF mode",
     "metering": "Metering", "flashmode": "Flash mode", "recordmode": "Record mode (image quality)",
     "aspect": "Image aspect", "stabilizer": "Image stabilizer", "facepriority": "Face priority",
     "focusstacking": "Focus stacking",
@@ -857,16 +865,25 @@ def _plan_settings(status, props, wanted):
                 changes.append({"prop": "takemode", "label": _label("takemode"), "current": cur_mode,
                                 "target": resolved})
                 mode = resolved
-    movie_exp = str(_norm_mode(wanted["exposemovie"]) if wanted.get("exposemovie")
-                    else (props.get("exposemovie") or {}).get("value"))
+    cur_movie_exp = str((props.get("exposemovie") or {}).get("value"))
+    movie_exp = str(_norm_mode(wanted["exposemovie"]) if wanted.get("exposemovie") else cur_movie_exp)
     stacking = str(wanted.get("focusstacking", (props.get("focusstacking") or {}).get("value"))).strip().lower() in ("1", "on")
     cur_colortone = str((props.get("colortone") or {}).get("value"))
     cur_artfilter = str((props.get("artfilter") or {}).get("value"))
     eff_colortone, eff_artfilter = cur_colortone, cur_artfilter
-    # Focus stacking first (Off before drive/flash); Picture Mode / Art filter before colour rings
-    order = lambda k: (k != "focusstacking", k not in ("colortone", "artfilter"), k)  # noqa: E731
+    mq_changing = False
+    # Focus stacking first (Off before drive/flash); Picture Mode / Art filter before colour rings;
+    # exposemovie before movie exposure props; moviequality before movieframerate so combined slot changes are caught
+    order = lambda k: (k != "focusstacking", k not in ("colortone", "artfilter"),
+                       k != "exposemovie", k != "moviequality", k)  # noqa: E731
     for prop in sorted((k for k in wanted if k != "takemode"), key=order):
         val = wanted[prop]
+        if prop == "movieframerate" and mq_changing and conn != "wifi":
+            invalid.append({
+                "prop": prop, "label": _label(prop), "wanted": val,
+                "reason": "Change moviequality first, then set movieframerate (each record mode has its own frame-rate choices)",
+            })
+            continue
         if prop not in props:
             if conn == "wifi" and prop in USB_ONLY:
                 manual_steps.append("Set %s to %s on the camera (not available over Wi-Fi)." % (_label(prop), val))
@@ -887,11 +904,15 @@ def _plan_settings(status, props, wanted):
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val,
                             "reason": "Not selectable while Focus stacking is On"})
             continue
-        if mode != cur_mode and (not _mode_allows(prop, cur_mode, movie_exp)
-                                 or not _submode_allows(prop, cur_mode, cur_colortone, cur_artfilter)):
-            # only selectable after the mode change: the current writable flag and choices say nothing yet
-            pending.append({"prop": prop, "label": _label(prop), "wanted": val,
-                            "reason": "Checked again after the shooting mode is %s" % mode})
+        if (mode != cur_mode and (not _mode_allows(prop, cur_mode, cur_movie_exp)
+                                  or not _submode_allows(prop, cur_mode, cur_colortone, cur_artfilter))) or (
+            mode == "movie" and cur_mode == "movie" and movie_exp != cur_movie_exp
+            and not _mode_allows(prop, cur_mode, cur_movie_exp)
+        ):
+            # only selectable after the mode / movie exposure change: current writable flag and choices say nothing yet
+            reason = ("Checked again after the shooting mode is %s" % mode if mode != cur_mode
+                      else "Checked again after the movie shooting mode is %s" % movie_exp)
+            pending.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": reason})
             if prop == "colortone":
                 eff_colortone = str(val)
             elif prop == "artfilter":
@@ -917,6 +938,8 @@ def _plan_settings(status, props, wanted):
         if resolved == cur:
             unchanged.append({"prop": prop, "value": cur, "label": names.get(cur)})
         else:
+            if prop == "moviequality":
+                mq_changing = True
             changes.append({
                 "prop": prop,
                 "label": _label(prop),
@@ -968,6 +991,18 @@ def tool_camera_configure(client, args, ctx):
         changes, unchanged, manual_steps, invalid, pending = (
             _plan_settings(status, client.get_json("/api/props"), rest) if rest else ([], [], [], [], []))
         if invalid:  # the new mode refuses something: stop after the mode change
+            changes = []
+    exp_change = next((c for c in changes if c["prop"] == "exposemovie"), None)
+    if exp_change and len(changes) + len(pending) > 1:
+        # movie exposure mode changes which shutter/aperture/EV/ISO props are writable: apply first and re-plan
+        client.post_json("/api/set", {"prop": "exposemovie", "value": exp_change["target"]})
+        applied.append(exp_change)
+        if status.get("type") != "usb":
+            time.sleep(MODE_SETTLE)
+        rest = {k: v for k, v in settings.items() if k not in ("takemode", "exposemovie")}
+        changes, unchanged, manual_steps, invalid, pending = (
+            _plan_settings(status, client.get_json("/api/props"), rest) if rest else ([], [], [], [], []))
+        if invalid:
             changes = []
     for ch in changes:
         try:
@@ -1345,7 +1380,10 @@ def tool_camera_focus(client, args, ctx):
         raise ApiError("The camera is busy (shot, series, movie, Playback, or Press halfway): wait, then try again.")
     if conn == "usb":
         props = _optional_json(client, "/api/props") or {}
-        if str((props.get("focusmode") or {}).get("value")) == "1":
+        # Movie mode has its own AF mode (moviefocusmode, manual p.75); the still AF mode does not apply there
+        in_movie = str((props.get("takemode") or {}).get("value")) == "movie"
+        fm_prop = (props.get("moviefocusmode") if in_movie and props.get("moviefocusmode") else props.get("focusmode")) or {}
+        if str(fm_prop.get("value")) == "1":
             raise ApiError("AF target and AF Area are not available in MF mode.")
 
     x, y = _check_xy(args.get("x"), args.get("y"))

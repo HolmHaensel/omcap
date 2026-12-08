@@ -79,6 +79,7 @@ More in [Start and stop](#start-and-stop).
 | Auto Star AF with Focus Lock | – | ✅ |
 | Take picture, Press halfway, self-timer, BULB/LIVE TIME/LIVECOMP | ✅ (LIVECOMP saves no file) | ✅ |
 | Movie recording | ✅ | ✅ |
+| Movie settings (shooting mode P/A/S/M; USB also record mode, frame rate, M-IS, movie AF) | ✅ (P/A/S/M only) | 🟡 |
 | LV super control panel (exposure, ISO, WB, Picture Mode, drive) | ✅ | ✅ |
 | Partial Color colour ring (18 colours, drag live) | ✅ | 🟡 (modded FW) |
 | Color Creator colour ring & saturation (30 hues, −4…+3) | – | 🟡 (modded FW) |
@@ -100,7 +101,7 @@ setting the shooting mode and Electric Zoom (`0x948D` absent; current focal leng
 no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only
 when the firmware exposes their properties; stock bodies hide them.
 
-**Planned:** Mac app with a menu bar icon, Windows tested on a real PC, movie settings over USB, subject detection
+**Planned:** Mac app with a menu bar icon, Windows tested on a real PC, subject detection
 (face/eye) and film looks. Wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discussions).
 
 ## Why this project

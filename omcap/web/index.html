@@ -1242,10 +1242,14 @@ const I18N={en:{
   "movie.start": "Start recording",
   "movie.stop": "Stop recording",
   "movie.time": "● Recording time {t}",
-  "movie.quality": "Record mode (movie): {q}",
+  "movie.quality": "Record mode (Movie): {q}",
   "msg.movieStarted": "Recording started",
   "msg.movieStopped": "Recording stopped",
   "prop.exposemovie": "Shooting mode (Movie)",
+  "prop.moviequality": "Record mode (Movie)",
+  "prop.movieframerate": "Frame rate (Movie)",
+  "prop.moviestabilizer": "Image stabilizer (Movie)",
+  "prop.moviefocusmode": "AF mode (Movie)",
   "prog.timelapse": "Time lapse shooting",
   "prog.frame": "Frame",
   "prog.interval": "Interval Time",
@@ -1619,7 +1623,9 @@ function mcpSeen(n,log){ // REQ-F35: the user follows on the page what the MCP d
     const what=line(e);
     msg(e.error?tr('mcp.failed',{what,e:tr('srv.'+e.error,null,e.error)}):tr('mcp.did',{what}),!!e.error);
     if(!e.error&&e.path==='/api/set'&&lastProps&&lastProps[e.body.prop]&&!ringDrag&&!(st.stage>0||st.busy||st.play)){ // show the new value at once;
-      lastProps[e.body.prop].value=String(e.body.value); renderProps(); // the props_rev reload confirms it a moment later
+      lastProps[e.body.prop].value=String(e.body.value);
+      if(e.body.prop==='moviequality') delete lastProps.movieframerate; // wait for props_rev reload of the new slot
+      renderProps(); // the props_rev reload confirms it a moment later
     }
     if(!e.error) mcpActive(e);
   }
@@ -1724,8 +1730,10 @@ const FEATURES={
   drivemode:{show:(p=>(inMode('iAuto','P','A','S','M','ART','B'))(p)&&!(p.focusstacking&&p.focusstacking.value==='1')),names:{normal:'Single','lowvib-normal':'Anti-Shock Single','silent-normal':'Silent Single','continuous-H':'Sequential H','silent-continuous-H':'Silent Sequential H','continuous-L':'Sequential L','lowvib-continuous-L':'Anti-Shock Sequential L','silent-continuous-L':'Silent Sequential L',selftimer:'Self-timer','lowvib-selftimer':'Anti-Shock Self-timer','silent-selftimer':'Silent Self-timer',customselftimer:'Custom Self-timer','lowvib-customselftimer':'Anti-Shock Custom Self-timer','silent-customselftimer':'Silent Custom Self-timer'}},
   colortone:{show:inMode('P','A','S','M'),names:{ifinish:'i-Enhance',vivid:'Vivid',natural:'Natural',flat:'Muted',portrait:'Portrait',monotone:'Monotone',custom:'Custom',eportrait:'e-Portrait',underwater:'Underwater',colorcreator:'Color Creator',...ART_NAMES}},
   artfilter:{show:inMode('ART'),names:{...ART_NAMES,program:'ART BKT'}},
-  // Movie mode (n): exposure for movies (manual p.71)
+  // Movie mode (n): exposure and USB movie settings (manual p.71-72)
   exposemovie:{show:inMode('movie'),names:{P:'P Program Auto',A:'A Aperture priority',S:'S Shutter priority',M:'M Manual'}},
+  moviequality:{show:inMode('movie')}, movieframerate:{show:inMode('movie')},
+  moviestabilizer:{show:inMode('movie')}, moviefocusmode:{show:inMode('movie')},
   // USB only (no Wi-Fi command): Super Control Panel items, P/A/S/M only (manual p.24); live control (p.30) may
   // also offer some in ART and Movie: widen only after a camera check (QA 2026-11-13)
   focusmode:{show:inMode('P','A','S','M')}, metering:{show:inMode('P','A','S','M')},
@@ -1801,10 +1809,15 @@ async function props(){
   catch(e){propsFailed=true;msg(tr('msg.settingsNeedRec'),true);applyContext();return}
   renderProps();
 }
-/* Record mode (movie): QualityMovie2 points to one of the sets PixelSetN/CompSetN/FrameRateSetN */
+/* Record mode (movie): Wi-Fi uses QualityMovie2 -> PixelSetN/CompSetN/FrameRateSetN; USB uses moviequality + movieframerate */
 function showMovieQuality(p){
   const n=((p.QualityMovie2||{}).value||'').replace('set',''), v=k=>(p[k+n]||{}).value;
-  const q=[v('PixelSet'),v('CompSet'),v('FrameRateSet')].filter(Boolean).join(' · ');
+  let q=[v('PixelSet'),v('CompSet'),v('FrameRateSet')].filter(Boolean).join(' · ');
+  if(!q&&p.moviequality&&p.moviequality.value){
+    const parts=[valName('moviequality',p.moviequality.value)];
+    if(p.movieframerate&&p.movieframerate.value) parts.push(valName('movieframerate',p.movieframerate.value));
+    q=parts.join(' · ');
+  }
   $('#movQuality').textContent=q?tr('movie.quality',{q}):'';
 }
 /* Value text as shown in selects and the strip: table, camera names, FEATURES names */
@@ -1988,7 +2001,8 @@ function renderProps(){
       const confirmed=r&&r.value!=null?String(r.value):sel.value;
       v.value=confirmed; msg(tr('prop.'+k)+': '+name(confirmed)); renderProps();
       if(k==='takemode') setTimeout(props,800);
-      else if(isUsb&&(k==='colortone'||k==='artfilter')) props();
+      else if(k==='exposemovie') setTimeout(props,isUsb?0:800);
+      else if(isUsb&&['colortone','artfilter','moviequality'].includes(k)) props();
     }).catch(e=>{msg(tr('prop.'+k)+': '+e.message,true);sel.value=v.value});
     if(['drivemode','colortone','artfilter','exposemovie'].includes(k)) l.classList.add('wide');
     l.append(sel); box.append(l);
@@ -2020,8 +2034,9 @@ function applyContext(){
   if(longExp) $('#longName').textContent=FEATURES.shutspeedvalue.names[sp];
   $('#takePrep').hidden=!(longExp&&sp==='livecomp'&&isUsb);
   // MF drive (USB 0x9487): like the focus ring, so only with AF mode MF or S-AF+MF (manual p.75)
-  const fm=lastProps&&lastProps.focusmode&&lastProps.focusmode.value;
-  $('#rowMf').hidden=!(features.has('mf_drive')&&canWrite&&['1','32769'].includes(fm));
+  // not in Movie mode until the movie AF mode is camera-tested (the still AF mode does not apply there)
+  const fm=curFm();
+  $('#rowMf').hidden=!(features.has('mf_drive')&&canWrite&&!mv&&['1','32769'].includes(fm));
   // Star AF: photo shooting modes only, not Movie mode (REQ-F24)
   $('#starAfLab').classList.toggle('mode-off',mv);
   // Hide AF Area boxes and 9x9 grid in MF mode or while Star AF is active (user decision 2026-11-23: app zooms via pointer/overview map)
@@ -4390,7 +4405,8 @@ function drawHist(data){
 }
 let starBestHfr=null, starPt=null, starSwitchedMf=false, starWasRunning=false;
 const isMovie=()=>!!(lastProps&&lastProps.takemode&&lastProps.takemode.value==='movie');
-const curFm=()=>lastProps&&lastProps.focusmode&&lastProps.focusmode.value;
+// Movie mode has its own AF mode (d0c5, manual p.75); the still AF mode (d003) does not apply there
+const curFm=()=>{const p=lastProps; if(!p) return undefined; const mvf=p.moviefocusmode, tm=p.takemode&&p.takemode.value; return tm==='movie'&&mvf?mvf.value:(p.focusmode&&p.focusmode.value)};
 const isStarMfReady=()=>features.has('mf_drive')&&['1','32769'].includes(curFm());
 function isStarActive(){return !isMovie()&&!!($('#starAfOn').checked||(st&&st.star_af&&st.star_af.running))}
 function isStarLocked(){return !isMovie()&&isStarMfReady()&&!!$('#starLock').checked}
