@@ -944,11 +944,8 @@ class UsbCamera:
         out = {"takemode": {"value": EXPOSURE_PROGRAM.get(str(self._value("d006")), "?"),
                             "writable": False, "enum": []}}
         for key, (name, namer) in self.PROPS.items():
-            def read():
-                w = self._c.get_single_config(name)
-                return w.get_value(), list(w.get_choices()), not w.get_readonly()
             try:
-                value, choices, writable = self._call(read)
+                value, choices, writable = self._call(self._read_slot, name)
             except CameraError:
                 if key in self.OPTIONAL:
                     continue  # e.g. firmware without Focus Stacking: hide the setting, keep the panel
