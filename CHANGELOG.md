@@ -3,6 +3,7 @@
 ## Unreleased
 
 - AI Denoise: ORF files are now denoised on the RAW sensor data (RawNIND model from darktable-ai, new entry in the model download; JPG keeps DRUNet). 9 s instead of 66 s for 16 MP on an Apple M5; offline-tested, panel browser-tested without camera 2026-12-07, real model download tested without camera 2026-12-07 (REQ-F58).
+- RAW denoise: clear error with pip hint for a broken or wrong model (no silent DRUNet fallback); the 100 % crop is cached per file and strength; no sigma for RAW; a re-downloaded model replaces the cached one (REQ-F58, offline-tested).
 - README: AI Denoise & Upscale highlighted with local processing and measured times (docs only, REQ-F58).
 - README: screenshots of Looks & HSL, the HSL color wheel, AI Denoise, the Pop Art art filter and the Partial Color and Color Creator rings (docs only).
 
