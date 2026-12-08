@@ -973,6 +973,8 @@ class UsbCamera:
                 choices = [MOVIE_EXPOSURE_FROM_USB[c] for c in choices if c in MOVIE_EXPOSURE_FROM_USB]
             if name in USB_TABLES:  # offer only mapped values
                 choices = [c for c in choices if c in USB_TABLES[name]]
+            if key == "moviequality":  # 21 (M-JPEG HD) is unverified and set_prop refuses it: do not offer it
+                choices = [c for c in choices if c in MOVIE_FRAMERATE_SLOT]
             if key == "focalvalue":  # the lens limits (current at session setup, at the current focal length)
                 choices = self._within_lens_limits(choices)
             out[key] = {"value": value, "writable": writable, "enum": choices,

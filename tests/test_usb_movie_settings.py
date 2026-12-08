@@ -136,7 +136,7 @@ class UsbMoviePropsTests(unittest.TestCase):
         cam2 = _make_usb_cam(w)
         p2 = cam2.props()
         self.assertEqual(p2["moviequality"]["value"], "21")
-        self.assertEqual(p2["moviequality"]["names"]["21"], "M-JPEG HD")
+        self.assertNotIn("21", p2["moviequality"]["enum"])  # shown as the value, never offered (unverified)
         self.assertNotIn("movieframerate", p2)
 
     def test_missing_movie_props_are_optional(self):
@@ -215,6 +215,20 @@ class UsbMovieSetPropTests(unittest.TestCase):
             with self.assertRaises(CameraError):
                 cam.set_prop(prop, val)
         self.assertEqual(cam._c.writes, [])
+
+    def test_framerate_refused_when_active_slot_does_not_offer_it_and_unknown_record_mode(self):
+        widgets = dict(MOVIE_WIDGETS, d0bc=("3", ["3"], False))  # FHD F slot offers 30p only
+        cam = _make_usb_cam(widgets, allow_write=True)
+        with self.assertRaisesRegex(CameraError, "not offered"):
+            cam.set_prop("movieframerate", "1")
+        self.assertEqual(cam._c.writes, [])
+        with self.assertRaisesRegex(CameraError, "Unknown movie record mode"):
+            cam.set_prop("moviequality", "21")  # unverified M-JPEG HD
+        self.assertEqual(cam._c.writes, [])
+
+    def test_moviequality_does_not_offer_unverified_mjpeg(self):
+        cam = _make_usb_cam(dict(MOVIE_WIDGETS, d08b=("17", ["17", "18", "19", "20", "21"], False)))
+        self.assertEqual(cam.props()["moviequality"]["enum"], ["17", "18", "19", "20"])
 
 
 class McpAndUiMovieTests(unittest.TestCase):
@@ -303,17 +317,6 @@ class McpAndUiMovieTests(unittest.TestCase):
             self.assertIn(token, html)
 
 
-    def test_framerate_refused_when_active_slot_does_not_offer_it_and_unknown_record_mode(self):
-        widgets = dict(MOVIE_WIDGETS, d0bc=("3", ["3"], False))  # FHD F slot offers 30p only
-        cam = _make_usb_cam(widgets, allow_write=True)
-        with self.assertRaises(CameraError):
-            cam.set_prop("movieframerate", "1")
-        self.assertEqual(cam._c.writes, [])
-        with self.assertRaises(CameraError):
-            cam.set_prop("moviequality", "21")  # unverified M-JPEG HD
-        self.assertEqual(cam._c.writes, [])
-
-
 class McpConfigureExposemovieTests(unittest.TestCase):
     """camera_configure apply=true: exposemovie first, then the newly writable props from a fresh read."""
 
@@ -350,6 +353,23 @@ class McpConfigureExposemovieTests(unittest.TestCase):
         self.assertEqual([(p["prop"], p["value"]) for _, p in posts],
                          [("exposemovie", "M"), ("shutspeedvalue", "1/125")])
 
+
+class McpFocusInMovieTests(unittest.TestCase):
+    def test_af_target_follows_the_movie_af_mode_in_movie(self):
+        from tests.test_mcp_server import FakeClient
+        client = FakeClient(json_map={
+            "/api/status": {"type": "usb", "connected": True, "allow_write": True},
+            "/api/state": {},
+            "/api/props": {"takemode": {"value": "movie"}, "focusmode": {"value": "2"},
+                           "moviefocusmode": {"value": "1"}}}, allow_write=True)
+        with self.assertRaisesRegex(mcp_server.ApiError, "MF mode"):
+            mcp_server.tool_camera_focus(client, {"x": 0.5, "y": 0.5, "confirm": True}, {})
+        client.json_map["/api/props"]["moviefocusmode"]["value"] = "2"
+        client.json_map["/api/props"]["focusmode"]["value"] = "1"  # still AF mode MF does not apply in Movie
+        try:
+            mcp_server.tool_camera_focus(client, {"x": 0.5, "y": 0.5, "confirm": True}, {})
+        except mcp_server.ApiError as e:
+            self.assertNotIn("MF mode", str(e))
 
 if __name__ == "__main__":
     unittest.main()
