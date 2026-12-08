@@ -2034,8 +2034,9 @@ function applyContext(){
   if(longExp) $('#longName').textContent=FEATURES.shutspeedvalue.names[sp];
   $('#takePrep').hidden=!(longExp&&sp==='livecomp'&&isUsb);
   // MF drive (USB 0x9487): like the focus ring, so only with AF mode MF or S-AF+MF (manual p.75)
-  const fm=lastProps&&lastProps.focusmode&&lastProps.focusmode.value;
-  $('#rowMf').hidden=!(features.has('mf_drive')&&canWrite&&['1','32769'].includes(fm));
+  // not in Movie mode until the movie AF mode is camera-tested (the still AF mode does not apply there)
+  const fm=curFm();
+  $('#rowMf').hidden=!(features.has('mf_drive')&&canWrite&&!mv&&['1','32769'].includes(fm));
   // Star AF: photo shooting modes only, not Movie mode (REQ-F24)
   $('#starAfLab').classList.toggle('mode-off',mv);
   // Hide AF Area boxes and 9x9 grid in MF mode or while Star AF is active (user decision 2026-11-23: app zooms via pointer/overview map)
@@ -4404,7 +4405,8 @@ function drawHist(data){
 }
 let starBestHfr=null, starPt=null, starSwitchedMf=false, starWasRunning=false;
 const isMovie=()=>!!(lastProps&&lastProps.takemode&&lastProps.takemode.value==='movie');
-const curFm=()=>lastProps&&lastProps.focusmode&&lastProps.focusmode.value;
+// Movie mode has its own AF mode (d0c5, manual p.75); the still AF mode (d003) does not apply there
+const curFm=()=>{const p=lastProps; if(!p) return undefined; const mvf=p.moviefocusmode, tm=p.takemode&&p.takemode.value; return tm==='movie'&&mvf?mvf.value:(p.focusmode&&p.focusmode.value)};
 const isStarMfReady=()=>features.has('mf_drive')&&['1','32769'].includes(curFm());
 function isStarActive(){return !isMovie()&&!!($('#starAfOn').checked||(st&&st.star_af&&st.star_af.running))}
 function isStarLocked(){return !isMovie()&&isStarMfReady()&&!!$('#starLock').checked}

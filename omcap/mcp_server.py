@@ -790,7 +790,7 @@ LABELS = {
     "expcomp": "Exposure compensation", "isospeedvalue": "ISO", "wbvalue": "WB", "drivemode": "Sequential/Self-timer",
     "colortone": "Picture Mode", "artfilter": "ART filter", "colorphase": "Partial Color",
     "colorcreatorhue": "Color Creator hue", "colorcreatorsat": "Color Creator saturation",
-    "exposemovie": "Movie exposure mode", "moviequality": "Record mode (Movie)",
+    "exposemovie": "Shooting mode (Movie)", "moviequality": "Record mode (Movie)",
     "movieframerate": "Frame rate (Movie)", "moviestabilizer": "Image stabilizer (Movie)",
     "moviefocusmode": "AF mode (Movie)", "focusmode": "AF mode",
     "metering": "Metering", "flashmode": "Flash mode", "recordmode": "Record mode (image quality)",
@@ -1380,7 +1380,10 @@ def tool_camera_focus(client, args, ctx):
         raise ApiError("The camera is busy (shot, series, movie, Playback, or Press halfway): wait, then try again.")
     if conn == "usb":
         props = _optional_json(client, "/api/props") or {}
-        if str((props.get("focusmode") or {}).get("value")) == "1":
+        # Movie mode has its own AF mode (moviefocusmode, manual p.75); the still AF mode does not apply there
+        in_movie = str((props.get("takemode") or {}).get("value")) == "movie"
+        fm_prop = (props.get("moviefocusmode") if in_movie and props.get("moviefocusmode") else props.get("focusmode")) or {}
+        if str(fm_prop.get("value")) == "1":
             raise ApiError("AF target and AF Area are not available in MF mode.")
 
     x, y = _check_xy(args.get("x"), args.get("y"))

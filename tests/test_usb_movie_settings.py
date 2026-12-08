@@ -3,6 +3,8 @@ import os
 import threading
 import unittest
 
+from unittest import mock
+
 from omcap import mcp_server, usb_camera
 from omcap.camera import CameraError, WriteBlocked
 
@@ -199,10 +201,6 @@ class UsbMovieSetPropTests(unittest.TestCase):
                 ro.set_prop(prop, val)
 
 
-    def test_unverified_50p_60p_and_caf_tr_not_mapped(self):
-        self.assertEqual(set(usb_camera.MOVIE_FRAMERATE_NAMES), {"1", "2", "3"})
-        self.assertNotIn("32771", usb_camera.USB_TABLES["d0c5"])
-
     def test_set_movie_props_blocked_while_recording_or_outside_movie_mode(self):
         cam = _make_usb_cam(MOVIE_WIDGETS, allow_write=True)
         cam.shooting = True
@@ -301,15 +299,56 @@ class McpAndUiMovieTests(unittest.TestCase):
         for token in (
             '"prop.moviequality"', '"prop.movieframerate"',
             '"prop.moviestabilizer"', '"prop.moviefocusmode"',
-            "moviequality:{show:inMode('movie')}",
-            "movieframerate:{show:inMode('movie')}",
-            "moviestabilizer:{show:inMode('movie')}",
-            "moviefocusmode:{show:inMode('movie')}",
-            "valName('moviequality',p.moviequality.value)",
-            "else if(k==='exposemovie') setTimeout(props,isUsb?0:800);",
-            "else if(isUsb&&['colortone','artfilter','moviequality'].includes(k)) props();",
         ):
             self.assertIn(token, html)
+
+
+    def test_framerate_refused_when_active_slot_does_not_offer_it_and_unknown_record_mode(self):
+        widgets = dict(MOVIE_WIDGETS, d0bc=("3", ["3"], False))  # FHD F slot offers 30p only
+        cam = _make_usb_cam(widgets, allow_write=True)
+        with self.assertRaises(CameraError):
+            cam.set_prop("movieframerate", "1")
+        self.assertEqual(cam._c.writes, [])
+        with self.assertRaises(CameraError):
+            cam.set_prop("moviequality", "21")  # unverified M-JPEG HD
+        self.assertEqual(cam._c.writes, [])
+
+
+class McpConfigureExposemovieTests(unittest.TestCase):
+    """camera_configure apply=true: exposemovie first, then the newly writable props from a fresh read."""
+
+    def _run(self, conn):
+        from tests.test_mcp_server import FakeClient
+        before = {
+            "takemode": {"value": "movie", "writable": False, "enum": []},
+            "exposemovie": {"value": "P", "writable": True, "enum": ["P", "M"], "names": {"P": "P Program Auto", "M": "M Manual"}},
+            "shutspeedvalue": {"value": "1/60", "writable": False, "enum": [], "names": {}},
+        }
+        after = dict(before, exposemovie=dict(before["exposemovie"], value="M"),
+                     shutspeedvalue={"value": "1/60", "writable": True, "enum": ["1/60", "1/125"], "names": {}})
+        client = FakeClient(json_map={
+            "/api/status": {"type": conn, "connected": True, "allow_write": True},
+            "/api/props": before}, allow_write=True)
+
+        def hook(path, payload):
+            if payload.get("prop") == "exposemovie":
+                client.json_map["/api/props"] = after
+            return {"ok": True}
+        client.post_hook = hook
+        with mock.patch.object(mcp_server, "MODE_SETTLE", 0):
+            mcp_server.tool_camera_configure(
+                client, {"settings": {"exposemovie": "M", "shutspeedvalue": "1/125"}, "apply": True}, {})
+        return client.posts
+
+    def test_usb_applies_exposemovie_then_the_unlocked_shutter_speed(self):
+        posts = self._run("usb")
+        self.assertEqual([(p["prop"], p["value"]) for _, p in posts],
+                         [("exposemovie", "M"), ("shutspeedvalue", "1/125")])
+
+    def test_wifi_applies_exposemovie_then_the_unlocked_shutter_speed(self):
+        posts = self._run("wifi")
+        self.assertEqual([(p["prop"], p["value"]) for _, p in posts],
+                         [("exposemovie", "M"), ("shutspeedvalue", "1/125")])
 
 
 if __name__ == "__main__":

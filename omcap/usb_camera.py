@@ -980,11 +980,8 @@ class UsbCamera:
         # Movie frame rate (REQ-F11): per-slot property d0bc..d0bf follows the active movie quality slot (d08b 17..20)
         slot_code = MOVIE_FRAMERATE_SLOT.get(str((out.get("moviequality") or {}).get("value", "")))
         if slot_code:
-            def read_fr():
-                w = self._c.get_single_config(slot_code)
-                return w.get_value(), list(w.get_choices()), not w.get_readonly()
             try:
-                fr_val, fr_choices, fr_writable = self._call(read_fr)
+                fr_val, fr_choices, fr_writable = self._call(lambda: self._read_slot(slot_code))
                 try:
                     fr_val = self._prop_now(slot_code)
                 except (CameraError, AttributeError, TypeError, ValueError):
@@ -1440,16 +1437,25 @@ class UsbCamera:
             return "step%d" % clamp_pc_hue(self._prop_now(PC_HUE_CODE))
         if prop in ("exposemovie", "moviequality", "movieframerate", "moviestabilizer", "moviefocusmode"):
             self._need_write()
-            if getattr(self, "shooting", False):
+            if self.shooting:
                 raise CameraError("Movie settings cannot be changed while recording")
             if self.take_mode() != "movie":
                 raise CameraError("Movie settings are only available in Movie mode")
+        if prop == "moviequality" and str(value) not in MOVIE_FRAMERATE_SLOT:  # 17..20; 21 (M-JPEG HD) is unverified
+            raise CameraError("Unknown movie record mode: %s" % value)
         if prop == "movieframerate":
             if str(value) not in MOVIE_FRAMERATE_NAMES:
                 raise CameraError("Unknown movie frame rate: %s" % value)
+            # d08b is read live; on the libgphoto2 backend that is the cached value, so a record mode changed on the
+            # body since the session start can still pick the old slot. A recording started with the body's REC
+            # button is not seen either (`shooting` only covers the app's own recordings).
             slot_code = MOVIE_FRAMERATE_SLOT.get(str(self._prop_now("d08b")))
             if not slot_code:
                 raise CameraError("Movie frame rate is not available for the current movie record mode")
+            _, offered, _ = self._call(lambda: self._read_slot(slot_code))
+            if str(value) not in offered:
+                raise CameraError("Frame rate %s is not offered for the current record mode"
+                                  % MOVIE_FRAMERATE_NAMES[str(value)])
             self._set(slot_code, value)
             return
         if prop not in self.PROPS:
@@ -1518,6 +1524,11 @@ class UsbCamera:
         except CameraError:
             return
         self._set("d0ce", value)
+
+    def _read_slot(self, code):
+        """(value, choices, writable) of one property from the camera config (own call, run it under ``_call``)."""
+        w = self._c.get_single_config(code)
+        return w.get_value(), list(w.get_choices()), not w.get_readonly()
 
     def _prop_now(self, code):
         """Property value as the camera has it now: live (GetDevicePropValue) on the own PTP layer, because the
