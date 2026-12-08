@@ -773,8 +773,12 @@ MODE_RULES = {
     "focusmode": (PASM, ()), "metering": (PASM, ()), "flashmode": (PASM, ()), "recordmode": (PASM, ()),
     "aspect": (PASM, ()), "stabilizer": (PASM, ()), "facepriority": (PASM, ()), "focusstacking": (PASM, ()),
 }
-USB_ONLY = ("focusmode", "metering", "flashmode", "recordmode", "aspect", "stabilizer", "facepriority",
-            "focusstacking", "moviequality", "movieframerate", "moviestabilizer", "moviefocusmode")  # Super Control Panel items without a Wi-Fi command
+# Super Control Panel and movie items without a Wi-Fi command
+USB_ONLY = (
+    "focusmode", "metering", "flashmode", "recordmode", "aspect", "stabilizer",
+    "facepriority", "focusstacking", "moviequality", "movieframerate",
+    "moviestabilizer", "moviefocusmode",
+)
 NOT_WITH_STACKING = ("drivemode", "flashmode")  # hidden while Focus Stacking is On (as on the page)
 PARTIAL_COLOR_VALUES = ("partcolor", "34318", "partial color")
 COLOR_CREATOR_VALUES = ("colorcreator", "34049", "color creator")
@@ -867,10 +871,18 @@ def _plan_settings(status, props, wanted):
     cur_colortone = str((props.get("colortone") or {}).get("value"))
     cur_artfilter = str((props.get("artfilter") or {}).get("value"))
     eff_colortone, eff_artfilter = cur_colortone, cur_artfilter
-    # Focus stacking first (Off before drive/flash); Picture Mode / Art filter before colour rings
+    mq_changing = False
+    # Focus stacking first (Off before drive/flash); Picture Mode / Art filter before colour rings;
+    # moviequality before movieframerate so combined slot changes are caught
     order = lambda k: (k != "focusstacking", k not in ("colortone", "artfilter"), k != "moviequality", k)  # noqa: E731
     for prop in sorted((k for k in wanted if k != "takemode"), key=order):
         val = wanted[prop]
+        if prop == "movieframerate" and mq_changing and conn != "wifi":
+            invalid.append({
+                "prop": prop, "label": _label(prop), "wanted": val,
+                "reason": "Change moviequality first, then set movieframerate (each record mode has its own frame-rate choices)",
+            })
+            continue
         if prop not in props:
             if conn == "wifi" and prop in USB_ONLY:
                 manual_steps.append("Set %s to %s on the camera (not available over Wi-Fi)." % (_label(prop), val))
@@ -921,6 +933,8 @@ def _plan_settings(status, props, wanted):
         if resolved == cur:
             unchanged.append({"prop": prop, "value": cur, "label": names.get(cur)})
         else:
+            if prop == "moviequality":
+                mq_changing = True
             changes.append({
                 "prop": prop,
                 "label": _label(prop),

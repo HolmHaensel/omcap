@@ -253,11 +253,13 @@ USB_TABLES = {
              "32771": "Face & R. Eye Priority On", "32772": "Face & L. Eye Priority On"},  # 32771 inferred
     "d0cb": {"1": "On", "2": "Off"},  # Focus BKT (user's firmware: d0ce is Focus Stacking, mapped 2026-11-16)
     "d0ea": {"2": "Off", "1": "On1", "3": "On2"},  # Live View Boost, Others row (P/A/S; E-M1 manual p.176/179)
-    # Movie settings over USB (REQ-F11; E-M1 4.6 firmware property table: d08b/d08c/d08e/d0bc-d0bf/d0c5)
+    # Movie settings over USB (REQ-F11; read-only camera-verified on E-M1 fw 4.6, 2026-12-08;
+    # d08b "21" M-JPEG HD inferred/unverified, not offered by the camera in that read)
     "d08b": {"17": "FHD F", "18": "FHD N", "19": "HD F", "20": "HD N", "21": "M-JPEG HD"},
     "d08e": {"1": "M-IS Off", "3": "M-IS1", "4": "M-IS2"},
-    "d0c5": {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF", "32771": "C-AF+TR"},
+    "d0c5": {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF"},
 }
+# d08c P/A/S/M and d0bc..d0bf 24p/25p/30p read-only camera-verified on E-M1 fw 4.6 (2026-12-08)
 MOVIE_EXPOSURE_FROM_USB = {"1": "P", "2": "A", "3": "S", "4": "M"}
 MOVIE_EXPOSURE_TO_USB = {v: k for k, v in MOVIE_EXPOSURE_FROM_USB.items()}
 MOVIE_EXPOSURE_NAMES = {
@@ -265,7 +267,7 @@ MOVIE_EXPOSURE_NAMES = {
     "S": "S Shutter priority", "M": "M Manual",
 }
 MOVIE_FRAMERATE_SLOT = {"17": "d0bc", "18": "d0bd", "19": "d0be", "20": "d0bf"}
-MOVIE_FRAMERATE_NAMES = {"1": "24p", "2": "25p", "3": "30p", "4": "50p", "5": "60p"}
+MOVIE_FRAMERATE_NAMES = {"1": "24p", "2": "25p", "3": "30p"}
 # Focus Stacking = Bracketing On + Focus BKT + stacking flag; the camera then switches by itself to Silent Sequential H,
 # electronic shutter (1/16000 … 1/8 s) and flash off (E-M1 manual, p.174). d020 is not written: a
 # value the camera sets itself (3 with Bracketing On, 2 with Off; OM Capture never writes it, trace round C 2026-11-22;
@@ -989,8 +991,8 @@ class UsbCamera:
                     "enum": fr_choices,
                     "names": {c: MOVIE_FRAMERATE_NAMES[c] for c in fr_choices},
                 }
-            except CameraError:
-                pass
+            except CameraError as e:
+                print("USB movie frame rate read failed (%s): %s" % (slot_code, e), flush=True)
         # Modded firmware colour rings (REQ-F74): dyn flag is 0, so re-read live via GetDevicePropValue (0x1015).
         if self._has_color_creator():
             out["colorcreatorhue"] = {
@@ -1431,8 +1433,13 @@ class UsbCamera:
                 raise CameraError("Not available on this camera: %s" % prop)
             self._set(PC_HUE_CODE, clamp_pc_hue(value))
             return "step%d" % clamp_pc_hue(self._prop_now(PC_HUE_CODE))
-        if prop == "movieframerate":
+        if prop in ("exposemovie", "moviequality", "movieframerate", "moviestabilizer", "moviefocusmode"):
             self._need_write()
+            if getattr(self, "shooting", False):
+                raise CameraError("Movie settings cannot be changed while recording")
+            if self.take_mode() != "movie":
+                raise CameraError("Movie settings are only available in Movie mode")
+        if prop == "movieframerate":
             slot_code = MOVIE_FRAMERATE_SLOT.get(str(self._value("d08b")))
             if not slot_code:
                 raise CameraError("Movie frame rate is not available for the current movie record mode")

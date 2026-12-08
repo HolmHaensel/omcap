@@ -78,6 +78,7 @@ def _make_usb_cam(extra_widgets=None, allow_write=True):
     cam._lock = threading.Lock()
     cam.live = None
     cam.gone = False
+    cam.shooting = False
     cam.last_press = 0.0
     cam._cc_ok = False
     cam._pc_ok = False
@@ -177,6 +178,26 @@ class UsbMovieSetPropTests(unittest.TestCase):
                 ro.set_prop(prop, val)
 
 
+    def test_unverified_50p_60p_and_caf_tr_not_mapped(self):
+        self.assertEqual(set(usb_camera.MOVIE_FRAMERATE_NAMES), {"1", "2", "3"})
+        self.assertNotIn("32771", usb_camera.USB_TABLES["d0c5"])
+
+    def test_set_movie_props_blocked_while_recording_or_outside_movie_mode(self):
+        cam = _make_usb_cam(MOVIE_WIDGETS, allow_write=True)
+        cam.shooting = True
+        for prop, val in (("movieframerate", "1"), ("exposemovie", "M"), ("moviequality", "18")):
+            with self.assertRaises(CameraError):
+                cam.set_prop(prop, val)
+        self.assertEqual(cam._c.writes, [])
+
+        cam.shooting = False
+        cam._c.widgets["d006"].set_value("2")  # P mode, not Movie
+        for prop, val in (("movieframerate", "1"), ("exposemovie", "M"), ("moviestabilizer", "1")):
+            with self.assertRaises(CameraError):
+                cam.set_prop(prop, val)
+        self.assertEqual(cam._c.writes, [])
+
+
 class McpAndUiMovieTests(unittest.TestCase):
     def _usb_movie_props(self):
         return {
@@ -194,24 +215,47 @@ class McpAndUiMovieTests(unittest.TestCase):
             "shutspeedvalue": {"value": "1/60", "writable": True, "enum": ["1/60", "1/125"], "names": {}},
         }
 
-    def test_mcp_plans_usb_movie_settings_and_orders_quality_before_framerate(self):
+    def test_mcp_plans_usb_movie_settings_when_quality_unchanged(self):
         status = {"type": "usb", "connected": True}
         changes, unchanged, manual, invalid, pending = mcp_server._plan_settings(
             status, self._usb_movie_props(),
-            {"movieframerate": "24p", "moviequality": "HD F", "moviestabilizer": "M-IS Off",
+            {"movieframerate": "24p", "moviequality": "FHD F", "moviestabilizer": "M-IS Off",
              "moviefocusmode": "MF", "exposemovie": "M", "shutspeedvalue": "1/125"},
         )
         self.assertEqual(invalid, [])
         self.assertEqual(manual, [])
-        props_in_order = [c["prop"] for c in changes]
-        self.assertLess(props_in_order.index("moviequality"), props_in_order.index("movieframerate"))
+        self.assertEqual([u["prop"] for u in unchanged], ["moviequality"])
         by_prop = {c["prop"]: c["target"] for c in changes}
         self.assertEqual(by_prop["exposemovie"], "M")
-        self.assertEqual(by_prop["moviequality"], "19")
         self.assertEqual(by_prop["movieframerate"], "1")
         self.assertEqual(by_prop["moviestabilizer"], "1")
         self.assertEqual(by_prop["moviefocusmode"], "1")
         self.assertEqual(by_prop["shutspeedvalue"], "1/125")
+
+    def test_mcp_rejects_combined_moviequality_and_movieframerate_change(self):
+        status = {"type": "usb", "connected": True}
+        changes, _, manual, invalid, _ = mcp_server._plan_settings(
+            status, self._usb_movie_props(),
+            {"movieframerate": "24p", "moviequality": "HD F"},
+        )
+        self.assertEqual(manual, [])
+        self.assertEqual([c["prop"] for c in changes], ["moviequality"])
+        self.assertEqual(len(invalid), 1)
+        self.assertEqual(invalid[0]["prop"], "movieframerate")
+        self.assertIn("moviequality", invalid[0]["reason"])
+
+        # Also when leaving M-JPEG HD (where movieframerate is absent from current props)
+        mjpeg_props = self._usb_movie_props()
+        mjpeg_props["moviequality"] = {"value": "21", "writable": True, "enum": ["17", "18", "19", "20", "21"],
+                                       "names": {"17": "FHD F", "21": "M-JPEG HD"}}
+        mjpeg_props.pop("movieframerate")
+        changes2, _, _, invalid2, _ = mcp_server._plan_settings(
+            status, mjpeg_props, {"moviequality": "FHD F", "movieframerate": "24p"},
+        )
+        self.assertEqual([c["prop"] for c in changes2], ["moviequality"])
+        self.assertEqual(len(invalid2), 1)
+        self.assertEqual(invalid2[0]["prop"], "movieframerate")
+        self.assertIn("moviequality", invalid2[0]["reason"])
 
     def test_mcp_rejects_usb_movie_settings_in_photo_mode_and_over_wifi(self):
         p_props = self._usb_movie_props()
