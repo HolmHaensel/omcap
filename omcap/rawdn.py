@@ -86,7 +86,7 @@ def denoise_mosaic(cfa, red_at, black, white, run):
     return result
 
 
-_sessions = {}  # model path -> run function
+_sessions = {}  # (model path, model mtime) -> run function
 _cache = {}     # last denoised mosaic: {"k": (key, mosaic)}
 
 
@@ -96,9 +96,17 @@ def _failed(model_path, error):
                         % (str(error)[:120], model_path))
 
 
+def _mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0.0
+
+
 def _session(model_path):
     """CPU on purpose: the raw model output is around 1e6, which 16-bit float accelerators cannot hold."""
-    if model_path not in _sessions:
+    mkey = (model_path, _mtime(model_path))  # a re-downloaded model replaces the old session
+    if mkey not in _sessions:
         ort = ai._ort_module()
         if ort is None:
             raise RuntimeError('onnxruntime is missing: pip install ".[ai]"')
@@ -118,8 +126,8 @@ def _session(model_path):
             if tuple(out.shape) != want:
                 raise _failed(model_path, "output shape %s, expected %s" % (tuple(out.shape), want))
             return out
-        _sessions[model_path] = run
-    return _sessions[model_path]
+        _sessions[mkey] = run
+    return _sessions[mkey]
 
 
 def _red_at(colors):
@@ -144,7 +152,7 @@ def develop(path, model_path, strength=1.0, half_size=False):
             raise ValueError("only one black level for all channels is supported")
         visible = raw.raw_image_visible
         original = visible.copy()
-        key = (os.path.abspath(path), os.path.getmtime(path), model_path)
+        key = (os.path.abspath(path), os.path.getmtime(path), model_path, _mtime(model_path))
         hit = _cache.get("k")
         if hit and hit[0] == key:
             denoised = hit[1]

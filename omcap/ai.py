@@ -402,9 +402,10 @@ _raw_crop_cache = {}
 
 
 def _raw_crop(path, strength, models_dir, engine, size=(480, 360)):
-    """100 % centre crop of the RAW-denoised development, or None. The last one is cached: moving the
-    strength slider otherwise develops the whole ORF again for each step."""
-    key = (path, os.path.getmtime(path), round(float(strength), 3), models_dir, engine, size)
+    """100 % centre crop of the RAW-denoised development, or None. The last one is cached per file, model and
+    strength, so a scale change or a Before/After toggle does not develop the ORF again (a new strength still does)."""
+    model = _find_model(models_dir, RAW_DN_NAMES)
+    key = (path, os.path.getmtime(path), round(float(strength), 3), model, os.path.getmtime(model) if model else 0, engine, size)
     hit = _raw_crop_cache.get("k")
     if hit and hit[0] == key:
         return hit[1]
