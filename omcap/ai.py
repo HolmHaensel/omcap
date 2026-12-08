@@ -398,6 +398,23 @@ def _center_crop_100(path, size=(480, 360)):
     return crop
 
 
+_raw_crop_cache = {}
+
+
+def _raw_crop(path, strength, models_dir, engine, size=(480, 360)):
+    """100 % centre crop of the RAW-denoised development, or None. The last one is cached: moving the
+    strength slider otherwise develops the whole ORF again for each step."""
+    key = (path, os.path.getmtime(path), round(float(strength), 3), models_dir, engine, size)
+    hit = _raw_crop_cache.get("k")
+    if hit and hit[0] == key:
+        return hit[1]
+    full = _read_raw_denoised(path, strength, models_dir, engine)
+    crop = None if full is None else _center_of(full, size)
+    if crop is not None:
+        _raw_crop_cache["k"] = (key, crop)
+    return crop
+
+
 def process_crop_preview(path, scale=2, denoise=True, strength=0.75, iso=None, models_dir=None, before=False, engine="auto"):
     """JPEG bytes of a 100 % centre crop for judging Denoise and Upscale. before=True: the same crop untouched (plainly
     enlarged with Lanczos for Upscale), otherwise denoised and AI-upscaled exactly like the full-size result. Writes nothing to disk."""
@@ -412,9 +429,9 @@ def process_crop_preview(path, scale=2, denoise=True, strength=0.75, iso=None, m
         rgb = np.asarray(im.resize((w * scale, h * scale), Image.Resampling.LANCZOS), dtype=np.float32) / np.float32(255.0)
     else:
         rgb = crop
-        cleaned = _read_raw_denoised(path, strength, models_dir, engine) if denoise else None
+        cleaned = _raw_crop(path, strength, models_dir, engine) if denoise else None
         if cleaned is not None:
-            rgb = _center_of(cleaned, (480, 360))
+            rgb = cleaned
         elif denoise:
             if iso is None:
                 iso = read_iso_from_file(path)
@@ -461,7 +478,7 @@ def process_image(path, out_dir, denoise=True, strength=0.75, scale=1, iso=None,
     stem, raw_ext = os.path.splitext(os.path.basename(path))
     ext_tag = raw_ext.lstrip(".").lower()
     tags = [ext_tag] if ext_tag else []
-    if denoise and sigma > 0.0:
+    if cleaned is not None or (denoise and sigma > 0.0):
         tags.append("dn")
     if scale > 1:
         tags.append("%dx" % scale)
@@ -483,7 +500,7 @@ def process_image(path, out_dir, denoise=True, strength=0.75, scale=1, iso=None,
         "path": jpg_path,
         "tiff": tiff_name,
         "iso": iso,
-        "sigma": sigma,
+        "sigma": None if cleaned is not None else sigma,  # the RAW model needs no sigma
         "denoise_engine": d_eng,
         "upscale_engine": u_eng,
         "scale": scale,

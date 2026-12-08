@@ -91,7 +91,8 @@ _cache = {}     # last denoised mosaic: {"k": (key, mosaic)}
 
 
 def _failed(model_path, error):
-    return RuntimeError("RAW denoise model failed (%s). Delete %s and download the models again."
+    return RuntimeError("RAW denoise model failed (%s). Delete %s and download the models again; "
+                        'if it persists, reinstall onnxruntime: pip install --upgrade ".[ai]"'
                         % (str(error)[:120], model_path))
 
 
@@ -109,11 +110,21 @@ def _session(model_path):
 
         def run(x):
             try:
-                return sess.run(None, {name: x})[0]
+                out = sess.run(None, {name: x})[0]
             except Exception as e:
                 raise _failed(model_path, e) from e
+            # a wrong model must not look like an unsupported sensor (ValueError makes ai.py fall back silently)
+            want = (x.shape[0], 3, 2 * x.shape[2], 2 * x.shape[3])
+            if tuple(out.shape) != want:
+                raise _failed(model_path, "output shape %s, expected %s" % (tuple(out.shape), want))
+            return out
         _sessions[model_path] = run
     return _sessions[model_path]
+
+
+def _red_at(colors):
+    """(row, col) of the first red photosite of the visible area; ``colors`` is rawpy's colour index per pixel."""
+    return tuple(int(v) for v in np.argwhere(np.asarray(colors)[:2, :2] == 0)[0])
 
 
 def develop(path, model_path, strength=1.0, half_size=False):
@@ -139,7 +150,7 @@ def develop(path, model_path, strength=1.0, half_size=False):
             denoised = hit[1]
         else:
             # colours of the visible area: raw_pattern counts from the full sensor, margins can be odd
-            red_at = tuple(int(v) for v in np.argwhere(raw.raw_colors_visible[:2, :2] == 0)[0])
+            red_at = _red_at(raw.raw_colors_visible)
             denoised = denoise_mosaic(original, red_at, blacks.pop(), raw.white_level, _session(model_path))
             _cache["k"] = (key, denoised)
         a = min(1.0, max(0.0, float(strength)))
