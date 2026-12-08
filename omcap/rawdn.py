@@ -86,18 +86,27 @@ def denoise_mosaic(cfa, red_at, black, white, run):
     return result
 
 
-_sessions = {}  # model path -> run function
+_sessions = {}  # (model path, model mtime) -> run function
 _cache = {}     # last denoised mosaic: {"k": (key, mosaic)}
 
 
 def _failed(model_path, error):
-    return RuntimeError("RAW denoise model failed (%s). Delete %s and download the models again."
+    return RuntimeError("RAW denoise model failed (%s). Delete %s and download the models again; "
+                        'if it persists, reinstall onnxruntime: pip install --upgrade ".[ai]"'
                         % (str(error)[:120], model_path))
+
+
+def _mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return 0.0
 
 
 def _session(model_path):
     """CPU on purpose: the raw model output is around 1e6, which 16-bit float accelerators cannot hold."""
-    if model_path not in _sessions:
+    mkey = (model_path, _mtime(model_path))  # a re-downloaded model replaces the old session
+    if mkey not in _sessions:
         ort = ai._ort_module()
         if ort is None:
             raise RuntimeError('onnxruntime is missing: pip install ".[ai]"')
@@ -109,11 +118,21 @@ def _session(model_path):
 
         def run(x):
             try:
-                return sess.run(None, {name: x})[0]
+                out = sess.run(None, {name: x})[0]
             except Exception as e:
                 raise _failed(model_path, e) from e
-        _sessions[model_path] = run
-    return _sessions[model_path]
+            # a wrong model must not look like an unsupported sensor (ValueError makes ai.py fall back silently)
+            want = (x.shape[0], 3, 2 * x.shape[2], 2 * x.shape[3])
+            if tuple(out.shape) != want:
+                raise _failed(model_path, "output shape %s, expected %s" % (tuple(out.shape), want))
+            return out
+        _sessions[mkey] = run
+    return _sessions[mkey]
+
+
+def _red_at(colors):
+    """(row, col) of the first red photosite of the visible area; ``colors`` is rawpy's colour index per pixel."""
+    return tuple(int(v) for v in np.argwhere(np.asarray(colors)[:2, :2] == 0)[0])
 
 
 def develop(path, model_path, strength=1.0, half_size=False):
@@ -133,13 +152,13 @@ def develop(path, model_path, strength=1.0, half_size=False):
             raise ValueError("only one black level for all channels is supported")
         visible = raw.raw_image_visible
         original = visible.copy()
-        key = (os.path.abspath(path), os.path.getmtime(path), model_path)
+        key = (os.path.abspath(path), os.path.getmtime(path), model_path, _mtime(model_path))
         hit = _cache.get("k")
         if hit and hit[0] == key:
             denoised = hit[1]
         else:
             # colours of the visible area: raw_pattern counts from the full sensor, margins can be odd
-            red_at = tuple(int(v) for v in np.argwhere(raw.raw_colors_visible[:2, :2] == 0)[0])
+            red_at = _red_at(raw.raw_colors_visible)
             denoised = denoise_mosaic(original, red_at, blacks.pop(), raw.white_level, _session(model_path))
             _cache["k"] = (key, denoised)
         a = min(1.0, max(0.0, float(strength)))
