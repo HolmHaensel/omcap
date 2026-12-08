@@ -165,6 +165,27 @@ class UsbMovieSetPropTests(unittest.TestCase):
         with self.assertRaises(CameraError):
             cam.set_prop("movieframerate", "1")
 
+        # Reject dropped/unverified frame-rate codes even on direct set_prop calls
+        cam._c.widgets["d08b"].set_value("17")
+        for bad in ("4", "5", "99"):
+            with self.assertRaises(CameraError):
+                cam.set_prop("movieframerate", bad)
+
+    def test_movie_props_and_framerate_write_use_live_0x1015_value(self):
+        cam = _make_usb_cam(MOVIE_WIDGETS, allow_write=True)
+        # Descriptor 0x1014 still holds d08b=17 (d0bc), but live 0x1015 reports d08b=19 (d0be) and d0be=2 (25p)
+        live = {0xD006: 8, 0xD08B: 19, 0xD08C: 4, 0xD08E: 4, 0xD0C5: 1, 0xD0BE: 2}
+        cam._c.get_prop_value = lambda code: live[code]
+        p = cam.props()
+        self.assertEqual(p["moviequality"]["value"], "19")
+        self.assertEqual(p["exposemovie"]["value"], "M")
+        self.assertEqual(p["moviestabilizer"]["value"], "4")
+        self.assertEqual(p["moviefocusmode"]["value"], "1")
+        self.assertEqual(p["movieframerate"]["value"], "2")
+
+        cam.set_prop("movieframerate", "1")
+        self.assertEqual(cam._c.writes, [("d0be", "1")])
+
     def test_set_moviestabilizer_and_moviefocusmode_and_readonly_guard(self):
         cam = _make_usb_cam(MOVIE_WIDGETS, allow_write=True)
         cam.set_prop("moviestabilizer", "1")
@@ -230,7 +251,8 @@ class McpAndUiMovieTests(unittest.TestCase):
         self.assertEqual(by_prop["movieframerate"], "1")
         self.assertEqual(by_prop["moviestabilizer"], "1")
         self.assertEqual(by_prop["moviefocusmode"], "1")
-        self.assertEqual(by_prop["shutspeedvalue"], "1/125")
+        # shutspeedvalue is not selectable in current Movie P -> deferred to pending until exposemovie=M is applied
+        self.assertEqual([p["prop"] for p in pending], ["shutspeedvalue"])
 
     def test_mcp_rejects_combined_moviequality_and_movieframerate_change(self):
         status = {"type": "usb", "connected": True}
@@ -284,6 +306,8 @@ class McpAndUiMovieTests(unittest.TestCase):
             "moviestabilizer:{show:inMode('movie')}",
             "moviefocusmode:{show:inMode('movie')}",
             "valName('moviequality',p.moviequality.value)",
+            "else if(k==='exposemovie') setTimeout(props,isUsb?0:800);",
+            "else if(isUsb&&['colortone','artfilter','moviequality'].includes(k)) props();",
         ):
             self.assertIn(token, html)
 

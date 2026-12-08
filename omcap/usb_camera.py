@@ -955,9 +955,10 @@ class UsbCamera:
                 raise
             if key == "focusstacking":  # On only when the camera really stacks: Bracketing, Focus BKT and d0ce (live)
                 value = "1" if self._stacking_on() else "2"
-            if key == "lvboost":  # live value so menu or Star AF boost changes reflect immediately
+            if key in ("lvboost", "exposemovie", "moviequality", "moviestabilizer", "moviefocusmode"):
+                # live 0x1015 value so menu/dial/app changes reflect immediately even if 0x1014 stays cached
                 try:
-                    value = self._prop_now(LV_BOOST)
+                    value = self._prop_now(name)
                 except (CameraError, AttributeError, TypeError, ValueError):
                     pass
             if key == "artfilter":  # d010 also holds the kind of filter (from 34305)
@@ -984,6 +985,10 @@ class UsbCamera:
                 return w.get_value(), list(w.get_choices()), not w.get_readonly()
             try:
                 fr_val, fr_choices, fr_writable = self._call(read_fr)
+                try:
+                    fr_val = self._prop_now(slot_code)
+                except (CameraError, AttributeError, TypeError, ValueError):
+                    pass
                 fr_choices = [c for c in fr_choices if c in MOVIE_FRAMERATE_NAMES]
                 out["movieframerate"] = {
                     "value": str(fr_val),
@@ -1440,7 +1445,9 @@ class UsbCamera:
             if self.take_mode() != "movie":
                 raise CameraError("Movie settings are only available in Movie mode")
         if prop == "movieframerate":
-            slot_code = MOVIE_FRAMERATE_SLOT.get(str(self._value("d08b")))
+            if str(value) not in MOVIE_FRAMERATE_NAMES:
+                raise CameraError("Unknown movie frame rate: %s" % value)
+            slot_code = MOVIE_FRAMERATE_SLOT.get(str(self._prop_now("d08b")))
             if not slot_code:
                 raise CameraError("Movie frame rate is not available for the current movie record mode")
             self._set(slot_code, value)

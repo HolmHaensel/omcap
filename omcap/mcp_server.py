@@ -865,16 +865,17 @@ def _plan_settings(status, props, wanted):
                 changes.append({"prop": "takemode", "label": _label("takemode"), "current": cur_mode,
                                 "target": resolved})
                 mode = resolved
-    movie_exp = str(_norm_mode(wanted["exposemovie"]) if wanted.get("exposemovie")
-                    else (props.get("exposemovie") or {}).get("value"))
+    cur_movie_exp = str((props.get("exposemovie") or {}).get("value"))
+    movie_exp = str(_norm_mode(wanted["exposemovie"]) if wanted.get("exposemovie") else cur_movie_exp)
     stacking = str(wanted.get("focusstacking", (props.get("focusstacking") or {}).get("value"))).strip().lower() in ("1", "on")
     cur_colortone = str((props.get("colortone") or {}).get("value"))
     cur_artfilter = str((props.get("artfilter") or {}).get("value"))
     eff_colortone, eff_artfilter = cur_colortone, cur_artfilter
     mq_changing = False
     # Focus stacking first (Off before drive/flash); Picture Mode / Art filter before colour rings;
-    # moviequality before movieframerate so combined slot changes are caught
-    order = lambda k: (k != "focusstacking", k not in ("colortone", "artfilter"), k != "moviequality", k)  # noqa: E731
+    # exposemovie before movie exposure props; moviequality before movieframerate so combined slot changes are caught
+    order = lambda k: (k != "focusstacking", k not in ("colortone", "artfilter"),
+                       k != "exposemovie", k != "moviequality", k)  # noqa: E731
     for prop in sorted((k for k in wanted if k != "takemode"), key=order):
         val = wanted[prop]
         if prop == "movieframerate" and mq_changing and conn != "wifi":
@@ -903,11 +904,15 @@ def _plan_settings(status, props, wanted):
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val,
                             "reason": "Not selectable while Focus stacking is On"})
             continue
-        if mode != cur_mode and (not _mode_allows(prop, cur_mode, movie_exp)
-                                 or not _submode_allows(prop, cur_mode, cur_colortone, cur_artfilter)):
-            # only selectable after the mode change: the current writable flag and choices say nothing yet
-            pending.append({"prop": prop, "label": _label(prop), "wanted": val,
-                            "reason": "Checked again after the shooting mode is %s" % mode})
+        if (mode != cur_mode and (not _mode_allows(prop, cur_mode, cur_movie_exp)
+                                  or not _submode_allows(prop, cur_mode, cur_colortone, cur_artfilter))) or (
+            mode == "movie" and cur_mode == "movie" and movie_exp != cur_movie_exp
+            and not _mode_allows(prop, cur_mode, cur_movie_exp)
+        ):
+            # only selectable after the mode / movie exposure change: current writable flag and choices say nothing yet
+            reason = ("Checked again after the shooting mode is %s" % mode if mode != cur_mode
+                      else "Checked again after the movie shooting mode is %s" % movie_exp)
+            pending.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": reason})
             if prop == "colortone":
                 eff_colortone = str(val)
             elif prop == "artfilter":
@@ -986,6 +991,18 @@ def tool_camera_configure(client, args, ctx):
         changes, unchanged, manual_steps, invalid, pending = (
             _plan_settings(status, client.get_json("/api/props"), rest) if rest else ([], [], [], [], []))
         if invalid:  # the new mode refuses something: stop after the mode change
+            changes = []
+    exp_change = next((c for c in changes if c["prop"] == "exposemovie"), None)
+    if exp_change and len(changes) + len(pending) > 1:
+        # movie exposure mode changes which shutter/aperture/EV/ISO props are writable: apply first and re-plan
+        client.post_json("/api/set", {"prop": "exposemovie", "value": exp_change["target"]})
+        applied.append(exp_change)
+        if status.get("type") != "usb":
+            time.sleep(MODE_SETTLE)
+        rest = {k: v for k, v in settings.items() if k not in ("takemode", "exposemovie")}
+        changes, unchanged, manual_steps, invalid, pending = (
+            _plan_settings(status, client.get_json("/api/props"), rest) if rest else ([], [], [], [], []))
+        if invalid:
             changes = []
     for ch in changes:
         try:

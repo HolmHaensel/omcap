@@ -101,7 +101,7 @@ setting the shooting mode and Electric Zoom (`0x948D` absent; current focal leng
 no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only
 when the firmware exposes their properties; stock bodies hide them.
 
-**Planned:** Mac app with a menu bar icon, Windows tested on a real PC, movie settings over USB, subject detection
+**Planned:** Mac app with a menu bar icon, Windows tested on a real PC, subject detection
 (face/eye) and film looks. Wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discussions).
 
 ## Why this project
