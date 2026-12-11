@@ -276,6 +276,7 @@ BKT_MAIN = "d0a6"  # Bracketing On (1) / Off (2), the main switch of Shooting Me
 LV_BOOST = "d0ea"  # Live View Boost, Others row: 1 = On1, 2 = Off, 3 = On2 (d0e7-d0e9 for M/Bulb/LiveComp unmapped)
 STACK_FRAMES_WAIT = 6.0  # the 8 frames are on the card ~3.5 s after the release; then decide whether to wait on
 STACK_WAIT = 16.0  # 8 frames (16 files with JPG+ORF) in ~3.5 s, the merged JPG ~13.6 s after the release (2026-11-13)
+FOCUS_BKT_QUIET = 2.5  # plain Focus BKT series: stop waiting once no new file arrives for this long (up to STACK_WAIT)
 
 # Colour rings over USB on the modded E-M1 4.6 firmware (REQ-F74; stock firmware uses d0b3..d0b5 for PixelSet2..4
 # with enum [1]/[1,2]/[3], so the app checks the exact descriptor form and values before offering or writing them):
@@ -569,13 +570,14 @@ class UsbCamera:
         "stabilizer": ("d01d", _table_names("d01d")),
         "facepriority": ("d01a", _table_names("d01a")),
         "focusstacking": ("d0cb", _table_names("d0cb")),
+        "focusbkt": ("d0cb", _table_names("d0cb")),
         "lvboost": ("d0ea", _table_names("d0ea")),
         "exposemovie": ("d08c", lambda cs: {c: MOVIE_EXPOSURE_NAMES[c] for c in cs if c in MOVIE_EXPOSURE_NAMES}),
         "moviequality": ("d08b", _table_names("d08b")),
         "moviestabilizer": ("d08e", _table_names("d08e")),
         "moviefocusmode": ("d0c5", _table_names("d0c5")),
     }
-    OPTIONAL = {"focusstacking", "lvboost", "exposemovie", "moviequality",
+    OPTIONAL = {"focusstacking", "focusbkt", "lvboost", "exposemovie", "moviequality",
                 "moviestabilizer", "moviefocusmode"}  # not on every body / firmware
 
     def __init__(self, allow_write=False, backend="gphoto2"):
@@ -943,6 +945,7 @@ class UsbCamera:
                 pass  # descriptors as last polled or 0x1014
         out = {"takemode": {"value": EXPOSURE_PROGRAM.get(str(self._value("d006")), "?"),
                             "writable": False, "enum": []}}
+        bkt_cache = None  # read d0a6/d0cb/d0ce once per props() for focusstacking + focusbkt
         for key, (name, namer) in self.PROPS.items():
             try:
                 value, choices, writable = self._call(self._read_slot, name)
@@ -950,8 +953,19 @@ class UsbCamera:
                 if key in self.OPTIONAL:
                     continue  # e.g. firmware without Focus Stacking: hide the setting, keep the panel
                 raise
-            if key == "focusstacking":  # On only when the camera really stacks: Bracketing, Focus BKT and d0ce (live)
-                value = "1" if self._stacking_on() else "2"
+            if key in ("focusstacking", "focusbkt"):
+                if bkt_cache is None:
+                    series_on = self._bkt_series_on()
+                    has_flag = self._has_stack_flag()
+                    flag_on = self._stack_flag_on() if has_flag else True
+                    bkt_cache = (series_on, has_flag, flag_on)
+                series_on, has_flag, flag_on = bkt_cache
+                if key == "focusstacking":  # On only when the camera really stacks: Bracketing, Focus BKT and d0ce (live)
+                    value = "1" if (series_on and flag_on) else "2"
+                else:  # Plain Focus BKT series (d0a6 On, d0cb On, d0ce Off); only on bodies with d0ce
+                    if not has_flag:
+                        continue
+                    value = "1" if (series_on and not flag_on) else "2"
             if key in ("lvboost", "exposemovie", "moviequality", "moviestabilizer", "moviefocusmode"):
                 # live 0x1015 value so menu/dial/app changes reflect immediately even if 0x1014 stays cached
                 try:
@@ -1468,8 +1482,13 @@ class UsbCamera:
         elif prop == "focusstacking":
             if str(value) == "1":
                 self._set_focus_stacking(True)
-            else:  # only Off follows a shot: the camera may still write and answer busy
-                self._busy_retry(lambda: self._set_focus_stacking(False))
+            else:
+                self._off_if_needed(stack=True)
+        elif prop == "focusbkt":
+            if str(value) == "1":
+                self._set_focus_bkt(True)
+            else:
+                self._off_if_needed(stack=False)
         elif prop == "shutspeedvalue" and value in LONG_EXPOSURE:
             self._set("d01c", LONG_EXPOSURE[value])
         else:
@@ -1491,23 +1510,72 @@ class UsbCamera:
     def _set_focus_stacking(self, on):
         """Focus Stacking on or off: Bracketing d0a6 On, Focus BKT d0cb and the stacking flag d0ce;
         Bracketing comes back as it was on Off. d020 is left to the camera."""
+        self._set_focus_bkt_mode(on, stack=True)
+
+    def _set_focus_bkt(self, on):
+        """Plain Focus BKT series on or off: Bracketing d0a6 On, Focus BKT d0cb On and stacking flag d0ce Off;
+        Bracketing comes back as it was on Off."""
+        self._set_focus_bkt_mode(on, stack=False)
+
+    def _off_if_needed(self, stack):
+        """Turn Focus Stacking or Focus BKT Off with busy-retry; skip only after a clean read confirms it is already Off."""
+        started = [False]
+
+        def step():
+            if not started[0]:
+                try:
+                    if self._prop_now("d0cb") != "1":
+                        return
+                    try:
+                        if self._prop_now(BKT_MAIN) == "2":
+                            return
+                    except CameraError as e:
+                        if "0x2019" in str(e):
+                            raise
+                    if self._has_stack_flag():
+                        flag_on = self._prop_now("d0ce") == "1"
+                        if (stack and not flag_on) or (not stack and flag_on):
+                            return
+                    elif not stack:
+                        return
+                except CameraError as e:
+                    if "0x2019" in str(e):
+                        raise  # camera busy right after a series: let _busy_retry wait and re-read
+                    # non-busy read error: unknown state, proceed to write Off rather than silently skipping
+                started[0] = True
+            self._set_focus_bkt_mode(False, stack=stack)
+
+        self._busy_retry(step)
+
+    def _set_focus_bkt_mode(self, on, stack):
+        """Shared setter for Focus Stacking (stack=True, d0ce=1) and plain Focus BKT (stack=False, d0ce=2)."""
         self._need_write()
+        label = "Focus Stacking" if stack else "Focus BKT"
+        if not stack and not self._has_stack_flag():
+            raise CameraError("Not available on this camera: focusbkt")
         if on:
-            if LONG_LABELS.get(self._value("shutterspeed")):  # the camera stacks with the electronic shutter only
-                raise CameraError("Focus Stacking: choose a normal shutter speed first (not BULB, LIVE TIME, LIVECOMP)")
-            first = not self._stacking_on()  # a second On (retry, stale page) keeps what to restore
+            if LONG_LABELS.get(self._value("shutterspeed")):  # camera uses electronic shutter only
+                raise CameraError("%s: choose a normal shutter speed first (not BULB, LIVE TIME, LIVECOMP)" % label)
+            first = not (self._stacking_on() or self._focus_bkt_on())  # keep what to restore on retry or direct switch
             try:
                 before = self._set_bkt_main(1)  # Bracketing On: else the camera takes one picture (2026-11-22)
                 if first:
                     self._bkt_main_before = before  # lost after a reconnect: Off then sets Bracketing Off
                 self._set("d0cb", 1)  # Focus BKT on
                 try:
-                    self._set_stack_flag(1)  # d0ce: merge the series in the camera (Focus Stacking)
+                    if stack:
+                        self._set_stack_flag(1)  # d0ce: merge the series in the camera (Focus Stacking)
+                    elif self._stack_flag_on():
+                        self._set_stack_flag(2)  # plain series without in-camera merge (skip if already 2)
                 except CameraError:
-                    self._set("d0cb", 2)  # not a plain series left behind
+                    self._set("d0cb", 2)  # do not leave Focus BKT half-configured on error
                     raise
             except CameraError:  # e.g. a lens without Focus BKT (p.173): leave Bracketing as it was
                 self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)
+                try:
+                    self.refresh()
+                except CameraError:
+                    pass
                 raise
         else:
             self._set_stack_flag(2)
@@ -1515,12 +1583,17 @@ class UsbCamera:
             self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)  # as it was (default Off)
         self.refresh()  # drive mode, shutter limits and flash change with it; they arrive with a new session
 
+    def _has_stack_flag(self):
+        try:
+            self._value("d0ce")
+            return True
+        except (CameraError, AttributeError):
+            return False
+
     def _set_stack_flag(self, value):
         """d0ce = Focus Stacking On (1) / Off (2), mapped 2026-11-16 (changed alone when the stacking switch was
         flipped on the camera). d0cb is only Focus BKT, a plain series. Not every body has it: then it is skipped."""
-        try:
-            self._value("d0ce")
-        except CameraError:
+        if not self._has_stack_flag():
             return
         self._set("d0ce", value)
 
@@ -1558,13 +1631,17 @@ class UsbCamera:
         except CameraError:
             return True  # a body without d0ce: Focus BKT is the only switch
 
-    def _stacking_on(self):
+    def _bkt_series_on(self):
         try:
-            if self._bkt_main_off() or self._prop_now("d0cb") != "1":
-                return False
-        except CameraError:
+            return not self._bkt_main_off() and self._prop_now("d0cb") == "1"
+        except (CameraError, AttributeError):
             return False
-        return self._stack_flag_on()
+
+    def _stacking_on(self):
+        return self._bkt_series_on() and self._stack_flag_on()
+
+    def _focus_bkt_on(self):
+        return self._bkt_series_on() and self._has_stack_flag() and not self._stack_flag_on()
 
     def set_af_area(self, mode=None, field=None):
         if mode is not None:
@@ -1777,7 +1854,7 @@ class UsbCamera:
         if LONG_LABELS.get(read("shutterspeed")):
             return "long exposure"
         try:
-            return "focus stacking" if self._stacking_on() else ""
+            return "focus stacking" if self._stacking_on() else ("focus bkt" if self._focus_bkt_on() else "")
         except Exception:
             return ""
 
@@ -1854,10 +1931,10 @@ class UsbCamera:
         self.card = self._card_state()
         return self.card
 
-    def _pre_release(self, stacking=None):
+    def _pre_release(self, stacking=None, focus_bkt=None):
         """Decide ONCE, while the camera is idle, whether this shot comes without a card (then `_direct_wait`
         makes the wait end at the camera's own offer). Also saves a picture the camera still holds from an
-        earlier shot, so it cannot show up under this shot's name. Focus Stacking needs a card."""
+        earlier shot, so it cannot show up under this shot's name. Focus Stacking and Focus BKT need a card."""
         self._direct_wait = False
         if not self._direct_capable():
             return
@@ -1866,6 +1943,8 @@ class UsbCamera:
             return
         if self._stacking_on() if stacking is None else stacking:
             raise CameraError("Focus Stacking needs a card: the camera keeps the merged picture on the card")
+        if self._focus_bkt_on() if focus_bkt is None else focus_bkt:
+            raise CameraError("Focus BKT needs a card: the camera saves the series on the card")
         self._save_leftover()
         self._direct_wait = True
 
@@ -2086,6 +2165,29 @@ class UsbCamera:
                     marks.append(("camera busy merging", time.monotonic() - t0))
                 time.sleep(0.5)
 
+    def _series_events(self, until, marks, t0):
+        """Collect plain Focus BKT series files until no new file arrives for FOCUS_BKT_QUIET s (or until `until`)."""
+        last_count, last_at, busy = 0, t0, False
+        while time.monotonic() < until:
+            rem = min(0.5, max(0.0, until - time.monotonic()))
+            try:
+                self._events(rem, None if self._new_files else "quiet")
+            except CameraError:
+                if self.gone:
+                    raise
+                if not busy:
+                    busy = True
+                    marks.append(("camera busy writing series", time.monotonic() - t0))
+                time.sleep(0.5)
+                continue
+            if self.af_failed:
+                break
+            now = time.monotonic()
+            if len(self._new_files) > last_count:
+                last_count, last_at = len(self._new_files), now
+            elif last_count > 0 and now - last_at >= FOCUS_BKT_QUIET:
+                break
+
     def _shoot(self):
         self.stack_note = None
         self._new_files = []
@@ -2100,9 +2202,10 @@ class UsbCamera:
                 pass
             marks.append(("paused", time.monotonic() - t0))
             stacking = self._stacking_on()  # read before the release: the camera is busy afterwards
+            series = False if stacking else self._focus_bkt_on()
             self.saf_shot = int(float(self._value("d003"))) == AF_SINGLE
             self.direct_paths, self._direct_hit = [], False
-            self._pre_release(stacking)  # no card: decided once, before the release
+            self._pre_release(stacking, series)  # no card: decided once, before the release
             self._shutter(OP_FULL)
             self._shutter(OP_RELEASE)
             marks.append(("released", time.monotonic() - t0))
@@ -2111,10 +2214,7 @@ class UsbCamera:
             self.af_failed = False
             self._event_log = []
             t_ev = time.monotonic()
-            if not stacking:
-                self._events(SHOT_TIMEOUT, "quiet")
-                self._direct_store(t_ev + SHOT_TIMEOUT)
-            else:  # 8 frames (16 files) come first, the merged picture last; the camera may go silent while
+            if stacking:  # 8 frames (16 files) come first, the merged picture last; the camera may go silent while
                 # merging from a few seconds after the release (USB test 2026-11-23: read failed at 8.1 s)
                 self._stack_events(t0 + STACK_FRAMES_WAIT, marks, t0)
                 if 1 <= len(set(self._new_files)) <= 2:  # one frame (JPG+ORF): the camera did not stack
@@ -2122,6 +2222,11 @@ class UsbCamera:
                     marks.append(("stacking: 1 frame", time.monotonic() - t0))
                 else:
                     self._stack_events(t0 + STACK_WAIT, marks, t0)
+            elif series:  # plain Focus BKT series: keep shooting=True until frames stop arriving (up to STACK_WAIT)
+                self._series_events(t0 + STACK_WAIT, marks, t0)
+            else:
+                self._events(SHOT_TIMEOUT, "quiet")
+                self._direct_store(t_ev + SHOT_TIMEOUT)
             marks.append(("files" if not self.direct_paths else "direct store", time.monotonic() - t0))
             if self._new_files:
                 self._events(SECOND_FORMAT_WAIT)  # the second format (ORF or JPG) follows shortly after

@@ -772,11 +772,12 @@ MODE_RULES = {
     "moviestabilizer": ((), ANY), "moviefocusmode": ((), ANY),
     "focusmode": (PASM, ()), "metering": (PASM, ()), "flashmode": (PASM, ()), "recordmode": (PASM, ()),
     "aspect": (PASM, ()), "stabilizer": (PASM, ()), "facepriority": (PASM, ()), "focusstacking": (PASM, ()),
+    "focusbkt": (PASM, ()),
 }
 # Super Control Panel and movie items without a Wi-Fi command
 USB_ONLY = (
     "focusmode", "metering", "flashmode", "recordmode", "aspect", "stabilizer",
-    "facepriority", "focusstacking", "moviequality", "movieframerate",
+    "facepriority", "focusstacking", "focusbkt", "moviequality", "movieframerate",
     "moviestabilizer", "moviefocusmode",
 )
 NOT_WITH_STACKING = ("drivemode", "flashmode")  # hidden while Focus Stacking is On (as on the page)
@@ -796,6 +797,7 @@ LABELS = {
     "metering": "Metering", "flashmode": "Flash mode", "recordmode": "Record mode (image quality)",
     "aspect": "Image aspect", "stabilizer": "Image stabilizer", "facepriority": "Face priority",
     "focusstacking": "Focus stacking",
+    "focusbkt": "Focus BKT",
 }
 MODE_NAMES = {"p": "P", "program": "P", "a": "A", "aperture": "A", "aperture priority": "A", "s": "S",
               "shutter": "S", "shutter priority": "S", "m": "M", "manual": "M", "iauto": "iAuto", "auto": "iAuto",
@@ -868,13 +870,20 @@ def _plan_settings(status, props, wanted):
     cur_movie_exp = str((props.get("exposemovie") or {}).get("value"))
     movie_exp = str(_norm_mode(wanted["exposemovie"]) if wanted.get("exposemovie") else cur_movie_exp)
     stacking = str(wanted.get("focusstacking", (props.get("focusstacking") or {}).get("value"))).strip().lower() in ("1", "on")
+    focusbkt = str(wanted.get("focusbkt", (props.get("focusbkt") or {}).get("value"))).strip().lower() in ("1", "on")
+    focus_bkt_active = stacking or focusbkt
     cur_colortone = str((props.get("colortone") or {}).get("value"))
     cur_artfilter = str((props.get("artfilter") or {}).get("value"))
     eff_colortone, eff_artfilter = cur_colortone, cur_artfilter
     mq_changing = False
-    # Focus stacking first (Off before drive/flash); Picture Mode / Art filter before colour rings;
+    # Focus stacking / Focus BKT first (Off before On so switching between them does not undo On;
+    # and both before drive/flash); Picture Mode / Art filter before colour rings;
     # exposemovie before movie exposure props; moviequality before movieframerate so combined slot changes are caught
-    order = lambda k: (k != "focusstacking", k not in ("colortone", "artfilter"),
+    def _bkt_rank(k):
+        if k not in ("focusstacking", "focusbkt"):
+            return 2
+        return 0 if str(wanted[k]).strip().lower() in ("2", "off") else 1
+    order = lambda k: (_bkt_rank(k), k not in ("colortone", "artfilter"),
                        k != "exposemovie", k != "moviequality", k)  # noqa: E731
     for prop in sorted((k for k in wanted if k != "takemode"), key=order):
         val = wanted[prop]
@@ -899,6 +908,10 @@ def _plan_settings(status, props, wanted):
                       if prop in ("colorcreatorhue", "colorcreatorsat")
                       else "Only selectable with Art filter Partial Color (E-M1 manual p.45, 70)")
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": reason})
+            continue
+        if prop == "focusbkt" and "focusstacking" in wanted and stacking and focusbkt:
+            invalid.append({"prop": prop, "label": _label(prop), "wanted": val,
+                            "reason": "Choose either Focus stacking or Focus BKT, not both at once"})
             continue
         if stacking and prop in NOT_WITH_STACKING:
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val,
@@ -926,9 +939,11 @@ def _plan_settings(status, props, wanted):
                                 % (_label(prop), val))
             continue
         resolved = _resolve_setting_value(entry, val)
-        if resolved is None or (prop == "shutspeedvalue" and resolved in LONG_SHUTTER and mode != "M"):
+        if resolved is None or (prop == "shutspeedvalue" and resolved in LONG_SHUTTER and (mode != "M" or focus_bkt_active)):
             sample = [names.get(str(c), str(c)) for c in (entry.get("enum") or ())[:15]]
-            invalid.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": "Not in allowed values",
+            reason = ("Not selectable while %s is On" % ("Focus stacking" if stacking else "Focus BKT")
+                      if resolved in LONG_SHUTTER and focus_bkt_active else "Not in allowed values")
+            invalid.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": reason,
                             "allowed_sample": sample})
             continue
         if prop == "colortone":
@@ -1700,8 +1715,8 @@ def tool_camera_shoot(client, args, ctx):
             raise ValueError("'step' for long_exposure must be 'prepare', 'start', or 'stop'")
         if mode != "M" or shutter not in LONG_SHUTTER:
             raise ApiError("Long exposure requires Shooting mode M and Shutter speed BULB, LIVE TIME, or LIVECOMP.")
-        if conn == "usb" and str(val("focusstacking")) == "1":
-            raise ApiError("BULB, LIVE TIME and LIVECOMP are not available while Focus Stacking is On.")
+        if conn == "usb" and (str(val("focusstacking")) == "1" or str(val("focusbkt")) == "1"):
+            raise ApiError("BULB, LIVE TIME and LIVECOMP are not available while Focus Stacking or Focus BKT is On.")
         if step == "prepare":
             if conn != "usb":
                 raise ApiError("Prepare for LIVECOMP is only used over USB; call step='start' directly over Wi-Fi.")
@@ -1738,8 +1753,8 @@ def tool_camera_shoot(client, args, ctx):
             raise ApiError("Movie recording requires a card in the camera.")
         if shutter in LONG_SHUTTER:
             raise ApiError("Movie recording is not available during BULB, LIVE TIME, or LIVECOMP (E-M1 manual, p.26).")
-        if conn == "usb" and (str(val("focusstacking")) == "1" or _is_usb_sequential_drive(val("drivemode"))):
-            raise ApiError("Movie recording is not available during sequential shooting or Focus Stacking (E-M1 manual, p.26).")
+        if conn == "usb" and (str(val("focusstacking")) == "1" or str(val("focusbkt")) == "1" or _is_usb_sequential_drive(val("drivemode"))):
+            raise ApiError("Movie recording is not available during sequential shooting, Focus Stacking or Focus BKT (E-M1 manual, p.26).")
         if _is_camera_busy(state):
             raise ApiError("The camera is busy: wait, then try again.")
         if conn == "wifi" and mode != "movie":
@@ -1779,8 +1794,8 @@ def tool_camera_shoot(client, args, ctx):
         frames, step = args.get("frames"), args.get("ev_step")
         if mode not in ("P", "A", "S"):
             raise ApiError("AE BKT is only available in P, A, or S mode (not %s)." % mode)
-        if conn == "usb" and str(val("focusstacking")) == "1":
-            raise ApiError("AE BKT is not available while Focus Stacking is On.")
+        if conn == "usb" and (str(val("focusstacking")) == "1" or str(val("focusbkt")) == "1"):
+            raise ApiError("AE BKT is not available while Focus Stacking or Focus BKT is On.")
         ev_seq = _bracket_sequence(props, frames, step)
         if _is_camera_busy(state):
             raise ApiError("The camera is busy: wait, then try again.")

@@ -1236,6 +1236,7 @@ const I18N={en:{
   "prop.stabilizer": "Image stabilizer",
   "prop.facepriority": "Face priority",
   "prop.focusstacking": "Focus Stacking",
+  "prop.focusbkt": "Focus BKT",
   "prop.lvboost": "Live View Boost",
   "msg.stackOne": "Only one picture. The camera did not stack.",
   "prop.colortone": "Picture Mode",
@@ -1658,6 +1659,7 @@ function mcpSeen(n,log){ // REQ-F35: the user follows on the page what the MCP d
     msg(e.error?tr('mcp.failed',{what,e:tr('srv.'+e.error,null,e.error)}):tr('mcp.did',{what}),!!e.error);
     if(!e.error&&e.path==='/api/set'&&lastProps&&lastProps[e.body.prop]&&!ringDrag&&!(st.stage>0||st.busy||st.play)){ // show the new value at once;
       lastProps[e.body.prop].value=String(e.body.value);
+      syncFocusBktSibling(e.body.prop,String(e.body.value));
       if(e.body.prop==='moviequality') delete lastProps.movieframerate; // wait for props_rev reload of the new slot
       renderProps(); // the props_rev reload confirms it a moment later
     }
@@ -1752,10 +1754,17 @@ const either=(a,b)=>p=>a(p)||b(p);
 const ART_NAMES={popart:'Pop Art',fantasic_focus:'Soft Focus',daydream:'Pale&Light Color',light_tone:'Light Tone',rough_monochrome:'Grainy Film',toy_photo:'Pin Hole',miniature:'Diorama',cross_process:'Cross Process',gentle_sepia:'Gentle Sepia',dramatic_tone:'Dramatic Tone',ligne_clair:'Key Line',pastel:'Watercolor',vintage:'Vintage',partcolor:'Partial Color'};
 const isPartColor=v=>v==='partcolor'||v==='34318';
 const isColorCreator=v=>v==='colorcreator'||v==='34049';
+const isFocusBkt=p=>!!(p&&((p.focusstacking&&p.focusstacking.value==='1')||(p.focusbkt&&p.focusbkt.value==='1')));
+function syncFocusBktSibling(prop,val){
+  if((prop==='focusstacking'||prop==='focusbkt')&&val==='1'&&lastProps){
+    const other=prop==='focusstacking'?'focusbkt':'focusstacking';
+    if(lastProps[other]) lastProps[other].value='2';
+  }
+}
 const FEATURES={
   takemode:{names:{movie:'Movie',B:'B',iAuto:'iAUTO',P:'P Program',A:'A Aperture priority',S:'S Shutter priority',M:'M Manual',ART:'ART Art filter'}},
   // Show rules follow the manual's per-mode logic (design principle 7; p.38-41, 51, 71, 85)
-  shutspeedvalue:{show:either(inMode('S','M'),inMovie('S','M')),skip:(o,p)=>/^live/.test(o)&&p.takemode.value!=='M',names:{livebulb:'BULB',livetime:'LIVE TIME',livecomp:'LIVECOMP'}},
+  shutspeedvalue:{show:either(inMode('S','M'),inMovie('S','M')),skip:(o,p)=>/^live/.test(o)&&(p.takemode.value!=='M'||isFocusBkt(p)),names:{livebulb:'BULB',livetime:'LIVE TIME',livecomp:'LIVECOMP'}},
   // The camera always lists f/1.0–f/91: limit to the apertures of the lens (from EXIF)
   focalvalue:{show:either(inMode('A','M'),inMovie('A','M')),skip:o=>lens&&lens.aperture_wide&&(parseFloat(o)<lens.aperture_wide-.05||parseFloat(o)>APERTURE_MIN)},
   expcomp:{show:either(inMode('P','A','S','ART'),inMovie('P','A','S'))},
@@ -1776,6 +1785,7 @@ const FEATURES={
   facepriority:{show:inMode('P','A','S','M')},
   // Focus Stacking (USB d0cb, FW 4.x): Bracketing is only in P/A/S/M (manual p.82, 174)
   focusstacking:{show:p=>inMode('P','A','S','M')(p)&&!trNoCard}, // the camera merges on the card (refused without one)
+  focusbkt:{show:p=>inMode('P','A','S','M')(p)&&!trNoCard}, // plain Focus BKT series (d0cb On, d0ce Off)
   // Live View Boost (USB d0ea = Others row: P/A/S; E-M1 manual p.176/179; M/Bulb/LiveComp d0e7-d0e9 unmapped; no Wi-Fi CGI)
   lvboost:{show:inMode('P','A','S')},
   colorcreatorhue:{show:p=>['P','A','S','M'].includes(p.takemode.value)&&isColorCreator(p.colortone&&p.colortone.value)},
@@ -2033,10 +2043,12 @@ function renderProps(){
     sel.value=v.value;
     sel.onchange=()=>api('/api/set',{prop:k,value:sel.value}).then(r=>{
       const confirmed=r&&r.value!=null?String(r.value):sel.value;
-      v.value=confirmed; msg(tr('prop.'+k)+': '+name(confirmed)); renderProps();
+      v.value=confirmed;
+      syncFocusBktSibling(k,confirmed);
+      msg(tr('prop.'+k)+': '+name(confirmed)); renderProps();
       if(k==='takemode') setTimeout(props,800);
       else if(k==='exposemovie') setTimeout(props,isUsb?0:800);
-      else if(isUsb&&['colortone','artfilter','moviequality'].includes(k)) props();
+      else if(isUsb&&['colortone','artfilter','moviequality','focusstacking','focusbkt'].includes(k)) props();
     }).catch(e=>{msg(tr('prop.'+k)+': '+e.message,true);sel.value=v.value});
     if(['drivemode','colortone','artfilter','exposemovie'].includes(k)) l.classList.add('wide');
     l.append(sel); box.append(l);
@@ -2060,8 +2072,8 @@ function applyContext(){
   const movOk=isUsb?!/^live/.test(sp||'')&&!seq:mv;
   if(movSec&&lastProps) movSec.classList.toggle('mode-off',!movOk&&st.movie==null);
   $('#timerLab').classList.toggle('mode-off',mv); $('#timerSeg').classList.toggle('mode-off',mv);
-  // Focus Stacking on (USB): the camera fixes drive, shutter (electronic) and flash; no long exposures, no app AE BKT
-  const stack=isUsb&&lastProps&&lastProps.focusstacking&&lastProps.focusstacking.value==='1';
+  // Focus Stacking / Focus BKT on (USB): the camera fixes drive, shutter (electronic) and flash; no long exposures, no app AE BKT
+  const stack=isUsb&&isFocusBkt(lastProps);
   $('#rowBr').hidden=!['P','A','S'].includes(m)||stack;
   const longExp=features.has('long')&&m==='M'&&/^live/.test(sp||'')&&!stack;
   $('#rowLong').hidden=!longExp&&st.take==null;
@@ -2087,7 +2099,7 @@ let lastNormalSp=null;
 function renderLongSeg(m,sp){
   const v=lastProps&&lastProps.shutspeedvalue, row=$('#rowLongSel'), seg=$('#longSeg');
   const opts=v&&v.enum?['livebulb','livetime','livecomp'].filter(o=>v.enum.includes(o)):[];
-  const stack=isUsb&&lastProps&&lastProps.focusstacking&&lastProps.focusstacking.value==='1';
+  const stack=isUsb&&isFocusBkt(lastProps);
   row.hidden=!(features.has('long')&&m==='M'&&v&&v.writable&&opts.length)||stack;
   if(row.hidden) return;
   if(sp&&!/^live/.test(sp)) lastNormalSp=sp;

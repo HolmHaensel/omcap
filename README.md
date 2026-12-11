@@ -21,7 +21,7 @@ on your own computer, without the internet. A new life for a great classic camer
 - **Live view at 30 fps** over USB, sizes up to 1280×960 – with histogram, Highlight&Shadow, peaking and grid.
 - **Tap to focus** on the 9×9 AF grid in about half a second; green frame when it is sharp.
 - **Star AF** for the night sky: measures star size live, focuses by itself over USB and locks the focus.
-- **Focus ring and Focus Stacking** from the computer (USB).
+- **Focus ring, Focus Stacking and Focus BKT** from the computer (USB).
 - **Level gauge** with horizon line and an optional "level" sound (USB).
 
 **Shoot**
@@ -74,6 +74,7 @@ More in [Start and stop](#start-and-stop).
 | Electric Zoom (power zoom lenses, e.g. 14–42 EZ) | 🟡 | – (display focal length only 🟡) |
 | Tap to focus on the 9×9 AF grid | ✅ | ✅ |
 | AF Area, focus ring, Focus Stacking, level gauge | – | ✅ |
+| Focus BKT (plain series without in-camera merge, USB only) | – | 🟡 |
 | Star AF (live star-size aid, HFR tone by ear) | 🟡 | ✅ |
 | Focus distance and depth of field of a shot (Overall display, read-only) | 🟡 | ✅ |
 | Auto Star AF with Focus Lock | – | ✅ |
@@ -96,7 +97,7 @@ More in [Start and stop](#start-and-stop).
 
 Every feature with details and test notes: **[FEATURES.md](FEATURES.md)**.
 
-**Not possible with the E-M1 Mark I:** level gauge, AF Area, Focus Stacking and the focus ring over Wi-Fi;
+**Not possible with the E-M1 Mark I:** level gauge, AF Area, Focus Stacking, Focus BKT and the focus ring over Wi-Fi;
 setting the shooting mode and Electric Zoom (`0x948D` absent; current focal length display only via PTP `0x1015`) over USB – the camera has no command for it. Color Creator hue/saturation over Wi-Fi:
 no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only
 when the firmware exposes their properties; stock bodies hide them.
