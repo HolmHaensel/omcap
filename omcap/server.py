@@ -124,11 +124,12 @@ def read_jpg(path):
 busy = threading.Lock()  # only one shooting sequence at a time
 # Wi-Fi: when the Wi-Fi drops and comes back the camera answers again but has ended the live view; the app restarts
 # it once the camera answers (REQ-Q14, seen 2026-11-15). lost: the camera does not answer; backoff after a failed restart
-WIFI_STALL, WIFI_CHECK = 5.0, 2.0
+WIFI_STALL, WIFI_CHECK = 3.0, 1.0
+WIFI_BACKOFF_INIT, WIFI_BACKOFF_MAX = 2.0, 30.0
 # After a long exposure stop (BULB/LIVE TIME) the camera sends no frames during noise reduction and answers the live view
-# restart with 520 until it is done: the watchdog then looks every second (fast_until, monotonic) instead of 5/10/20 s (REQ-F31)
+# restart with 520 until it is done: the watchdog then looks every second (fast_until, monotonic) instead of backing off (REQ-F31)
 WIFI_FAST_STALL, WIFI_FAST_CHECK, WIFI_NR_BASE, WIFI_NR_MAX = 1.0, 1.0, 8.0, 60.0
-wifi_watch = {"gen": 0, "lost": False, "backoff": 5.0, "retry_at": 0.0, "seq": -1, "fast_until": 0.0}  # seq: live.seq at the last restart
+wifi_watch = {"gen": 0, "lost": False, "backoff": WIFI_BACKOFF_INIT, "retry_at": 0.0, "seq": -1, "fast_until": 0.0}  # seq: live.seq at the last restart
 connecting = threading.Lock()  # one connect at a time (auto-connect and a click came together, 2026-11-15)
 stop_job = threading.Event()
 job = {"name": None, "running": False, "done": 0, "total": 0, "error": None}
@@ -201,7 +202,7 @@ def connect(kind):
         c.features = WIFI_FEATURES
         c.caminfo()  # reports at once if the camera does not answer
         cam, live = c, LiveView(LV_PORT)
-        wifi_watch.update(gen=wifi_watch["gen"] + 1, lost=False, backoff=5.0, retry_at=0.0, seq=-1, fast_until=0.0)
+        wifi_watch.update(gen=wifi_watch["gen"] + 1, lost=False, backoff=WIFI_BACKOFF_INIT, retry_at=0.0, seq=-1, fast_until=0.0)
         threading.Thread(target=wifi_watchdog, args=(c, wifi_watch["gen"]), daemon=True).start()
     elif kind == "usb":
         c = usb_camera.UsbCamera(allow_write=options["allow_write"], backend=options["usb_backend"])
@@ -572,7 +573,7 @@ def wifi_check(c, gen):
     if cam is not c or wifi_watch["gen"] != gen:
         return
     if live.running and live.seq != wifi_watch["seq"] and live.age is not None and live.age < _wifi_stall():
-        wifi_watch.update(lost=False, backoff=5.0, seq=-1)  # real new frames: the wait starts over
+        wifi_watch.update(lost=False, backoff=WIFI_BACKOFF_INIT, seq=-1)  # real new frames: the wait starts over
     if _wifi_paused(c, gen):
         if not live.running or (live.age is not None and live.age < _wifi_stall()):
             wifi_watch["lost"] = False
@@ -586,26 +587,40 @@ def wifi_check(c, gen):
         if e.code != 520:  # 520: the camera is there, only busy (shutter mode answers every get_* so)
             wifi_watch["lost"] = True
             return
+    was_lost = wifi_watch["lost"]
     wifi_watch["lost"] = False
+    if was_lost:
+        wifi_watch["backoff"] = WIFI_BACKOFF_INIT  # camera just came back: start fresh
     if not c.allow_write or not busy.acquire(blocking=False):
         return
     try:
         if _wifi_paused(c, gen, held=True):  # the probe took a while: Playback, a stop or a new connection may have come
             return
-        # the next try waits 5, 10 … 60 s, also after a restart that brings no frames (e.g. a firewall)
-        if now < wifi_watch["fast_until"]:  # camera still busy with noise reduction: try again in a second, no back-off
-            wifi_watch.update(retry_at=now + WIFI_FAST_CHECK, seq=live.seq)
-        else:
-            wifi_watch.update(retry_at=now + WIFI_STALL + wifi_watch["backoff"],
-                              backoff=min(wifi_watch["backoff"] * 2, 60.0), seq=live.seq)
+        fast = now < wifi_watch["fast_until"]
         stalled = live.age
         try:
-            c.set_mode("rec", c.lvqty)  # play -> rec, as after a connect: the camera takes lvqty only then
+            try:
+                c.set_mode("rec", c.lvqty)  # play -> rec, as after a connect: the camera takes lvqty only then
+            except CameraError as e:
+                if fast or e.code != 520:
+                    raise
+                time.sleep(0.5)
+                c.set_mode("rec", c.lvqty)
             start_live()
-            if now < wifi_watch["fast_until"]:  # accepted: give the first frame the normal time, only a 520 retries every second
-                wifi_watch["retry_at"] = time.monotonic() + WIFI_STALL
+            if fast:  # accepted: give the first frame the normal time, only a 520 retries every second
+                wifi_watch.update(retry_at=time.monotonic() + WIFI_STALL, seq=live.seq)
+            else:
+                # wait WIFI_STALL + backoff before retrying if frames still do not arrive (e.g. firewall)
+                wifi_watch.update(retry_at=now + WIFI_STALL + wifi_watch["backoff"],
+                                  backoff=min(wifi_watch["backoff"] * 2, WIFI_BACKOFF_MAX), seq=live.seq)
             print("Wi-Fi: live view restarted after %.0f s without frames" % stalled, flush=True)
         except CameraError as e:
+            if fast:  # camera still busy with noise reduction: try again in a second, no back-off
+                wifi_watch.update(retry_at=now + WIFI_FAST_CHECK, seq=live.seq)
+            else:
+                # restart already failed: no need to wait WIFI_STALL on top of backoff
+                wifi_watch.update(retry_at=now + wifi_watch["backoff"],
+                                  backoff=min(wifi_watch["backoff"] * 2, WIFI_BACKOFF_MAX), seq=live.seq)
             print("Wi-Fi: live view restart failed (%s)" % e, flush=True)
     finally:
         busy.release()
