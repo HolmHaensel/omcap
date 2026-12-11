@@ -1290,7 +1290,7 @@ def local_files():
 HSL_OUT = os.path.join(os.getcwd(), "out", "hsl")
 hsl_lock = threading.Lock()      # one render at a time (an ORF needs a few 100 MB)
 _hsl_store_lock = threading.Lock()
-_hsl_preview_cache = collections.OrderedDict()  # (path, mtime_ns, max_width, auto_bright) -> float32 rgb
+_hsl_preview_cache = collections.OrderedDict()  # (path, mtime_ns, max_width | "crop", auto_bright) -> (float32 rgb, full_width)
 _HSL_CACHE_MAX = 6
 hsl_auto = {"enabled": False, "preset": "Neutral", "intensity": 1.0, "auto_bright": False, "error": None}
 
@@ -1502,24 +1502,25 @@ def hsl_preview(name=None, profile=None, max_width=960, intensity=1.0, auto_brig
         st_mtime = os.stat(src).st_mtime_ns
         key = (src, st_mtime, "crop" if crop else mw, ab)
         with hsl_lock:
-            rgb = _hsl_preview_cache.get(key)
+            entry = _hsl_preview_cache.get(key)
+            rgb, full_w = entry if entry is not None else (None, None)
             if rgb is None and not crop:
-                for ckey, crgb in reversed(_hsl_preview_cache.items()):
+                for ckey, (crgb, _) in reversed(_hsl_preview_cache.items()):
                     if (ckey[0] == src and ckey[1] == st_mtime and ckey[3] == ab
                             and isinstance(ckey[2], int) and ckey[2] >= mw):
                         rgb = hsl._resize_max_width(crgb, mw)
                         break
             if rgb is None:
                 if crop:
-                    rgb, _ = hsl.read_crop_preview_source(src, auto_bright=ab)
+                    rgb, _, full_w = hsl.read_crop_preview_source(src, auto_bright=ab)
                 else:
                     rgb, _ = hsl.read_preview_source(src, max_width=mw, auto_bright=ab)
-                _hsl_preview_cache[key] = rgb
+                _hsl_preview_cache[key] = (rgb, full_w)
                 while len(_hsl_preview_cache) > _HSL_CACHE_MAX:
                     _hsl_preview_cache.popitem(last=False)
             elif key in _hsl_preview_cache:
                 _hsl_preview_cache.move_to_end(key)
-            u8 = hsl.render_preview(rgb, prof, intensity=k)
+            u8 = hsl.render_preview(rgb, prof, intensity=k, full_width=full_w)
     elif image:
         with hsl_lock:
             rgb = _hsl_decode_inline(image, mw, hsl)

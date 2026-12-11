@@ -217,20 +217,41 @@ class HslWebTests(unittest.TestCase):
 
     def test_preview_crop_100(self):
         import io
+        import numpy as np
         from PIL import Image
-        # Save an 800x600 JPEG so a 100 % centre crop (480x360) is smaller than full frame
+        # Save an 800x600 JPEG with dark outer border and bright red centre patch so we verify true centre cropping
+        arr = np.full((600, 800, 3), 20, dtype=np.uint8)
+        arr[200:400, 300:500] = (220, 40, 40)
         big = os.path.join(server.CAPTURES, "big.jpg")
-        Image.new("RGB", (800, 600), (80, 140, 200)).save(big, quality=92)
-        code, b = self.call("/api/hsl/preview", {"name": "big.jpg", "profile": "Teal & orange", "crop": True})
+        Image.fromarray(arr).save(big, quality=95)
+        # Normal preview first, then crop=True must not hit the downscaled cache
+        code, b_pre = self.call("/api/hsl/preview", {"name": "big.jpg", "profile": "Neutral", "max_width": 600})
+        self.assertEqual(code, 200)
+        self.assertEqual(Image.open(io.BytesIO(b_pre)).size, (600, 450))
+        code, b = self.call("/api/hsl/preview", {"name": "big.jpg", "profile": "Neutral", "crop": True})
         self.assertEqual(code, 200)
         self.assertTrue(b.startswith(b"\xff\xd8"))
         im = Image.open(io.BytesIO(b))
         self.assertEqual(im.size, (480, 360))
-        # Cache coexistence: requesting a normal max_width preview right after crop must work without TypeError
-        code, b2 = self.call("/api/hsl/preview", {"name": "big.jpg", "profile": "Neutral", "max_width": 600})
+        px = np.asarray(im)
+        # Centre of the 480x360 crop must be the bright red patch; corner must be the dark border
+        self.assertGreater(int(px[180, 240, 0]), 180)
+        self.assertLess(int(px[10, 10, 0]), 50)
+        # Reverse cache coexistence: normal max_width right after crop must work without TypeError
+        code, b2 = self.call("/api/hsl/preview", {"name": "big.jpg", "profile": "Neutral", "max_width": 500})
         self.assertEqual(code, 200)
-        im2 = Image.open(io.BytesIO(b2))
-        self.assertEqual(im2.size, (600, 450))
+        self.assertEqual(Image.open(io.BytesIO(b2)).size, (500, 375))
+        # Grain on a >1200 px wide image uses full_width cell scaling (>1 px blocks) in 100 % crop
+        wide = os.path.join(server.CAPTURES, "wide.jpg")
+        Image.new("RGB", (2400, 1800), (128, 128, 128)).save(wide, quality=95)
+        from omcap import hsl
+        crop_rgb, _, full_w = hsl.read_crop_preview_source(wide)
+        self.assertEqual((crop_rgb.shape[:2], full_w), ((360, 480), 2400))
+        grain_prof = {"name": "Grain", "sectors": {}, "tone": {"grain": 7}}
+        out_crop = hsl.apply_hsl(crop_rgb, grain_prof, full_width=full_w)
+        # 2400 / 1200 = 2 px cells -> adjacent pixels in each 2x2 block match
+        self.assertTrue(np.allclose(out_crop[0, 0], out_crop[0, 1]))
+        self.assertTrue(np.allclose(out_crop[0, 0], out_crop[1, 0]))
         # Image smaller than 480x360 returns its full size
         small = os.path.join(server.CAPTURES, "small.jpg")
         Image.new("RGB", (200, 150), (40, 90, 160)).save(small, quality=92)

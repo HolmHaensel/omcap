@@ -197,13 +197,105 @@ assertEq(thumbs, 3, 'hslRenderThumbs called');
         res = subprocess.run([_NODE, "-e", js], capture_output=True, text=True, check=False)
         self.assertEqual(res.returncode, 0, f"node failed:\n{res.stderr}\n{res.stdout}")
 
+    @unittest.skipUnless(_NODE, "needs node")
     def test_fit_100_crop_wired_for_hsl(self):
-        self.assertIn("else if(!$('#vHslPanel').hidden&&hslFile) full=hslCropOn;", self.html)
-        self.assertIn(
-            "if(!$('#vHslPanel').hidden&&hslFile){hslCropOn=!hslCropOn;vZoomReset();vFitSync();hslLoadBefore();hslSchedulePreview();return}",
-            self.html,
-        )
-        self.assertIn("if(cropMode) body.crop=true; else body.max_width=prevPx();", self.html)
+        # Extract the real vFitSync, #vFit.onclick, vZoomApply, hslClose, and hslLoadBefore from index.html and run in node.
+        fit_sync_m = re.search(r"function vFitSync\(\)\{[\s\S]*?\n\}", self.html)
+        fit_click_m = re.search(r"\$\('#vFit'\)\.onclick=\(\)=>\{[\s\S]*?\};", self.html)
+        zoom_apply_m = re.search(r"function vZoomApply\(\)\{[^\n]+\}", self.html)
+        close_m = re.search(r"function hslClose\(\)\{[\s\S]*?\n\}", self.html)
+        load_bef_m = re.search(r"async function hslLoadBefore\(\)\{[\s\S]*?\n\}", self.html)
+        for name, m in (("vFitSync", fit_sync_m), ("vFit.onclick", fit_click_m),
+                        ("vZoomApply", zoom_apply_m), ("hslClose", close_m), ("hslLoadBefore", load_bef_m)):
+            self.assertIsNotNone(m, f"Missing {name}")
+
+        js = f"""
+const els = {{
+  '#vFit': {{ disabled: false, title: '', textContent: '', onclick: null }},
+  '#vAiPanel': {{ hidden: true }},
+  '#vHslPanel': {{ hidden: false }},
+  '#viewer': {{ hidden: false }},
+  '#vImgBox': {{ classList: {{ _s: new Set(), contains: c => els['#vImgBox'].classList._s.has(c), remove: c => els['#vImgBox'].classList._s.delete(c), toggle: c => els['#vImgBox'].classList._s.has(c) ? els['#vImgBox'].classList._s.delete(c) : els['#vImgBox'].classList._s.add(c) }} }},
+  '#vImg': {{ src: 'thumb.jpg' }},
+  '#vHsl': {{ classList: {{ remove() {{}} }} }},
+  '#hslEye': {{ setAttribute() {{}} }},
+  '#hslSaveRow': {{ hidden: true }},
+  '#hslMsg': {{ className: '', textContent: '' }},
+  '#hslBright': {{ checked: false }},
+}};
+const $ = s => els[s];
+const tr = k => k;
+let vToken = 1, aiFile = null, aiCropOn = false;
+let hslFile = 'a.jpg', hslIsRaw = false, hslCropOn = false, hslBusy = false, hslEye = false;
+let hslBefCtrl = null, hslBefUrl = null, hslBefOrig = null, hslThumbUrls = [];
+const vZoom = {{ s: 1, x: 0, y: 0 }};
+let zoomResets = 0, previews = 0, revoked = [], fetches = [];
+const URL = {{ revokeObjectURL: u => revoked.push(u) }};
+function vFullScale() {{ return 2.5; }}
+function vSetTransform() {{}}
+function vZoomReset() {{ zoomResets++; vZoom.s = 1; }}
+function vZoomTo(s) {{ vZoom.s = s; }}
+function prevPx() {{ return 960; }}
+function hslSchedulePreview() {{ previews++; }}
+function vHslClearCmp() {{ hslBefUrl = null; hslBefOrig = null; }}
+async function hslFetchPreview(body) {{ fetches.push(body); return 'blob:crop-' + fetches.length; }}
+
+{fit_sync_m.group(0)}
+{fit_click_m.group(0)}
+{zoom_apply_m.group(0)}
+{close_m.group(0)}
+{load_bef_m.group(0)}
+
+function assertEq(a, b, msg) {{ if (a !== b) throw new Error(msg + ': ' + JSON.stringify(a) + ' !== ' + JSON.stringify(b)); }}
+
+(async () => {{
+  // 1. Local JPG: Fit -> 100 % loads crop before & schedules preview, saves hslBefOrig
+  vFitSync();
+  assertEq(els['#vFit'].textContent, 'view.fit', 'initial fit');
+  els['#vFit'].onclick();
+  await Promise.resolve(); await Promise.resolve();
+  assertEq(hslCropOn, true, 'crop enabled');
+  assertEq(els['#vFit'].textContent, 'view.full', 'label 100%');
+  assertEq(fetches.length, 1, 'crop before fetched');
+  assertEq(fetches[0].crop, true, 'crop flag sent');
+  assertEq(hslBefOrig, 'thumb.jpg', 'orig saved');
+  assertEq(els['#vImg'].src, 'blob:crop-1', 'before crop applied');
+  assertEq(previews, 1, 'after preview scheduled');
+
+  // 2. Pinch zoom in local HSL must NOT alter #vFit label
+  vZoom.s = 2.0;
+  vZoomApply();
+  assertEq(els['#vFit'].textContent, 'view.full', 'zoom keeps 100% label');
+
+  // 3. Toggle back to Fit restores orig and clears hslBefOrig so later big.jpg upgrade is not clobbered
+  els['#vFit'].onclick();
+  await Promise.resolve();
+  assertEq(hslCropOn, false, 'crop disabled');
+  assertEq(els['#vFit'].textContent, 'view.fit', 'label fit');
+  assertEq(els['#vImg'].src, 'thumb.jpg', 'orig restored');
+  assertEq(hslBefOrig, null, 'hslBefOrig cleared');
+  assertEq(hslBefUrl, null, 'hslBefUrl cleared');
+  assertEq(revoked.includes('blob:crop-1'), true, 'blob revoked');
+
+  // Simulate big.jpg arriving while in Fit mode, then re-entering 100 % -> captures big.jpg
+  els['#vImg'].src = 'big.jpg';
+  els['#vFit'].onclick();
+  await Promise.resolve(); await Promise.resolve();
+  assertEq(hslBefOrig, 'big.jpg', 'new big.jpg captured as orig');
+
+  // 4. hslBusy guards #vFit and hslLoadBefore
+  hslBusy = true;
+  els['#vFit'].onclick();
+  assertEq(hslCropOn, true, 'hslBusy blocks toggle');
+  hslBusy = false;
+
+  // 5. hslClose resets hslCropOn
+  hslClose();
+  assertEq(hslCropOn, false, 'hslClose resets hslCropOn');
+}})().catch(e => {{ console.error(e); process.exit(1); }});
+"""
+        res = subprocess.run([_NODE, "-e", js], capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 0, f"node failed:\n{res.stderr}\n{res.stdout}")
 
 
 if __name__ == "__main__":

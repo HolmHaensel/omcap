@@ -2681,7 +2681,7 @@ function vFitSync(){
 $('#vFit').onclick=()=>{
   // AI / HSL panel open with local file: Fit / 100 % switches the preview between the whole picture and a 100 % crop of the file
   if(!$('#vAiPanel').hidden&&aiFile){aiCropOn=!aiCropOn;vZoomReset();vFitSync();aiSchedulePreview();return}
-  if(!$('#vHslPanel').hidden&&hslFile){hslCropOn=!hslCropOn;vZoomReset();vFitSync();hslLoadBefore();hslSchedulePreview();return}
+  if(!$('#vHslPanel').hidden&&hslFile){if(hslBusy)return;hslCropOn=!hslCropOn;vZoomReset();vFitSync();hslLoadBefore();hslSchedulePreview();return}
   // Card-only HSL or AI compare: zoom both before/after layers together so the comparison divider stays visible
   if(!$('#vHslPanel').hidden||!$('#vAiPanel').hidden){
     $('#vImgBox').classList.remove('full');
@@ -3071,10 +3071,11 @@ function hslSchedulePreview(){
 }
 async function hslLoadBefore(){
   const cropMode=hslCropOn&&!!hslFile;
-  if(!hslFile||$('#viewer').hidden||$('#vHslPanel').hidden) return;
+  if(hslBusy||!hslFile||$('#viewer').hidden||$('#vHslPanel').hidden) return;
   if(!cropMode&&!hslIsRaw){
     if(hslBefCtrl){hslBefCtrl.abort();hslBefCtrl=null}
     if(hslBefUrl){if(hslBefOrig&&$('#vImg').src===hslBefUrl)$('#vImg').src=hslBefOrig;URL.revokeObjectURL(hslBefUrl);hslBefUrl=null}
+    hslBefOrig=null;
     return;
   }
   if(hslBefCtrl) hslBefCtrl.abort();
@@ -3251,6 +3252,7 @@ async function hslSyncShot(token,resetLook=false){
     if(token!==vToken||$('#viewer').hidden||$('#vHslPanel').hidden) return;
     hslFile=name;
     if(name){const was=hslIsRaw; hslIsRaw=/\.(orf|dng|raw)$/i.test(name); if(hslIsRaw&&!was) $('#hslBright').checked=hslBrightInit(); $('#hslName').textContent=name; $('#hslBrightWrap').hidden=!hslIsRaw; $('#hslTiffWrap').hidden=!hslIsRaw}
+    if(hslFile&&vZoom.s>1.001) vZoomReset();
     vFitSync();
     if(hslFile&&(hslIsRaw||hslCropOn)) await hslLoadBefore();
     hslRenderThumbs();
@@ -3289,10 +3291,12 @@ $('#hslApply').onclick=async()=>{
     m.textContent=tr('hsl.done',{name:j.name+(j.tiff?', '+j.tiff:'')});
     const t='?t='+Date.now();
     const wasCrop=hslCropOn; hslCropOn=false;
+    if(hslBefCtrl){hslBefCtrl.abort();hslBefCtrl=null}
+    vZoomReset();
     $('#vImgBox').classList.remove('full'); vFitSync();
     if(hslAftUrl){URL.revokeObjectURL(hslAftUrl);hslAftUrl=null}
     if(!hslIsRaw){if(hslBefUrl){URL.revokeObjectURL(hslBefUrl);hslBefUrl=null} hslBefOrig=null; $('#vImg').src='/captures/'+encodeURIComponent(file)+t}
-    else if(wasCrop) hslLoadBefore();
+    else if(wasCrop){hslBusy=false; hslLoadBefore()}
     $('#vImgAfter').src='/out-hsl/'+encodeURIComponent(j.name)+t;
     $('#vHslCmp').hidden=false; hslClip();
   }catch(e){
