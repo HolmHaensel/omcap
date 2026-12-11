@@ -33,6 +33,8 @@ SECTOR_ANGLES = [100.0, 65.0, 40.0, 10.0, 335.0, 300.0,
                  265.0, 235.0, 195.0, 170.0, 140.0, 118.0]
 
 SLIDER_MIN, SLIDER_MAX = -7, 7
+# Film tone of a look: contrast S-curve, fade (lifted blacks), grain; mono 1 removes all colour (B&W looks)
+TONE_RANGES = {"contrast": (SLIDER_MIN, SLIDER_MAX), "fade": (0, SLIDER_MAX), "grain": (0, SLIDER_MAX), "mono": (0, 1)}
 HUE_DEG_PER_STEP = 3.0
 SAT_GAIN_PER_STEP = 0.06
 L_STAR_PER_1000 = 25.0
@@ -63,6 +65,8 @@ def validate_profile(profile):
     if not isinstance(profile, dict):
         raise ValueError("profile must be a dict")
     out = neutral_profile(str(profile.get("name", "Profile")))
+    if profile.get("group"):
+        out["group"] = str(profile["group"])
     sectors = profile.get("sectors", {})
     if not isinstance(sectors, dict):
         raise ValueError("sectors must be a dict")
@@ -79,6 +83,22 @@ def validate_profile(profile):
             if not SLIDER_MIN <= v <= SLIDER_MAX:
                 raise ValueError("%s.%s out of range %d..%d" % (name, k, SLIDER_MIN, SLIDER_MAX))
             out["sectors"][name][k] = int(v)
+    tone_in = profile.get("tone")
+    if tone_in is not None:
+        if not isinstance(tone_in, dict):
+            raise ValueError("tone must be a dict")
+        tone = {k: 0 for k in TONE_RANGES}
+        for k, v in tone_in.items():
+            if k not in TONE_RANGES:
+                raise ValueError("unknown tone key: %r" % (k,))
+            lo, hi = TONE_RANGES[k]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v):
+                raise ValueError("tone.%s must be an integer" % k)
+            if not lo <= v <= hi:
+                raise ValueError("tone.%s out of range %d..%d" % (k, lo, hi))
+            tone[k] = int(v)
+        if any(tone.values()):
+            out["tone"] = tone
     return out
 
 
@@ -237,7 +257,27 @@ def apply_hsl(rgb_float, profile, dtype=np.float32, intensity=1.0):
     h2 = (h + mix(dh) * cw) % 360.0
     C2 = np.maximum(C * (1 + (mix(gain) - 1) * cw), 0)
     L2 = np.clip(L + mix(dl) * cw, 0, 100)
-    return lch_to_srgb(L2, C2, h2).reshape(rgb.shape)
+    tone = prof.get("tone")
+    if tone:
+        con = tone.get("contrast", 0)
+        if con:
+            lx = L2 / dtype(100.0)
+            ca = dtype(con / 7.0 * 0.85) * kf
+            L2 = np.clip((lx + ca * lx * (dtype(1.0) - lx) * (dtype(2.0) * lx - dtype(1.0))) * dtype(100.0), 0, 100)
+        if tone.get("mono"):
+            C2 = C2 * (dtype(1.0) - kf)
+        fade = tone.get("fade", 0)
+        if fade:
+            lmin = dtype(fade * 1.4) * kf
+            L2 = np.clip(lmin + L2 * (dtype(1.0) - lmin / dtype(100.0)), 0, 100)
+    out = lch_to_srgb(L2, C2, h2).reshape(rgb.shape)
+    if tone and tone.get("grain", 0):
+        y = np.clip(L2 / dtype(100.0), 0, 1)
+        w = dtype(4.0) * y * (dtype(1.0) - y)
+        sigma = dtype(tone["grain"] * 0.008) * kf
+        noise = np.random.default_rng(42).standard_normal(L2.shape, dtype=np.float32).astype(dtype) * sigma * w
+        out = np.clip(out + noise[..., None], dtype(0.0), dtype(1.0))
+    return out
 
 
 # ---------- Test images, input/output ----------

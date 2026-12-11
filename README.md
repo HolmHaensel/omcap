@@ -34,7 +34,7 @@ on your own computer, without the internet. A new life for a great classic camer
 **Look at your pictures**
 - **Playback** with Index and Calendar display, shooting data, pinch zoom and swipe.
 - **Copy to the computer** while you shoot, or save pictures from the card later.
-- **Looks & HSL color wheel editor (browser-tested without camera 2026-12-06):** inspired by the PEN-F COLOR mode (12-sector wheel H/S/L −7…+7, look cards, intensity blend, `COLOR1–3` slots and own looks stored on the computer, and synced before/after view inside Playback).
+- **Looks & HSL color wheel editor (browser-tested without camera 2026-12-06):** inspired by the PEN-F COLOR mode (12-sector wheel H/S/L −7…+7, look cards incl. film and B&W looks, intensity blend, Contrast / Fade / Grain, `COLOR1–3` slots and own looks stored on the computer, and synced before/after view inside Playback).
 
 **[AI Denoise & Upscale](#ai-denoise--upscale) – 100 % on your computer**
 - **RAW AI denoise for ORF** on the sensor data (RawNIND model, optional download): about 9 s for 16 MP on an Apple M5; 2× upscale.

@@ -91,10 +91,58 @@ class HslTests(unittest.TestCase):
                 hsl.save_slots(sf, [p] * 4)
 
     def test_presets_load(self):
-        for n in ("Neutral", "Warm skin / muted greens", "Teal & orange"):
-            self.assertEqual(hsl.load_profile(n)["name"], n)
+        presets = hsl.load_presets()
+        self.assertGreaterEqual(len(presets), 12)
+        for n in ("Neutral", "Warm skin / muted greens", "Teal & orange",
+                  "Warm Portrait Film", "Muted Chrome", "Vivid Slide",
+                  "Cool Consumer Film", "Golden Hour", "Tungsten Night",
+                  "Faded Vintage", "B&W Dramatic", "B&W Classic"):
+            p = hsl.load_profile(n)
+            self.assertEqual(p["name"], n)
+            self.assertIn(p.get("group"), ("Look", "Film", "Monochrome"))
         with self.assertRaises(ValueError):
             hsl.load_profile("nope")
+
+    def test_tone_contrast_fade_grain(self):
+        # Contrast S-curve darkens shadows and brightens highlights while keeping mid-grey & endpoints stable
+        ramp = np.array([[[0.0, 0.0, 0.0], [0.25, 0.25, 0.25], [0.75, 0.75, 0.75], [1.0, 1.0, 1.0]]], dtype=np.float32)
+        p_con = {"name": "C", "sectors": {}, "tone": {"contrast": 5, "fade": 0, "grain": 0}}
+        out = hsl.apply_hsl(ramp, p_con)
+        self.assertLess(out[0, 1, 0], ramp[0, 1, 0])
+        self.assertGreater(out[0, 2, 0], ramp[0, 2, 0])
+        self.assertAlmostEqual(float(out[0, 0, 0]), 0.0, places=4)
+        self.assertAlmostEqual(float(out[0, 3, 0]), 1.0, places=4)
+        # Fade lifts pure black while keeping white at 1.0
+        p_fade = {"name": "F", "sectors": {}, "tone": {"contrast": 0, "fade": 5, "grain": 0}}
+        out_f = hsl.apply_hsl(ramp, p_fade)
+        self.assertGreater(float(out_f[0, 0, 0]), 0.02)
+        self.assertAlmostEqual(float(out_f[0, 3, 0]), 1.0, places=4)
+        # Grain is deterministic, strongest in midtones, and zero at intensity=0
+        mid = np.full((32, 32, 3), 0.5, dtype=np.float32)
+        p_grain = {"name": "G", "sectors": {}, "tone": {"contrast": 0, "fade": 0, "grain": 4}}
+        g1 = hsl.apply_hsl(mid, p_grain)
+        g2 = hsl.apply_hsl(mid, p_grain)
+        np.testing.assert_array_equal(g1, g2)
+        self.assertGreater(float(np.std(g1)), 0.01)
+        np.testing.assert_array_equal(hsl.apply_hsl(mid, p_grain, intensity=0.0), mid)
+        # Validation rejects out-of-range or unknown tone keys
+        for bad in ({"fade": -1}, {"grain": 8}, {"contrast": 1.5}, {"contrast": True}, {"vignette": 2}):
+            with self.assertRaises(ValueError):
+                hsl.validate_profile({"name": "x", "sectors": {}, "tone": bad})
+
+    def test_mono_removes_colour(self):
+        # B&W looks must be grey at full intensity; sector lightness still acts as a colour filter
+        rgb = np.array([[[0.8, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.3, 0.8]]], dtype=np.float32)
+        for n in ("B&W Dramatic", "B&W Classic"):
+            p = dict(hsl.load_profile(n))
+            p["tone"] = dict(p["tone"], grain=0)
+            out = hsl.apply_hsl(rgb, p)
+            self.assertLess(float(np.max(np.ptp(out, axis=-1))), 0.01, n)
+        half = hsl.apply_hsl(rgb, {"name": "m", "sectors": {}, "tone": {"mono": 1}}, intensity=0.5)
+        self.assertGreater(float(np.max(np.ptp(half, axis=-1))), 0.1)
+        for bad in (2, -1, 0.5):
+            with self.assertRaises(ValueError):
+                hsl.validate_profile({"name": "x", "sectors": {}, "tone": {"mono": bad}})
 
     def test_range_validation(self):
         for bad in (8, -8, 1.5, "1", True):

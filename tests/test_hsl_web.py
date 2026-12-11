@@ -134,6 +134,24 @@ class HslWebTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(b)["my_looks"], [])
 
+    def test_film_tone_kept_in_my_looks_slots_and_presets(self):
+        tone = {"contrast": 2, "fade": 1, "grain": 3, "mono": 1}
+        p = {"name": "My B&W", "sectors": {"red": {"h": 0, "s": 0, "l": 2}}, "tone": tone}
+        code, b = self.call("/api/hsl/looks", {"action": "save", "look": p})
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(b)["my_looks"][0]["tone"], tone)
+        code, b = self.call("/api/hsl/slots", {"slot": 0, "profile": p})
+        self.assertEqual(json.loads(b)["slots"][0]["tone"], tone)
+        data = json.loads(self.call("/api/hsl/presets")[1])
+        self.assertEqual(data["my_looks"][0]["tone"], tone)
+        self.assertEqual(data["slots"][0]["tone"], tone)
+        groups = {l["name"]: l.get("group") for l in data["looks"]}
+        self.assertEqual(groups["Golden Hour"], "Film")
+        self.assertEqual(groups["B&W Classic"], "Monochrome")
+        self.assertNotIn("Classic Chrome", groups)  # brand name of another maker
+        code, b = self.call("/api/hsl/preview", {"name": "a.jpg", "profile": "My B&W", "max_width": 64})
+        self.assertEqual((code, b[:2]), (200, b"\xff\xd8"))
+
     def test_validation_and_corrupt_stores(self):
         # non-dict JSON body must return 502, never 409 Not connected
         code, _ = self.call("/api/hsl", ["not", "an", "object"])
