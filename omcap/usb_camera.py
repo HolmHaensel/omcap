@@ -1482,12 +1482,12 @@ class UsbCamera:
         elif prop == "focusstacking":
             if str(value) == "1":
                 self._set_focus_stacking(True)
-            else:  # only Off follows a shot: the camera may still write and answer busy
+            elif self._stacking_on():  # check once before retry (protects sibling / body AE BKT, still retries 0x2019 mid-Off)
                 self._busy_retry(lambda: self._set_focus_stacking(False))
         elif prop == "focusbkt":
             if str(value) == "1":
                 self._set_focus_bkt(True)
-            else:
+            elif self._focus_bkt_on():
                 self._busy_retry(lambda: self._set_focus_bkt(False))
         elif prop == "shutspeedvalue" and value in LONG_EXPOSURE:
             self._set("d01c", LONG_EXPOSURE[value])
@@ -1548,9 +1548,6 @@ class UsbCamera:
                     pass
                 raise
         else:
-            # Return early when the target mode is already Off (protects sibling mode and body-set AE BKT)
-            if not (self._stacking_on() if stack else self._focus_bkt_on()):
-                return
             self._set_stack_flag(2)
             self._set("d0cb", 2)
             self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)  # as it was (default Off)
@@ -2144,7 +2141,7 @@ class UsbCamera:
         while time.monotonic() < until:
             rem = min(0.5, max(0.0, until - time.monotonic()))
             try:
-                self._events(rem)
+                self._events(rem, None if self._new_files else "quiet")
             except CameraError:
                 if self.gone:
                     raise
@@ -2153,6 +2150,8 @@ class UsbCamera:
                     marks.append(("camera busy writing series", time.monotonic() - t0))
                 time.sleep(0.5)
                 continue
+            if self.af_failed:
+                break
             now = time.monotonic()
             if len(self._new_files) > last_count:
                 last_count, last_at = len(self._new_files), now
