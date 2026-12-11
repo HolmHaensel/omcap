@@ -110,7 +110,7 @@ focus ring over Wi-Fi; setting the shooting mode and Electric Zoom (`0x948D` abs
 no Wi-Fi CGI known (`camera/commandlist.xml`). USB colour rings for Partial Color and Color Creator appear only when the firmware exposes
 their properties; stock bodies hide them.
 
-**Planned:** Mac app with a menu bar icon, Windows (Wi-Fi and USB, not tested by us), Focus BKT over USB,
+**Planned:** Mac app with a menu bar icon, Windows (Wi-Fi and USB, not tested by us),
 subject detection in the live view on the computer (face/eye, later animals and birds) with "Focus on subject",
 and film looks. Ideas and wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discussions).
 

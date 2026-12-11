@@ -1501,54 +1501,47 @@ class UsbCamera:
     def _set_focus_stacking(self, on):
         """Focus Stacking on or off: Bracketing d0a6 On, Focus BKT d0cb and the stacking flag d0ce;
         Bracketing comes back as it was on Off. d020 is left to the camera."""
+        self._set_focus_bkt_mode(on, stack=True)
+
+    def _set_focus_bkt(self, on):
+        """Plain Focus BKT series on or off: Bracketing d0a6 On, Focus BKT d0cb On and stacking flag d0ce Off;
+        Bracketing comes back as it was on Off."""
+        self._set_focus_bkt_mode(on, stack=False)
+
+    def _set_focus_bkt_mode(self, on, stack):
+        """Shared setter for Focus Stacking (stack=True, d0ce=1) and plain Focus BKT (stack=False, d0ce=2)."""
         self._need_write()
+        label = "Focus Stacking" if stack else "Focus BKT"
+        if not stack and not self._has_stack_flag():
+            raise CameraError("Not available on this camera: focusbkt")
         if on:
-            if LONG_LABELS.get(self._value("shutterspeed")):  # the camera stacks with the electronic shutter only
-                raise CameraError("Focus Stacking: choose a normal shutter speed first (not BULB, LIVE TIME, LIVECOMP)")
-            first = not (self._stacking_on() or self._focus_bkt_on())  # a second On (retry, stale page) keeps what to restore
+            if LONG_LABELS.get(self._value("shutterspeed")):  # camera uses electronic shutter only
+                raise CameraError("%s: choose a normal shutter speed first (not BULB, LIVE TIME, LIVECOMP)" % label)
+            first = not (self._stacking_on() or self._focus_bkt_on())  # keep what to restore on retry or direct switch
             try:
                 before = self._set_bkt_main(1)  # Bracketing On: else the camera takes one picture (2026-11-22)
                 if first:
                     self._bkt_main_before = before  # lost after a reconnect: Off then sets Bracketing Off
                 self._set("d0cb", 1)  # Focus BKT on
                 try:
-                    self._set_stack_flag(1)  # d0ce: merge the series in the camera (Focus Stacking)
+                    if stack:
+                        self._set_stack_flag(1)  # d0ce: merge the series in the camera (Focus Stacking)
+                    elif self._stack_flag_on():
+                        self._set_stack_flag(2)  # plain series without in-camera merge (skip if already 2)
                 except CameraError:
-                    self._set("d0cb", 2)  # not a plain series left behind
+                    self._set("d0cb", 2)  # do not leave Focus BKT half-configured on error
                     raise
             except CameraError:  # e.g. a lens without Focus BKT (p.173): leave Bracketing as it was
                 self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)
                 raise
         else:
+            # Skip turning off d0cb/d0a6 if the targeted mode is already Off while its sibling mode is On
+            if (stack and self._focus_bkt_on()) or (not stack and self._stacking_on()):
+                return
             self._set_stack_flag(2)
             self._set("d0cb", 2)
             self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)  # as it was (default Off)
         self.refresh()  # drive mode, shutter limits and flash change with it; they arrive with a new session
-
-    def _set_focus_bkt(self, on):
-        """Plain Focus BKT series on or off: Bracketing d0a6 On, Focus BKT d0cb On and stacking flag d0ce Off;
-        Bracketing comes back as it was on Off."""
-        self._need_write()
-        if not self._has_stack_flag():
-            raise CameraError("Not available on this camera: focusbkt")
-        if on:
-            if LONG_LABELS.get(self._value("shutterspeed")):
-                raise CameraError("Focus BKT: choose a normal shutter speed first (not BULB, LIVE TIME, LIVECOMP)")
-            first = not (self._focus_bkt_on() or self._stacking_on())
-            try:
-                before = self._set_bkt_main(1)
-                if first:
-                    self._bkt_main_before = before
-                self._set("d0cb", 1)
-                self._set_stack_flag(2)  # plain series without in-camera merge
-            except CameraError:
-                self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)
-                raise
-        else:
-            self._set_stack_flag(2)
-            self._set("d0cb", 2)
-            self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)
-        self.refresh()
 
     def _has_stack_flag(self):
         try:
@@ -1612,7 +1605,7 @@ class UsbCamera:
         try:
             if self._bkt_main_off() or self._prop_now("d0cb") != "1":
                 return False
-        except CameraError:
+        except (CameraError, AttributeError):
             return False
         return self._has_stack_flag() and not self._stack_flag_on()
 
@@ -1916,6 +1909,8 @@ class UsbCamera:
             return
         if self._stacking_on() if stacking is None else stacking:
             raise CameraError("Focus Stacking needs a card: the camera keeps the merged picture on the card")
+        if stacking is None and self._focus_bkt_on():
+            raise CameraError("Focus BKT needs a card: the camera saves the series on the card")
         self._save_leftover()
         self._direct_wait = True
 

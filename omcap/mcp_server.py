@@ -876,9 +876,14 @@ def _plan_settings(status, props, wanted):
     cur_artfilter = str((props.get("artfilter") or {}).get("value"))
     eff_colortone, eff_artfilter = cur_colortone, cur_artfilter
     mq_changing = False
-    # Focus stacking / Focus BKT first (Off before drive/flash); Picture Mode / Art filter before colour rings;
+    # Focus stacking / Focus BKT first (Off before On so switching between them does not undo On;
+    # and both before drive/flash); Picture Mode / Art filter before colour rings;
     # exposemovie before movie exposure props; moviequality before movieframerate so combined slot changes are caught
-    order = lambda k: (k not in ("focusstacking", "focusbkt"), k not in ("colortone", "artfilter"),
+    def _bkt_rank(k):
+        if k not in ("focusstacking", "focusbkt"):
+            return 2
+        return 0 if str(wanted[k]).strip().lower() in ("2", "off") else 1
+    order = lambda k: (_bkt_rank(k), k not in ("colortone", "artfilter"),
                        k != "exposemovie", k != "moviequality", k)  # noqa: E731
     for prop in sorted((k for k in wanted if k != "takemode"), key=order):
         val = wanted[prop]
@@ -935,9 +940,11 @@ def _plan_settings(status, props, wanted):
                                 % (_label(prop), val))
             continue
         resolved = _resolve_setting_value(entry, val)
-        if resolved is None or (prop == "shutspeedvalue" and resolved in LONG_SHUTTER and mode != "M"):
+        if resolved is None or (prop == "shutspeedvalue" and resolved in LONG_SHUTTER and (mode != "M" or focus_bkt_active)):
             sample = [names.get(str(c), str(c)) for c in (entry.get("enum") or ())[:15]]
-            invalid.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": "Not in allowed values",
+            reason = ("Not selectable while %s is On" % ("Focus stacking" if stacking else "Focus BKT")
+                      if resolved in LONG_SHUTTER and focus_bkt_active else "Not in allowed values")
+            invalid.append({"prop": prop, "label": _label(prop), "wanted": val, "reason": reason,
                             "allowed_sample": sample})
             continue
         if prop == "colortone":

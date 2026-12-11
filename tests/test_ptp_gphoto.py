@@ -388,10 +388,36 @@ class FocusStacking(unittest.TestCase):
         cam.set_prop("focusstacking", "1")
         self.assertEqual((fake.props[0xD0A6]["value"], fake.props[0xD0CB]["value"], fake.props[0xD0CE]["value"]), (1, 1, 1))
         self.assertEqual(cam._bkt_main_before, "2")
+        # Turning off focusbkt while focusstacking is On must NOT turn off focusstacking
         cam.set_prop("focusbkt", "2")
+        self.assertEqual((fake.props[0xD0A6]["value"], fake.props[0xD0CB]["value"], fake.props[0xD0CE]["value"]), (1, 1, 1))
+        self.assertTrue(cam._stacking_on())
+        # Turning off focusstacking restores everything to Off
+        cam.set_prop("focusstacking", "2")
         self.assertEqual((fake.props[0xD0A6]["value"], fake.props[0xD0CB]["value"], fake.props[0xD0CE]["value"]), (2, 2, 2))
         self.assertFalse(cam._focus_bkt_on())
+        self.assertFalse(cam._stacking_on())
         self.assertEqual(cam.refresh.call_count, 3)
+
+    def test_focus_bkt_rollback_and_guards(self):
+        cam = usb_camera.UsbCamera.__new__(usb_camera.UsbCamera)
+        fake = FakePtp()
+        fake.props[0xD0A6] = {"type": 2, "writable": True, "value": 2, "enum": [2, 1]}
+        fake.props[0xD0CB] = {"type": 2, "writable": True, "value": 2, "enum": [2, 1]}
+        fake.props[0xD0CE] = {"type": 2, "writable": True, "value": 1, "enum": [2, 1]}
+        cam.gp, cam._c, cam._lock, cam.allow_write = pg, camera(fake), threading.Lock(), True
+        cam.refresh = mock.Mock()
+        # Rollback d0cb and d0a6 when d0ce write fails
+        with mock.patch.object(cam, "_set_stack_flag", side_effect=usb_camera.CameraError("d0ce rejected")):
+            with self.assertRaises(usb_camera.CameraError):
+                cam.set_prop("focusbkt", "1")
+        self.assertEqual((fake.props[0xD0A6]["value"], fake.props[0xD0CB]["value"]), (2, 2))
+        # No-card guard in _pre_release blocks Focus BKT
+        fake.props[0xD0A6]["value"], fake.props[0xD0CB]["value"], fake.props[0xD0CE]["value"] = 1, 1, 2
+        with mock.patch.object(cam, "_direct_capable", return_value=True), \
+                mock.patch.object(cam, "_card_state", return_value=False):
+            with self.assertRaises(usb_camera.CameraError):
+                cam._pre_release()
 
     def test_focus_bkt_hidden_and_refused_without_d0ce(self):
         cam = usb_camera.UsbCamera.__new__(usb_camera.UsbCamera)
@@ -411,19 +437,23 @@ class FocusStacking(unittest.TestCase):
     def test_focus_bkt_mcp_plan_and_exclusivity(self):
         from omcap import mcp_server
         props = {
-            "takemode": {"value": "A", "writable": False, "enum": []},
-            "focusstacking": {"value": "2", "writable": True, "enum": ["1", "2"], "names": {"1": "On", "2": "Off"}},
+            "takemode": {"value": "M", "writable": False, "enum": []},
+            "focusstacking": {"value": "1", "writable": True, "enum": ["1", "2"], "names": {"1": "On", "2": "Off"}},
             "focusbkt": {"value": "2", "writable": True, "enum": ["1", "2"], "names": {"1": "On", "2": "Off"}},
             "drivemode": {"value": "1", "writable": True, "enum": ["1", "2"], "names": {"1": "Single", "2": "Sequential L"}},
+            "shutspeedvalue": {"value": "1/60", "writable": True, "enum": ["livebulb", "1/60"], "names": {"livebulb": "BULB", "1/60": "1/60"}},
         }
         status = {"type": "usb"}
-        ch, _, _, inv, _ = mcp_server._plan_settings(status, props, {"focusbkt": "On"})
-        self.assertEqual([(c["prop"], c["target"]) for c in ch], [("focusbkt", "1")])
+        # Switching Focus Stacking Off + Focus BKT On must order Off before On
+        ch, _, _, inv, _ = mcp_server._plan_settings(status, props, {"focusstacking": "Off", "focusbkt": "On"})
+        self.assertEqual([(c["prop"], c["target"]) for c in ch], [("focusstacking", "2"), ("focusbkt", "1")])
         self.assertEqual(inv, [])
         _, _, _, inv_both, _ = mcp_server._plan_settings(status, props, {"focusstacking": "On", "focusbkt": "On"})
         self.assertTrue(any(i["prop"] == "focusbkt" for i in inv_both))
-        _, _, _, inv_drv, _ = mcp_server._plan_settings(status, props, {"focusbkt": "On", "drivemode": "Sequential L"})
+        _, _, _, inv_drv, _ = mcp_server._plan_settings(status, props, {"focusstacking": "Off", "focusbkt": "On", "drivemode": "Sequential L"})
         self.assertTrue(any(i["prop"] == "drivemode" for i in inv_drv))
+        _, _, _, inv_bulb, _ = mcp_server._plan_settings(status, props, {"focusstacking": "Off", "focusbkt": "On", "shutspeedvalue": "livebulb"})
+        self.assertTrue(any(i["prop"] == "shutspeedvalue" for i in inv_bulb))
 
 
 class Level(unittest.TestCase):
