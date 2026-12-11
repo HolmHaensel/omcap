@@ -215,6 +215,33 @@ class HslWebTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertEqual(json.loads(b)["auto"]["intensity"], 0.0)
 
+    def test_preview_crop_100(self):
+        import io
+        from PIL import Image
+        # Save an 800x600 JPEG so a 100 % centre crop (480x360) is smaller than full frame
+        big = os.path.join(server.CAPTURES, "big.jpg")
+        Image.new("RGB", (800, 600), (80, 140, 200)).save(big, quality=92)
+        code, b = self.call("/api/hsl/preview", {"name": "big.jpg", "profile": "Teal & orange", "crop": True})
+        self.assertEqual(code, 200)
+        self.assertTrue(b.startswith(b"\xff\xd8"))
+        im = Image.open(io.BytesIO(b))
+        self.assertEqual(im.size, (480, 360))
+        # Cache coexistence: requesting a normal max_width preview right after crop must work without TypeError
+        code, b2 = self.call("/api/hsl/preview", {"name": "big.jpg", "profile": "Neutral", "max_width": 600})
+        self.assertEqual(code, 200)
+        im2 = Image.open(io.BytesIO(b2))
+        self.assertEqual(im2.size, (600, 450))
+        # Image smaller than 480x360 returns its full size
+        small = os.path.join(server.CAPTURES, "small.jpg")
+        Image.new("RGB", (200, 150), (40, 90, 160)).save(small, quality=92)
+        code, b_sm = self.call("/api/hsl/preview", {"name": "small.jpg", "profile": "Neutral", "crop": True})
+        self.assertEqual(code, 200)
+        self.assertEqual(Image.open(io.BytesIO(b_sm)).size, (200, 150))
+        # Non-boolean crop is rejected
+        code, b3 = self.call("/api/hsl/preview", {"name": "big.jpg", "profile": "Neutral", "crop": "yes"})
+        self.assertEqual(code, 502)
+        self.assertIn("crop", json.loads(b3)["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

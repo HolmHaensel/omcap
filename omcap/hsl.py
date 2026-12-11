@@ -367,6 +367,15 @@ def read_preview_source(path, max_width=960, auto_bright=False):
     return _resize_max_width(rgb, max_width), is_raw
 
 
+def read_crop_preview_source(path, size=(480, 360), auto_bright=False):
+    """Load a 100 % centre crop of the full-resolution image: (rgb_float32, is_raw)."""
+    rgb, is_raw = _read_image(path, auto_bright=auto_bright, half_size=False)
+    h, w = rgb.shape[:2]
+    cw, ch = min(size[0], w), min(size[1], h)
+    y, x = (h - ch) // 2, (w - cw) // 2
+    return np.ascontiguousarray(rgb[y:y + ch, x:x + cw]), is_raw
+
+
 def render_preview(rgb_float, profile, intensity=1.0):
     """Apply HSL at the given intensity to a preview array and return uint8 RGB."""
     return _to_u8(apply_hsl(rgb_float, profile, intensity=intensity))

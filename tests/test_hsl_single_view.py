@@ -197,6 +197,14 @@ assertEq(thumbs, 3, 'hslRenderThumbs called');
         res = subprocess.run([_NODE, "-e", js], capture_output=True, text=True, check=False)
         self.assertEqual(res.returncode, 0, f"node failed:\n{res.stderr}\n{res.stdout}")
 
+    def test_fit_100_crop_wired_for_hsl(self):
+        self.assertIn("else if(!$('#vHslPanel').hidden&&hslFile) full=hslCropOn;", self.html)
+        self.assertIn(
+            "if(!$('#vHslPanel').hidden&&hslFile){hslCropOn=!hslCropOn;vZoomReset();vFitSync();hslLoadBefore();hslSchedulePreview();return}",
+            self.html,
+        )
+        self.assertIn("if(cropMode) body.crop=true; else body.max_width=prevPx();", self.html)
+
 
 if __name__ == "__main__":
     unittest.main()
