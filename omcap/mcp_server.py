@@ -1953,7 +1953,7 @@ WRITE_TOOLS = {
             "action": {"type": "string", "enum": ["enter", "exit", "download", "hsl", "hsl_auto", "ai", "ai_status", "open_workspace"]},
             "path": {"type": "string", "description": "Camera card path (starting with '/') for action='download'."},
             "name": {"type": "string", "description": "File name in captures/ for action='hsl', 'ai', or 'open_workspace'."},
-            "profile": {"description": "HSL preset name (string) or profile dict for action='hsl'."},
+            "profile": {"description": "HSL preset name (string) or profile dict for action='hsl'; the dict may carry tone {contrast -7..7, fade 0..7, grain 0..7, mono 0/1}."},
             "denoise": {"type": "boolean", "description": "Enable denoise for action='ai' (default true): RAW model for ORF if downloaded, else E-M1 ISO-profiled."},
             "strength": {"type": "number", "minimum": 0, "maximum": 100, "description": "Denoise strength 0..100 for action='ai' (default 75)."},
             "scale": {"type": "integer", "enum": [1, 2, 4], "description": "Upscale factor 1, 2, or 4 for action='ai' (default 1)."},

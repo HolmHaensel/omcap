@@ -2826,11 +2826,14 @@ function hslNormTone(t){
     mono:t&&t.mono?1:0,
   };
 }
-function hslProfilePayload(name){
-  const t=hslNormTone(hslSt.tone), p={name:name||hslSt.name||'Custom',sectors:hslSt.sectors};
+function hslProf(name,sectors,tone){
+  const t=hslNormTone(tone), p={name,sectors};
   if(t.contrast||t.fade||t.grain||t.mono) p.tone=t;
   return p;
 }
+function hslProfilePayload(name){return hslProf(name||hslSt.name||'Custom',hslSt.sectors,hslSt.tone)}
+const HSL_GROUP_KEY={Look:'hsl.look',Film:'hsl.filterFilm',Monochrome:'hsl.filterMono'};
+function hslMapMine(j){return (j.my_looks||[]).map(l=>({id:l.id,name:l.name,g:tr('hsl.myLook'),group:'mine',isMine:true,sectors:hslNormSectors(l.sectors),tone:hslNormTone(l.tone)}))}
 
 let hslData={looks:[],my_looks:[],slots:[1,2,3].map(i=>({name:'COLOR'+i,sectors:hslNeutral(),tone:hslNormTone()}))};
 // RAW looks are hard to judge on the dark neutral development: "Brightness like camera JPG" is on unless the user turned it off
@@ -2854,8 +2857,8 @@ let hslPresetsLoaded=null;
 async function hslPresets(force=false){
   if(force)hslPresetsLoaded=null;
   if(!hslPresetsLoaded) hslPresetsLoaded=api('/api/hsl/presets').then(j=>{
-    hslData.looks=(j.looks||[]).map(l=>({id:l.name,name:l.name,g:l.group||tr('hsl.look'),group:l.group||'Look',sectors:hslNormSectors(l.sectors),tone:hslNormTone(l.tone)}));
-    hslData.my_looks=(j.my_looks||[]).map(l=>({id:l.id,name:l.name,g:tr('hsl.myLook'),group:'mine',isMine:true,sectors:hslNormSectors(l.sectors),tone:hslNormTone(l.tone)}));
+    hslData.looks=(j.looks||[]).map(l=>({id:l.name,name:l.name,g:tr(HSL_GROUP_KEY[l.group]||'hsl.look'),group:l.group||'Look',sectors:hslNormSectors(l.sectors),tone:hslNormTone(l.tone)}));
+    hslData.my_looks=hslMapMine(j);
     hslData.slots=(j.slots||[]).map(s=>({name:s.name,sectors:hslNormSectors(s.sectors),tone:hslNormTone(s.tone)}));
     hslFillAutoSelect();
     return j},e=>{hslPresetsLoaded=null;throw e});
@@ -3094,8 +3097,7 @@ async function hslRenderThumbs(){
       hslCommit(); hslRefresh(true);
     };
     strip.appendChild(b);
-    const prof={name:l.name,sectors:l.sectors};
-    if(l.tone&&(l.tone.contrast||l.tone.fade||l.tone.grain||l.tone.mono)) prof.tone=l.tone;
+    const prof=hslProf(l.name,l.sectors,l.tone);
     const body=hslFile
       ? {name:hslFile,profile:prof,intensity:1,max_width:160,auto_bright:hslIsRaw&&$('#hslBright').checked}
       : (inlineImg?{image:inlineImg,profile:prof,intensity:1,max_width:160}:null);
@@ -3166,7 +3168,7 @@ $('#hslSaveOk').onclick=async()=>{
     const look=hslProfilePayload(n);
     if(existing) look.id=existing.id;
     const j=await api('/api/hsl/looks',{action:'save',look});
-    hslData.my_looks=(j.my_looks||[]).map(l=>({id:l.id,name:l.name,g:tr('hsl.myLook'),group:'mine',isMine:true,sectors:hslNormSectors(l.sectors),tone:hslNormTone(l.tone)}));
+    hslData.my_looks=hslMapMine(j);
     hslFillAutoSelect();
     const saved=hslData.my_looks.find(l=>l.name.toLowerCase()===n.toLowerCase())||hslData.my_looks[hslData.my_looks.length-1];
     if(saved){hslSt.id=saved.id;hslSt.name=saved.name}
@@ -3178,7 +3180,7 @@ $('#hslDelLook').onclick=async()=>{
   if(!cur) return;
   try{
     const j=await api('/api/hsl/looks',{action:'delete',id:cur.id});
-    hslData.my_looks=(j.my_looks||[]).map(l=>({id:l.id,name:l.name,g:tr('hsl.myLook'),group:'mine',isMine:true,sectors:hslNormSectors(l.sectors),tone:hslNormTone(l.tone)}));
+    hslData.my_looks=hslMapMine(j);
     hslFillAutoSelect();
     if(hslAutoCfg.preset===cur.name){hslAutoCfg.preset='Neutral';$('#hslAutoPreset').value='Neutral';if(hslAutoCfg.enabled)hslAutoSend()}
     hslSt={id:'Neutral',name:'Neutral',sectors:hslNeutral(),tone:hslNormTone(),k:hslSt.k};

@@ -130,6 +130,17 @@ class HslTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hsl.validate_profile({"name": "x", "sectors": {}, "tone": bad})
 
+    def test_grain_same_on_preview_and_full_size(self):
+        p = {"name": "G", "sectors": {}, "tone": {"grain": 4}}
+        small = hsl.apply_hsl(np.full((60, hsl.GRAIN_REF_WIDTH, 3), 0.5, np.float32), p)
+        big = hsl.apply_hsl(np.full((120, 2 * hsl.GRAIN_REF_WIDTH, 3), 0.5, np.float32), p)
+        np.testing.assert_array_equal(big[0, 0], big[1, 1])  # one grain cell = 2x2 pixels
+        # seen at the same screen size, the full-size grain is as strong as the preview grain
+        down = big[..., 0].reshape(60, 2, hsl.GRAIN_REF_WIDTH, 2).mean(axis=(1, 3))
+        self.assertAlmostEqual(float(np.std(down)), float(np.std(small[..., 0])), delta=0.003)
+        # group comes only from the built-in presets, never from a posted profile
+        self.assertNotIn("group", hsl.validate_profile({"name": "x", "sectors": {}, "group": "Film"}))
+
     def test_mono_removes_colour(self):
         # B&W looks must be grey at full intensity; sector lightness still acts as a colour filter
         rgb = np.array([[[0.8, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.3, 0.8]]], dtype=np.float32)
