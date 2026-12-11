@@ -229,7 +229,7 @@ def _sector_weights(h):
     return idx[pos % 12], idx[nxt], t
 
 
-def apply_hsl(rgb_float, profile, dtype=np.float32, intensity=1.0):
+def apply_hsl(rgb_float, profile, dtype=np.float32, intensity=1.0, full_width=None):
     """rgb_float: H x W x 3 (or ... x 3), sRGB 0..1. Returns the same shape.
 
     intensity (0.0..1.0) scales the hue, saturation and lightness shifts and the tone (contrast, fade, grain, mono).
@@ -282,23 +282,26 @@ def apply_hsl(rgb_float, profile, dtype=np.float32, intensity=1.0):
         w = np.clip(L2 / dtype(100.0), 0, 1)
         w *= dtype(1.0) - w
         w *= dtype(4.0 * tone["grain"] * 0.008) * kf  # strongest in the midtones
-        w *= _grain_noise(L2.shape).astype(dtype, copy=False)
+        w *= _grain_noise(L2.shape, full_width=full_width).astype(dtype, copy=False)
         out += w[..., None]
         np.clip(out, 0.0, 1.0, out=out)
     return out
 
 
-def _grain_noise(shape):
+def _grain_noise(shape, full_width=None):
     """Deterministic grain. Wider than GRAIN_REF_WIDTH: one noise cell per (width / GRAIN_REF_WIDTH) pixels,
-    so the saved full-size file shows the same grain as the screen preview."""
+    so the saved full-size file (and 100 % crop preview) shows the same grain as the screen preview."""
     rng = np.random.default_rng(42)
-    if len(shape) != 2 or shape[1] <= GRAIN_REF_WIDTH:
+    ref_w = full_width if full_width is not None else (shape[1] if len(shape) == 2 else 0)
+    if len(shape) != 2 or ref_w <= GRAIN_REF_WIDTH:
         return rng.standard_normal(shape, dtype=np.float32)
     h, w = shape
-    cell = w / GRAIN_REF_WIDTH
-    ys = np.minimum((np.arange(h) / cell).astype(np.intp), int(np.ceil(h / cell)) - 1)
-    xs = np.minimum((np.arange(w) / cell).astype(np.intp), GRAIN_REF_WIDTH - 1)
-    small = rng.standard_normal((int(np.ceil(h / cell)), GRAIN_REF_WIDTH), dtype=np.float32)
+    cell = ref_w / GRAIN_REF_WIDTH
+    nh = max(1, int(np.ceil(h / cell)))
+    nw = max(1, int(np.ceil(w / cell)))
+    ys = np.minimum((np.arange(h) / cell).astype(np.intp), nh - 1)
+    xs = np.minimum((np.arange(w) / cell).astype(np.intp), nw - 1)
+    small = rng.standard_normal((nh, nw), dtype=np.float32)
     return small[ys[:, None], xs[None, :]]
 
 
@@ -367,9 +370,18 @@ def read_preview_source(path, max_width=960, auto_bright=False):
     return _resize_max_width(rgb, max_width), is_raw
 
 
-def render_preview(rgb_float, profile, intensity=1.0):
+def read_crop_preview_source(path, size=(480, 360), auto_bright=False):
+    """Load a 100 % centre crop of the full-resolution image: (rgb_float32, is_raw, full_width)."""
+    rgb, is_raw = _read_image(path, auto_bright=auto_bright, half_size=False)
+    h, w = rgb.shape[:2]
+    cw, ch = min(size[0], w), min(size[1], h)
+    y, x = (h - ch) // 2, (w - cw) // 2
+    return np.ascontiguousarray(rgb[y:y + ch, x:x + cw]), is_raw, w
+
+
+def render_preview(rgb_float, profile, intensity=1.0, full_width=None):
     """Apply HSL at the given intensity to a preview array and return uint8 RGB."""
-    return _to_u8(apply_hsl(rgb_float, profile, intensity=intensity))
+    return _to_u8(apply_hsl(rgb_float, profile, intensity=intensity, full_width=full_width))
 
 
 def _to_u8(x):

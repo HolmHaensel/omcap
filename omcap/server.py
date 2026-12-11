@@ -1313,7 +1313,7 @@ def local_files():
 HSL_OUT = os.path.join(os.getcwd(), "out", "hsl")
 hsl_lock = threading.Lock()      # one render at a time (an ORF needs a few 100 MB)
 _hsl_store_lock = threading.Lock()
-_hsl_preview_cache = collections.OrderedDict()  # (path, mtime_ns, max_width, auto_bright) -> float32 rgb
+_hsl_preview_cache = collections.OrderedDict()  # (path, mtime_ns, max_width | "crop", auto_bright) -> (float32 rgb, full_width)
 _HSL_CACHE_MAX = 6
 hsl_auto = {"enabled": False, "preset": "Neutral", "intensity": 1.0, "auto_bright": False, "error": None}
 
@@ -1507,11 +1507,13 @@ def _hsl_decode_inline(image, max_width, hsl):
         return hsl._resize_max_width(rgb, max_width)
 
 
-def hsl_preview(name=None, profile=None, max_width=960, intensity=1.0, auto_bright=False, image=None):
-    """Render a downscaled JPEG preview in memory (writes nothing to disk).
+def hsl_preview(name=None, profile=None, max_width=960, intensity=1.0, auto_bright=False, image=None, crop=False):
+    """Render a downscaled (or 100 % centre crop) JPEG preview in memory (writes nothing to disk).
 
     Source is either a file in captures/ (name) or an inline base64 JPEG (image, for shots still on the camera).
     """
+    if not isinstance(crop, bool):
+        raise ValueError("crop must be a boolean")
     hsl = _hsl_module()
     prof = _resolve_hsl_profile(hsl, profile)
     mw = max(64, min(1600, int(max_width or 960)))
@@ -1521,22 +1523,27 @@ def hsl_preview(name=None, profile=None, max_width=960, intensity=1.0, auto_brig
     if name:
         src = capture_path(name)
         st_mtime = os.stat(src).st_mtime_ns
-        key = (src, st_mtime, mw, ab)
+        key = (src, st_mtime, "crop" if crop else mw, ab)
         with hsl_lock:
-            rgb = _hsl_preview_cache.get(key)
-            if rgb is None:
-                for ckey, crgb in reversed(_hsl_preview_cache.items()):
-                    if ckey[0] == src and ckey[1] == st_mtime and ckey[3] == ab and ckey[2] >= mw:
+            entry = _hsl_preview_cache.get(key)
+            rgb, full_w = entry if entry is not None else (None, None)
+            if rgb is None and not crop:
+                for ckey, (crgb, _) in reversed(_hsl_preview_cache.items()):
+                    if (ckey[0] == src and ckey[1] == st_mtime and ckey[3] == ab
+                            and isinstance(ckey[2], int) and ckey[2] >= mw):
                         rgb = hsl._resize_max_width(crgb, mw)
                         break
             if rgb is None:
-                rgb, _ = hsl.read_preview_source(src, max_width=mw, auto_bright=ab)
-                _hsl_preview_cache[key] = rgb
+                if crop:
+                    rgb, _, full_w = hsl.read_crop_preview_source(src, auto_bright=ab)
+                else:
+                    rgb, _ = hsl.read_preview_source(src, max_width=mw, auto_bright=ab)
+                _hsl_preview_cache[key] = (rgb, full_w)
                 while len(_hsl_preview_cache) > _HSL_CACHE_MAX:
                     _hsl_preview_cache.popitem(last=False)
             elif key in _hsl_preview_cache:
                 _hsl_preview_cache.move_to_end(key)
-            u8 = hsl.render_preview(rgb, prof, intensity=k)
+            u8 = hsl.render_preview(rgb, prof, intensity=k, full_width=full_w)
     elif image:
         with hsl_lock:
             rgb = _hsl_decode_inline(image, mw, hsl)
@@ -1544,7 +1551,7 @@ def hsl_preview(name=None, profile=None, max_width=960, intensity=1.0, auto_brig
     else:
         raise ValueError("Need name or image for HSL preview")
     buf = io.BytesIO()
-    imageio.imwrite(buf, u8, format="JPEG", quality=85)
+    imageio.imwrite(buf, u8, format="JPEG", quality=90 if (crop and name) else 85)
     return buf.getvalue()
 
 
@@ -2403,7 +2410,8 @@ class Handler(BaseHTTPRequestHandler):
                                   max_width=b.get("max_width") or b.get("max_px") or 960,
                                   intensity=b.get("intensity", 1.0),
                                   auto_bright=bool(b.get("auto_bright", False)),
-                                  image=b.get("image"))
+                                  image=b.get("image"),
+                                  crop=b.get("crop", False))
             elif self.path == "/api/ai/preview":
                 jpg = ai_preview(
                     name=b.get("name"), denoise=b.get("denoise", True),
