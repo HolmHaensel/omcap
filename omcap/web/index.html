@@ -255,6 +255,9 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 .hsl-tabs button{flex:1;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:12px}
 .hsl-tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--sel-line)}
 .hsl-pane{display:flex;flex-direction:column;gap:12px}
+#hslFilter{display:flex;gap:6px;flex-wrap:wrap}
+#hslFilter button{min-height:30px;padding:3px 10px;border-radius:var(--r-pill);font-size:11px;letter-spacing:.04em;background:var(--surface-raised);color:var(--muted);border:1px solid var(--line)}
+#hslFilter button[aria-pressed=true]{background:var(--sel-bg,var(--surface-raised));color:#fff;border-color:var(--sel-line)}
 .hsl-strip{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x proximity}
 .hsl-card{flex:0 0 112px;scroll-snap-align:start;background:var(--surface-raised);border:1px solid var(--line);border-radius:var(--r-sm);padding:0;text-align:left;overflow:hidden;min-height:0;display:flex;flex-direction:column}
 .hsl-card img{width:100%;height:84px;object-fit:cover;background:#000;display:block}
@@ -778,11 +781,33 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
           <span class="hsl-cap" data-i18n="hsl.lookLabel">Look</span>
           <span id="hslCurName" class="mut"></span>
         </div>
+        <div id="hslFilter" role="group" data-i18n-aria="hsl.filterAria" aria-label="Filter looks">
+          <button type="button" data-f="all" aria-pressed="true" data-i18n="hsl.filterAll">All</button>
+          <button type="button" data-f="Film" aria-pressed="false" data-i18n="hsl.filterFilm">Film</button>
+          <button type="button" data-f="Monochrome" aria-pressed="false" data-i18n="hsl.filterMono">Monochrome</button>
+          <button type="button" data-f="Look" aria-pressed="false" data-i18n="hsl.filterLook">Look</button>
+          <button type="button" data-f="mine" aria-pressed="false" data-i18n="hsl.filterMine">My looks</button>
+        </div>
         <div class="hsl-strip" id="hslStrip"></div>
         <div class="hsl-row">
           <span class="hsl-cap" style="min-width:72px" data-i18n="hsl.intensity">Intensity</span>
           <input type="range" id="hslIntensity" min="0" max="100" value="100" data-i18n-aria="hsl.intensity" aria-label="Intensity">
           <output id="hslIntensityOut">100%</output>
+        </div>
+        <div class="hsl-row">
+          <span class="hsl-cap" style="min-width:72px" data-i18n="hsl.contrast">Contrast</span>
+          <input type="range" id="hslContrast" min="-7" max="7" value="0" data-i18n-aria="hsl.contrast" aria-label="Contrast">
+          <output id="hslContrastOut">0</output>
+        </div>
+        <div class="hsl-row">
+          <span class="hsl-cap" style="min-width:72px" data-i18n="hsl.fade">Fade</span>
+          <input type="range" id="hslFade" min="0" max="7" value="0" data-i18n-aria="hsl.fade" aria-label="Fade">
+          <output id="hslFadeOut">0</output>
+        </div>
+        <div class="hsl-row">
+          <span class="hsl-cap" style="min-width:72px" data-i18n="hsl.grain">Grain</span>
+          <input type="range" id="hslGrain" min="0" max="7" value="0" data-i18n-aria="hsl.grain" aria-label="Grain">
+          <output id="hslGrainOut">0</output>
         </div>
         <div class="hsl-row">
           <button type="button" id="hslEditBtn" data-i18n="hsl.editColours">Edit colors</button>
@@ -1360,6 +1385,15 @@ const I18N={en:{
   "hsl.light": "Lightness",
   "hsl.myLook": "My look",
   "hsl.look": "Look",
+  "hsl.filterAria": "Filter looks",
+  "hsl.filterAll": "All",
+  "hsl.filterFilm": "Film",
+  "hsl.filterMono": "Monochrome",
+  "hsl.filterLook": "Look",
+  "hsl.filterMine": "My looks",
+  "hsl.contrast": "Contrast",
+  "hsl.fade": "Fade",
+  "hsl.grain": "Grain",
   "hsl.saveNamePh": "Name of your look",
   "hsl.saveConfirm": "Save",
   "hsl.cancel": "Cancel",
@@ -2783,14 +2817,31 @@ function hslNormSectors(sec){
   if(sec)for(const s of HSL_SECT)if(sec[s])for(const c of'hsl')out[s][c]=hslClamp(Math.round(sec[s][c]||0),-7,7);
   return out;
 }
+// Film tone: contrast -7..7, fade and grain 0..7, mono 0/1 (removes all colour; set by the B&W looks, no slider)
+function hslNormTone(t){
+  return {
+    contrast:hslClamp(Math.round((t&&t.contrast)||0),-7,7),
+    fade:hslClamp(Math.round((t&&t.fade)||0),0,7),
+    grain:hslClamp(Math.round((t&&t.grain)||0),0,7),
+    mono:t&&t.mono?1:0,
+  };
+}
+function hslProf(name,sectors,tone){
+  const t=hslNormTone(tone), p={name,sectors};
+  if(t.contrast||t.fade||t.grain||t.mono) p.tone=t;
+  return p;
+}
+function hslProfilePayload(name){return hslProf(name||hslSt.name||'Custom',hslSt.sectors,hslSt.tone)}
+const HSL_GROUP_KEY={Look:'hsl.look',Film:'hsl.filterFilm',Monochrome:'hsl.filterMono'};
+function hslMapMine(j){return (j.my_looks||[]).map(l=>({id:l.id,name:l.name,g:tr('hsl.myLook'),group:'mine',isMine:true,sectors:hslNormSectors(l.sectors),tone:hslNormTone(l.tone)}))}
 
-let hslData={looks:[],my_looks:[],slots:[hslNeutral(),hslNeutral(),hslNeutral()]};
+let hslData={looks:[],my_looks:[],slots:[1,2,3].map(i=>({name:'COLOR'+i,sectors:hslNeutral(),tone:hslNormTone()}))};
 // RAW looks are hard to judge on the dark neutral development: "Brightness like camera JPG" is on unless the user turned it off
 function hslBrightPref(){try{return localStorage.getItem('omcap.hslBright')!=='0'}catch{return true}}
 function hslBrightInit(){return hslAutoCfg.enabled?!!hslAutoCfg.auto_bright:hslBrightPref()}
 let hslAutoCfg={enabled:false,preset:'Neutral',intensity:1,auto_bright:false};
-let hslFile=null,hslIsRaw=false,hslSel=0,hslAll=false,hslEye=false,hslBusy=false;
-let hslSt={id:'Neutral',name:'Neutral',sectors:hslNeutral(),k:1};
+let hslFile=null,hslIsRaw=false,hslFilter='all',hslSel=0,hslAll=false,hslEye=false,hslBusy=false;
+let hslSt={id:'Neutral',name:'Neutral',sectors:hslNeutral(),tone:hslNormTone(),k:1};
 let hslHist=[],hslHi=-1;
 let hslPrevCtrl=null,hslBefCtrl=null,hslPrevTimer=null,hslThumbCtrl=null,hslBefUrl=null,hslAftUrl=null,hslThumbUrls=[];
 
@@ -2806,9 +2857,9 @@ let hslPresetsLoaded=null;
 async function hslPresets(force=false){
   if(force)hslPresetsLoaded=null;
   if(!hslPresetsLoaded) hslPresetsLoaded=api('/api/hsl/presets').then(j=>{
-    hslData.looks=(j.looks||[]).map(l=>({id:l.name,name:l.name,g:tr('hsl.look'),sectors:hslNormSectors(l.sectors)}));
-    hslData.my_looks=(j.my_looks||[]).map(l=>({id:l.id,name:l.name,g:tr('hsl.myLook'),isMine:true,sectors:hslNormSectors(l.sectors)}));
-    hslData.slots=(j.slots||[]).map(s=>({name:s.name,sectors:hslNormSectors(s.sectors)}));
+    hslData.looks=(j.looks||[]).map(l=>({id:l.name,name:l.name,g:tr(HSL_GROUP_KEY[l.group]||'hsl.look'),group:l.group||'Look',sectors:hslNormSectors(l.sectors),tone:hslNormTone(l.tone)}));
+    hslData.my_looks=hslMapMine(j);
+    hslData.slots=(j.slots||[]).map(s=>({name:s.name,sectors:hslNormSectors(s.sectors),tone:hslNormTone(s.tone)}));
     hslFillAutoSelect();
     return j},e=>{hslPresetsLoaded=null;throw e});
   return hslPresetsLoaded;
@@ -2891,10 +2942,19 @@ $('#hslTiles').addEventListener('click',e=>{const b=e.target.closest('button');i
 
 $('#hslAll').onclick=()=>{hslAll=!hslAll;hslRefresh(false)};
 $('#hslResetSec').onclick=()=>{hslSt.sectors[HSL_SECT[hslSel]]={h:0,s:0,l:0};hslMarkEdited();hslCommit();hslRefresh(true)};
-$('#hslResetAll').onclick=()=>{hslSt.sectors=hslNeutral();hslMarkEdited();hslCommit();hslRefresh(true)};
+$('#hslResetAll').onclick=()=>{hslSt.sectors=hslNeutral();hslSt.tone=hslNormTone();hslMarkEdited();hslCommit();hslRefresh(true)};
 $('#hslEditBtn').onclick=()=>hslTab(1);
 $('#hslIntensity').oninput=e=>{hslSt.k=+e.target.value/100;hslRefresh(true)};
 $('#hslIntensity').onchange=hslCommit;
+[['#hslContrast','contrast'],['#hslFade','fade'],['#hslGrain','grain']].forEach(([sel,key])=>{
+  $(sel).oninput=e=>{hslSt.tone=hslNormTone(hslSt.tone);hslSt.tone[key]=+e.target.value;hslMarkEdited();hslRefresh(true)};
+  $(sel).onchange=hslCommit;
+});
+function hslApplyFilter(){
+  [...$('#hslFilter').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===hslFilter));
+  [...$('#hslStrip').children].forEach(c=>{c.hidden=hslFilter!=='all'&&c.dataset.g!==hslFilter});
+}
+$('#hslFilter').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;hslFilter=b.dataset.f;hslApplyFilter()});
 
 $('#hslUndo').onclick=()=>{if(hslHi>0){hslHi--;hslSt=JSON.parse(hslHist[hslHi]);hslRefresh(true)}};
 $('#hslRedo').onclick=()=>{if(hslHi<hslHist.length-1){hslHi++;hslSt=JSON.parse(hslHist[hslHi]);hslRefresh(true)}};
@@ -2981,12 +3041,12 @@ function hslSchedulePreview(){
     if(hslBusy||$('#viewer').hidden||$('#vHslPanel').hidden) return;
     let body;
     if(hslFile){
-      body={name:hslFile,profile:{name:hslSt.name||'Custom',sectors:hslSt.sectors},intensity:hslSt.k,max_width:prevPx(),auto_bright:hslIsRaw&&$('#hslBright').checked};
+      body={name:hslFile,profile:hslProfilePayload(),intensity:hslSt.k,max_width:prevPx(),auto_bright:hslIsRaw&&$('#hslBright').checked};
     }else{
       if(vImgQuality==='loading'){$('#hslMsg').className='mut';$('#hslMsg').textContent=tr('hsl.waitBig');return}
       const image=hslGrabImage(prevPx());
       if(!image) return;
-      body={image,profile:{name:hslSt.name||'Custom',sectors:hslSt.sectors},intensity:hslSt.k,max_width:prevPx()};
+      body={image,profile:hslProfilePayload(),intensity:hslSt.k,max_width:prevPx()};
     }
     if(hslPrevCtrl) hslPrevCtrl.abort();
     const ctrl=hslPrevCtrl=new AbortController(), token=vToken;
@@ -3027,21 +3087,24 @@ async function hslRenderThumbs(){
   const inlineImg=(!hslFile&&vImgQuality!=='loading')?hslGrabImage(160):null;
   looks.forEach(l=>{
     const b=document.createElement('button'); b.type='button'; b.className='hsl-card';
+    b.dataset.g=l.group||'Look';
     b.setAttribute('aria-pressed',hslSt.id===l.id);
     const img=document.createElement('img'); img.alt=l.name; b.appendChild(img);
     const sp=document.createElement('span'); sp.textContent=l.name;
     const sm=document.createElement('small'); sm.textContent=l.g; sp.appendChild(sm); b.appendChild(sp);
     b.onclick=()=>{
-      hslSt={id:l.id,name:l.name,sectors:hslClone(l.sectors),k:hslSt.k};
+      hslSt={id:l.id,name:l.name,sectors:hslClone(l.sectors),tone:hslNormTone(l.tone),k:hslSt.k};
       hslCommit(); hslRefresh(true);
     };
     strip.appendChild(b);
+    const prof=hslProf(l.name,l.sectors,l.tone);
     const body=hslFile
-      ? {name:hslFile,profile:{name:l.name,sectors:l.sectors},intensity:1,max_width:160,auto_bright:hslIsRaw&&$('#hslBright').checked}
-      : (inlineImg?{image:inlineImg,profile:{name:l.name,sectors:l.sectors},intensity:1,max_width:160}:null);
+      ? {name:hslFile,profile:prof,intensity:1,max_width:160,auto_bright:hslIsRaw&&$('#hslBright').checked}
+      : (inlineImg?{image:inlineImg,profile:prof,intensity:1,max_width:160}:null);
     if(body) hslFetchPreview(body,sig)
       .then(u=>{if(sig.aborted){URL.revokeObjectURL(u);return}hslThumbUrls.push(u);img.src=u}).catch(()=>{});
   });
+  hslApplyFilter();
 }
 
 function hslRefresh(updatePreview){
@@ -3050,6 +3113,10 @@ function hslRefresh(updatePreview){
   for(const c of'hsl'){$('#hslR'+c).value=Math.round(v[c]);$('#hslV'+c).textContent=hslFmt(v[c])}
   $('#hslAll').setAttribute('aria-pressed',hslAll);
   $('#hslIntensity').value=Math.round(hslSt.k*100); $('#hslIntensityOut').textContent=Math.round(hslSt.k*100)+'%';
+  const t=hslNormTone(hslSt.tone);
+  $('#hslContrast').value=t.contrast; $('#hslContrastOut').textContent=hslFmt(t.contrast);
+  $('#hslFade').value=t.fade; $('#hslFadeOut').textContent=String(t.fade);
+  $('#hslGrain').value=t.grain; $('#hslGrainOut').textContent=String(t.grain);
   $('#hslCurName').textContent=hslSt.name||tr('hsl.custom');
   const curLook=hslSt.id!=null?hslAllLooks().find(l=>l.id===hslSt.id):null;
   $('#hslDelLook').hidden=!(curLook&&curLook.isMine);
@@ -3098,10 +3165,10 @@ $('#hslSaveOk').onclick=async()=>{
   $('#hslSaveRow').hidden=true;
   const existing=hslData.my_looks.find(l=>l.name.toLowerCase()===n.toLowerCase());
   try{
-    const look={name:n,sectors:hslSt.sectors};
+    const look=hslProfilePayload(n);
     if(existing) look.id=existing.id;
     const j=await api('/api/hsl/looks',{action:'save',look});
-    hslData.my_looks=(j.my_looks||[]).map(l=>({id:l.id,name:l.name,g:tr('hsl.myLook'),isMine:true,sectors:hslNormSectors(l.sectors)}));
+    hslData.my_looks=hslMapMine(j);
     hslFillAutoSelect();
     const saved=hslData.my_looks.find(l=>l.name.toLowerCase()===n.toLowerCase())||hslData.my_looks[hslData.my_looks.length-1];
     if(saved){hslSt.id=saved.id;hslSt.name=saved.name}
@@ -3113,25 +3180,25 @@ $('#hslDelLook').onclick=async()=>{
   if(!cur) return;
   try{
     const j=await api('/api/hsl/looks',{action:'delete',id:cur.id});
-    hslData.my_looks=(j.my_looks||[]).map(l=>({id:l.id,name:l.name,g:tr('hsl.myLook'),isMine:true,sectors:hslNormSectors(l.sectors)}));
+    hslData.my_looks=hslMapMine(j);
     hslFillAutoSelect();
     if(hslAutoCfg.preset===cur.name){hslAutoCfg.preset='Neutral';$('#hslAutoPreset').value='Neutral';if(hslAutoCfg.enabled)hslAutoSend()}
-    hslSt={id:'Neutral',name:'Neutral',sectors:hslNeutral(),k:hslSt.k};
+    hslSt={id:'Neutral',name:'Neutral',sectors:hslNeutral(),tone:hslNormTone(),k:hslSt.k};
     hslCommit(); hslRenderThumbs(); hslRefresh(true);
   }catch(e){$('#hslMsg').className='warn';$('#hslMsg').textContent=e.message}
 };
 $('#hslToSlot').onclick=async()=>{
   const idx=+$('#hslSlot').value;
   try{
-    const j=await api('/api/hsl/slots',{slot:idx,profile:{name:'COLOR'+(idx+1),sectors:hslSt.sectors}});
-    hslData.slots=(j.slots||[]).map(s=>({name:s.name,sectors:hslNormSectors(s.sectors)}));
+    const j=await api('/api/hsl/slots',{slot:idx,profile:hslProfilePayload('COLOR'+(idx+1))});
+    hslData.slots=(j.slots||[]).map(s=>({name:s.name,sectors:hslNormSectors(s.sectors),tone:hslNormTone(s.tone)}));
     $('#hslMsg').className='mut'; $('#hslMsg').textContent=tr('hsl.savedSlot',{n:idx+1});
   }catch(e){$('#hslMsg').className='warn';$('#hslMsg').textContent=e.message}
 };
 $('#hslFromSlot').onclick=()=>{
   const idx=+$('#hslSlot').value,s=hslData.slots[idx];
   if(!s) return;
-  hslSt={id:'slot'+idx,name:'COLOR'+(idx+1),sectors:hslClone(s.sectors),k:hslSt.k};
+  hslSt={id:'slot'+idx,name:'COLOR'+(idx+1),sectors:hslClone(s.sectors),tone:hslNormTone(s.tone),k:hslSt.k};
   hslCommit(); hslRefresh(true);
   $('#hslMsg').className='mut'; $('#hslMsg').textContent=tr('hsl.loadedSlot',{n:idx+1});
 };
@@ -3162,8 +3229,8 @@ async function hslSyncShot(token,resetLook=false){
     if(token!==vToken||$('#viewer').hidden||$('#vHslPanel').hidden) return;
     if(resetLook||hslHi<0){
       let savedName=null; try{savedName=localStorage.getItem('omcap.hslPreset')}catch{}
-      const found=hslAllLooks().find(l=>l.name===savedName)||hslData.looks[0]||{id:'Neutral',name:'Neutral',sectors:hslNeutral()};
-      hslSt={id:found.id,name:found.name,sectors:hslClone(found.sectors),k:1};
+      const found=hslAllLooks().find(l=>l.name===savedName)||hslData.looks[0]||{id:'Neutral',name:'Neutral',sectors:hslNeutral(),tone:hslNormTone()};
+      hslSt={id:found.id,name:found.name,sectors:hslClone(found.sectors),tone:hslNormTone(found.tone),k:1};
       hslHist=[]; hslHi=-1;
       hslCommit();
     }
@@ -3203,7 +3270,7 @@ $('#hslApply').onclick=async()=>{
       $('#hslName').textContent=file; $('#hslBrightWrap').hidden=!hslIsRaw; $('#hslTiffWrap').hidden=!hslIsRaw;
     }
     m.textContent=tr('hsl.working');
-    const j=await api('/api/hsl',{name:file,profile:{name:hslSt.name||'Custom',sectors:hslSt.sectors},intensity:hslSt.k,auto_bright:hslIsRaw&&$('#hslBright').checked,tiff:hslIsRaw&&$('#hslTiff').checked});
+    const j=await api('/api/hsl',{name:file,profile:hslProfilePayload(),intensity:hslSt.k,auto_bright:hslIsRaw&&$('#hslBright').checked,tiff:hslIsRaw&&$('#hslTiff').checked});
     if(token!==vToken||$('#viewer').hidden||$('#vHslPanel').hidden) return;
     m.textContent=tr('hsl.done',{name:j.name+(j.tiff?', '+j.tiff:'')});
     const t='?t='+Date.now();

@@ -1337,7 +1337,10 @@ def _read_my_looks_locked():
         for item in data.get("looks", []):
             prof = hsl.validate_profile(item)
             lid = str(item.get("id") or ("my_" + re.sub(r"[^a-zA-Z0-9_-]+", "_", prof["name"]).strip("_").lower()))
-            out.append({"id": lid, "name": prof["name"], "sectors": prof["sectors"]})
+            entry = {"id": lid, "name": prof["name"], "sectors": prof["sectors"]}
+            if prof.get("tone"):
+                entry["tone"] = prof["tone"]
+            out.append(entry)
         return out
     except (ValueError, OSError, json.JSONDecodeError, TypeError, AttributeError):
         with contextlib.suppress(OSError):
@@ -1367,6 +1370,8 @@ def hsl_save_my_look(look):
         if match and match["id"] != lid:
             lid = match["id"]
         entry = {"id": lid, "name": name, "sectors": prof["sectors"]}
+        if prof.get("tone"):
+            entry["tone"] = prof["tone"]
         updated = [e for e in existing if e.get("id") != lid and e.get("name", "").lower() != name.lower()]
         updated.append(entry)
         _atomic_json_write(_hsl_my_looks_file(), {"looks": updated})

@@ -33,6 +33,10 @@ SECTOR_ANGLES = [100.0, 65.0, 40.0, 10.0, 335.0, 300.0,
                  265.0, 235.0, 195.0, 170.0, 140.0, 118.0]
 
 SLIDER_MIN, SLIDER_MAX = -7, 7
+# Film tone of a look: contrast S-curve, fade (lifted blacks), grain; mono 1 removes all colour (B&W looks)
+TONE_RANGES = {"contrast": (SLIDER_MIN, SLIDER_MAX), "fade": (0, SLIDER_MAX), "grain": (0, SLIDER_MAX), "mono": (0, 1)}
+PRESET_GROUPS = ("Look", "Film", "Monochrome")
+GRAIN_REF_WIDTH = 1200  # grain cells across the width, so preview and saved file show the same grain
 HUE_DEG_PER_STEP = 3.0
 SAT_GAIN_PER_STEP = 0.06
 L_STAR_PER_1000 = 25.0
@@ -79,6 +83,22 @@ def validate_profile(profile):
             if not SLIDER_MIN <= v <= SLIDER_MAX:
                 raise ValueError("%s.%s out of range %d..%d" % (name, k, SLIDER_MIN, SLIDER_MAX))
             out["sectors"][name][k] = int(v)
+    tone_in = profile.get("tone")
+    if tone_in is not None:
+        if not isinstance(tone_in, dict):
+            raise ValueError("tone must be a dict")
+        tone = {k: 0 for k in TONE_RANGES}
+        for k, v in tone_in.items():
+            if k not in TONE_RANGES:
+                raise ValueError("unknown tone key: %r" % (k,))
+            lo, hi = TONE_RANGES[k]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v):
+                raise ValueError("tone.%s must be an integer" % k)
+            if not lo <= v <= hi:
+                raise ValueError("tone.%s out of range %d..%d" % (k, lo, hi))
+            tone[k] = int(v)
+        if any(tone.values()):
+            out["tone"] = tone
     return out
 
 
@@ -119,7 +139,14 @@ def save_profile(path, profile):
 def load_presets():
     """Return the list of built-in preset dicts from PRESET_FILE."""
     with open(PRESET_FILE, encoding="utf-8") as f:
-        return [validate_profile(p) for p in json.load(f)["presets"]]
+        presets = json.load(f)["presets"]
+    out = []
+    for p in presets:  # the filter group exists only for built-in looks
+        v = validate_profile(p)
+        if p.get("group") in PRESET_GROUPS:
+            v["group"] = p["group"]
+        out.append(v)
+    return out
 
 
 def load_profile(path_or_name):
@@ -205,7 +232,7 @@ def _sector_weights(h):
 def apply_hsl(rgb_float, profile, dtype=np.float32, intensity=1.0):
     """rgb_float: H x W x 3 (or ... x 3), sRGB 0..1. Returns the same shape.
 
-    intensity (0.0..1.0) scales the hue, saturation and lightness shifts.
+    intensity (0.0..1.0) scales the hue, saturation and lightness shifts and the tone (contrast, fade, grain, mono).
     float32 math halves memory and time; it stays within 1 LSB of 16-bit output (tests/test_hsl.py).
     """
     prof = validate_profile(profile)
@@ -237,7 +264,42 @@ def apply_hsl(rgb_float, profile, dtype=np.float32, intensity=1.0):
     h2 = (h + mix(dh) * cw) % 360.0
     C2 = np.maximum(C * (1 + (mix(gain) - 1) * cw), 0)
     L2 = np.clip(L + mix(dl) * cw, 0, 100)
-    return lch_to_srgb(L2, C2, h2).reshape(rgb.shape)
+    tone = prof.get("tone")
+    if tone:
+        con = tone.get("contrast", 0)
+        if con:
+            lx = L2 / dtype(100.0)
+            ca = dtype(con / 7.0 * 0.85) * kf
+            L2 = np.clip((lx + ca * lx * (dtype(1.0) - lx) * (dtype(2.0) * lx - dtype(1.0))) * dtype(100.0), 0, 100)
+        if tone.get("mono"):
+            C2 = C2 * (dtype(1.0) - kf)
+        fade = tone.get("fade", 0)
+        if fade:
+            lmin = dtype(fade * 1.4) * kf
+            L2 = np.clip(lmin + L2 * (dtype(1.0) - lmin / dtype(100.0)), 0, 100)
+    out = lch_to_srgb(L2, C2, h2).reshape(rgb.shape)
+    if tone and tone.get("grain", 0):
+        w = np.clip(L2 / dtype(100.0), 0, 1)
+        w *= dtype(1.0) - w
+        w *= dtype(4.0 * tone["grain"] * 0.008) * kf  # strongest in the midtones
+        w *= _grain_noise(L2.shape).astype(dtype, copy=False)
+        out += w[..., None]
+        np.clip(out, 0.0, 1.0, out=out)
+    return out
+
+
+def _grain_noise(shape):
+    """Deterministic grain. Wider than GRAIN_REF_WIDTH: one noise cell per (width / GRAIN_REF_WIDTH) pixels,
+    so the saved full-size file shows the same grain as the screen preview."""
+    rng = np.random.default_rng(42)
+    if len(shape) != 2 or shape[1] <= GRAIN_REF_WIDTH:
+        return rng.standard_normal(shape, dtype=np.float32)
+    h, w = shape
+    cell = w / GRAIN_REF_WIDTH
+    ys = np.minimum((np.arange(h) / cell).astype(np.intp), int(np.ceil(h / cell)) - 1)
+    xs = np.minimum((np.arange(w) / cell).astype(np.intp), GRAIN_REF_WIDTH - 1)
+    small = rng.standard_normal((int(np.ceil(h / cell)), GRAIN_REF_WIDTH), dtype=np.float32)
+    return small[ys[:, None], xs[None, :]]
 
 
 # ---------- Test images, input/output ----------
