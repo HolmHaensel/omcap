@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Looks & HSL: 9 film and B&W looks, filter pills (All / Film / Monochrome / Look / My looks), Contrast, Fade and Grain sliders saved with own looks and `COLOR1–3` slots; B&W looks remove all colour. Offline-tested, browser-tested without camera 2026-12-11 (REQ-I01).
-- USB movie settings (REQ-F11): Shooting mode, Record mode, Frame rate (24p/25p/30p), Image stabilizer, AF mode (Movie), also in MCP; AF Area and grid follow the movie AF mode, focus ring (MF) hidden in Movie until camera-tested; read-only test 2026-12-08 OK, writes untested.
+- USB movie settings (REQ-F11): Shooting mode, Record mode, Frame rate (24p/25p/30p), Image stabilizer, AF mode (Movie), also in MCP; AF Area and grid follow the movie AF mode, focus ring (MF) hidden in Movie until camera-tested; read-only test 2026-12-08 OK; writes camera-tested 2026-12-11 over USB (each value shown on the body, rows hidden in P); not tested while recording.
 - AI Denoise: ORF files are now denoised on the RAW sensor data (RawNIND model from darktable-ai, new entry in the model download; JPG keeps DRUNet). 9 s instead of 66 s for 16 MP on an Apple M5; offline-tested, panel browser-tested without camera 2026-12-07, real model download tested without camera 2026-12-07 (REQ-F58).
 - RAW denoise: clear error with pip hint for a broken or wrong model (no silent DRUNet fallback); the 100 % crop is cached per file and strength; no sigma for RAW; a re-downloaded model replaces the cached one (REQ-F58, offline-tested).
 - README: AI Denoise & Upscale highlighted with local processing and measured times (docs only, REQ-F58).
