@@ -2579,7 +2579,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/set":
             if conn_type == "wifi" and b["prop"] in ("colorcreatorhue", "colorcreatorsat"):
                 raise CameraError("Color Creator is not available over Wi-Fi (no camera command)")
-            if b["prop"] == "focusstacking":
+            if b["prop"] in ("focusstacking", "focusbkt"):
                 ensure_idle()  # switching rebuilds the USB session
             val = cam.set_prop(b["prop"], b["value"])
             state["props_rev"] += 1

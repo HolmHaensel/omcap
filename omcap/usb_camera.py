@@ -569,13 +569,14 @@ class UsbCamera:
         "stabilizer": ("d01d", _table_names("d01d")),
         "facepriority": ("d01a", _table_names("d01a")),
         "focusstacking": ("d0cb", _table_names("d0cb")),
+        "focusbkt": ("d0cb", _table_names("d0cb")),
         "lvboost": ("d0ea", _table_names("d0ea")),
         "exposemovie": ("d08c", lambda cs: {c: MOVIE_EXPOSURE_NAMES[c] for c in cs if c in MOVIE_EXPOSURE_NAMES}),
         "moviequality": ("d08b", _table_names("d08b")),
         "moviestabilizer": ("d08e", _table_names("d08e")),
         "moviefocusmode": ("d0c5", _table_names("d0c5")),
     }
-    OPTIONAL = {"focusstacking", "lvboost", "exposemovie", "moviequality",
+    OPTIONAL = {"focusstacking", "focusbkt", "lvboost", "exposemovie", "moviequality",
                 "moviestabilizer", "moviefocusmode"}  # not on every body / firmware
 
     def __init__(self, allow_write=False, backend="gphoto2"):
@@ -952,6 +953,10 @@ class UsbCamera:
                 raise
             if key == "focusstacking":  # On only when the camera really stacks: Bracketing, Focus BKT and d0ce (live)
                 value = "1" if self._stacking_on() else "2"
+            if key == "focusbkt":  # Plain Focus BKT series (d0a6 On, d0cb On, d0ce Off); only on bodies with d0ce
+                if not self._has_stack_flag():
+                    continue
+                value = "1" if self._focus_bkt_on() else "2"
             if key in ("lvboost", "exposemovie", "moviequality", "moviestabilizer", "moviefocusmode"):
                 # live 0x1015 value so menu/dial/app changes reflect immediately even if 0x1014 stays cached
                 try:
@@ -1470,6 +1475,11 @@ class UsbCamera:
                 self._set_focus_stacking(True)
             else:  # only Off follows a shot: the camera may still write and answer busy
                 self._busy_retry(lambda: self._set_focus_stacking(False))
+        elif prop == "focusbkt":
+            if str(value) == "1":
+                self._set_focus_bkt(True)
+            else:
+                self._busy_retry(lambda: self._set_focus_bkt(False))
         elif prop == "shutspeedvalue" and value in LONG_EXPOSURE:
             self._set("d01c", LONG_EXPOSURE[value])
         else:
@@ -1495,7 +1505,7 @@ class UsbCamera:
         if on:
             if LONG_LABELS.get(self._value("shutterspeed")):  # the camera stacks with the electronic shutter only
                 raise CameraError("Focus Stacking: choose a normal shutter speed first (not BULB, LIVE TIME, LIVECOMP)")
-            first = not self._stacking_on()  # a second On (retry, stale page) keeps what to restore
+            first = not (self._stacking_on() or self._focus_bkt_on())  # a second On (retry, stale page) keeps what to restore
             try:
                 before = self._set_bkt_main(1)  # Bracketing On: else the camera takes one picture (2026-11-22)
                 if first:
@@ -1514,6 +1524,38 @@ class UsbCamera:
             self._set("d0cb", 2)
             self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)  # as it was (default Off)
         self.refresh()  # drive mode, shutter limits and flash change with it; they arrive with a new session
+
+    def _set_focus_bkt(self, on):
+        """Plain Focus BKT series on or off: Bracketing d0a6 On, Focus BKT d0cb On and stacking flag d0ce Off;
+        Bracketing comes back as it was on Off."""
+        self._need_write()
+        if not self._has_stack_flag():
+            raise CameraError("Not available on this camera: focusbkt")
+        if on:
+            if LONG_LABELS.get(self._value("shutterspeed")):
+                raise CameraError("Focus BKT: choose a normal shutter speed first (not BULB, LIVE TIME, LIVECOMP)")
+            first = not (self._focus_bkt_on() or self._stacking_on())
+            try:
+                before = self._set_bkt_main(1)
+                if first:
+                    self._bkt_main_before = before
+                self._set("d0cb", 1)
+                self._set_stack_flag(2)  # plain series without in-camera merge
+            except CameraError:
+                self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)
+                raise
+        else:
+            self._set_stack_flag(2)
+            self._set("d0cb", 2)
+            self._set_bkt_main(getattr(self, "_bkt_main_before", None) or 2)
+        self.refresh()
+
+    def _has_stack_flag(self):
+        try:
+            self._value("d0ce")
+            return True
+        except CameraError:
+            return False
 
     def _set_stack_flag(self, value):
         """d0ce = Focus Stacking On (1) / Off (2), mapped 2026-11-16 (changed alone when the stacking switch was
@@ -1565,6 +1607,14 @@ class UsbCamera:
         except CameraError:
             return False
         return self._stack_flag_on()
+
+    def _focus_bkt_on(self):
+        try:
+            if self._bkt_main_off() or self._prop_now("d0cb") != "1":
+                return False
+        except CameraError:
+            return False
+        return self._has_stack_flag() and not self._stack_flag_on()
 
     def set_af_area(self, mode=None, field=None):
         if mode is not None:
@@ -1777,7 +1827,7 @@ class UsbCamera:
         if LONG_LABELS.get(read("shutterspeed")):
             return "long exposure"
         try:
-            return "focus stacking" if self._stacking_on() else ""
+            return "focus stacking" if self._stacking_on() else ("focus bkt" if self._focus_bkt_on() else "")
         except Exception:
             return ""
 

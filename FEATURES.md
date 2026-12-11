@@ -34,6 +34,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Star AF (manual): live star-size (HFR) focus aid, clipping/bright warning and hyperfocal readout, HFR tone and Sharper/Softer words while turning the ring (photo modes) | 🟡 | ✅ | browser-side live view measurement on computer and phone; while Star AF is on, tapping the live view picks the star instead of an AF target; 9×9 grid and AF Area hidden while Star AF is on and in MF (also over Wi-Fi); USB camera-tested 2026-11-23 (tone and words 2026-11-26), Wi-Fi not tried (REQ-F24) |
 | Star AF (automatic) & Focus Lock: auto-switches to MF, tap a star or click Auto Star AF (Speed/Accuracy, ×10 zoom, temporary Live View Boost), auto-locks focus when sharp | – | ✅ | needs photo mode and `--allow-write` (no Wi-Fi focus drive command); triggerable from a phone over `--lan`; click `Focus locked` to unlock; USB-tested 2026-11-23; Four Thirds lenses at ×10 untested (REQ-F24) |
 | Focus Stacking On/Off (8 frames, merged in the camera, P/A/S/M) | – | ✅ | no Wi-Fi command; USB sets Bracketing, Focus BKT and stacking together; needs a card, hidden without one |
+| Focus BKT On/Off (plain series without in-camera merge, P/A/S/M; REQ-F38) | – | 🟡 | no Wi-Fi command; USB sets Bracketing `d0a6=1`, Focus BKT `d0cb=1`, stacking flag `d0ce=2`; hidden on bodies without `d0ce` or without a card; offline-tested, USB camera test pending |
 
 ### Shooting
 
