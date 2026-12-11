@@ -913,10 +913,9 @@ def _plan_settings(status, props, wanted):
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val,
                             "reason": "Choose either Focus stacking or Focus BKT, not both at once"})
             continue
-        if focus_bkt_active and prop in NOT_WITH_STACKING:
-            which = "Focus stacking" if stacking else "Focus BKT"
+        if stacking and prop in NOT_WITH_STACKING:
             invalid.append({"prop": prop, "label": _label(prop), "wanted": val,
-                            "reason": "Not selectable while %s is On" % which})
+                            "reason": "Not selectable while Focus stacking is On"})
             continue
         if (mode != cur_mode and (not _mode_allows(prop, cur_mode, cur_movie_exp)
                                   or not _submode_allows(prop, cur_mode, cur_colortone, cur_artfilter))) or (
