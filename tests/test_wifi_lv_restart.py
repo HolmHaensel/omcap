@@ -51,7 +51,7 @@ class Watch(unittest.TestCase):
     def tearDown(self):
         self.p.stop()
         server.cam, server.live, server.conn_type = self.old
-        server.wifi_watch.update(lost=False, backoff=5.0, retry_at=0.0, fast_until=0.0)
+        server.wifi_watch.update(lost=False, backoff=server.WIFI_BACKOFF_INIT, retry_at=0.0, seq=-1, fast_until=0.0)
 
     def check(self, c):
         server.cam = c
@@ -115,10 +115,30 @@ class Watch(unittest.TestCase):
                 raise CameraError("switch_cammode: 520", 520)
 
         c.set_mode = flaky_set_mode
-        with mock.patch.object(server.time, "sleep"):
+        with mock.patch.object(server.time, "sleep") as slp:
             self.check(c)
+        slp.assert_called_once_with(0.5)
         self.assertEqual(attempts[0], 2)
         self.assertEqual(self.starts, [1])
+
+    def test_transient_520_aborts_if_paused_during_sleep(self):
+        c = FakeCam(restart_ok=False)
+
+        def open_play(_sec):
+            server.state["play"] = "play"
+
+        with mock.patch.object(server.time, "sleep", side_effect=open_play):
+            self.check(c)
+        self.assertEqual(c.calls.count(("set_mode", "rec", "0800x0600")), 1)
+        self.assertEqual(self.starts, [])
+        server.state["play"] = None
+
+    def test_backoff_caps_at_max(self):
+        server.wifi_watch["backoff"] = server.WIFI_BACKOFF_MAX
+        c = FakeCam(restart_ok=False)
+        with mock.patch.object(server.time, "sleep"):
+            self.check(c)
+        self.assertEqual(server.wifi_watch["backoff"], server.WIFI_BACKOFF_MAX)
 
     def test_camera_returning_from_lost_resets_backoff(self):
         server.wifi_watch["lost"] = True
@@ -172,7 +192,10 @@ class Watch(unittest.TestCase):
         c = FakeCam(restart_ok=False)
         server.live.age = 2.0
         server.wifi_watch["fast_until"] = server.time.monotonic() + 30
-        self.check(c)
+        with mock.patch.object(server.time, "sleep") as slp:
+            self.check(c)
+        slp.assert_not_called()
+        self.assertEqual(c.calls.count(("set_mode", "rec", "0800x0600")), 1)
         self.assertEqual(server.wifi_watch["backoff"], server.WIFI_BACKOFF_INIT)  # not doubled
         self.assertLess(server.wifi_watch["retry_at"] - server.time.monotonic(), 1.5)
 

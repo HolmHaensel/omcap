@@ -605,21 +605,25 @@ def wifi_check(c, gen):
                 if fast or e.code != 520:
                     raise
                 time.sleep(0.5)
+                if _wifi_paused(c, gen, held=True):  # disconnect/playback/shutter may have started during the sleep
+                    return
                 c.set_mode("rec", c.lvqty)
             start_live()
+            done = time.monotonic()
             if fast:  # accepted: give the first frame the normal time, only a 520 retries every second
-                wifi_watch.update(retry_at=time.monotonic() + WIFI_STALL, seq=live.seq)
+                wifi_watch.update(retry_at=done + WIFI_STALL, seq=live.seq)
             else:
                 # wait WIFI_STALL + backoff before retrying if frames still do not arrive (e.g. firewall)
-                wifi_watch.update(retry_at=now + WIFI_STALL + wifi_watch["backoff"],
+                wifi_watch.update(retry_at=done + WIFI_STALL + wifi_watch["backoff"],
                                   backoff=min(wifi_watch["backoff"] * 2, WIFI_BACKOFF_MAX), seq=live.seq)
             print("Wi-Fi: live view restarted after %.0f s without frames" % stalled, flush=True)
         except CameraError as e:
+            done = time.monotonic()
             if fast:  # camera still busy with noise reduction: try again in a second, no back-off
-                wifi_watch.update(retry_at=now + WIFI_FAST_CHECK, seq=live.seq)
+                wifi_watch.update(retry_at=done + WIFI_FAST_CHECK, seq=live.seq)
             else:
                 # restart already failed: no need to wait WIFI_STALL on top of backoff
-                wifi_watch.update(retry_at=now + wifi_watch["backoff"],
+                wifi_watch.update(retry_at=done + wifi_watch["backoff"],
                                   backoff=min(wifi_watch["backoff"] * 2, WIFI_BACKOFF_MAX), seq=live.seq)
             print("Wi-Fi: live view restart failed (%s)" % e, flush=True)
     finally:
@@ -2671,7 +2675,7 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     if conn_type == "wifi" and t_start:  # noise reduction follows: restart the live view as soon as the camera is ready
                         wifi_watch.update(fast_until=time.monotonic() + WIFI_NR_BASE + min((time.time() - t_start) * 1.2, WIFI_NR_MAX),
-                                          retry_at=0.0, backoff=5.0)  # before take is cleared: the watchdog never sees one without the other
+                                          retry_at=0.0, backoff=WIFI_BACKOFF_INIT)  # before take is cleared: the watchdog never sees one without the other
                     state["take"] = None
                     state["take_stopping"] = False
                 invalidate_device()  # card space has changed
