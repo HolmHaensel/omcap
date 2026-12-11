@@ -573,7 +573,7 @@ def wifi_check(c, gen):
     if cam is not c or wifi_watch["gen"] != gen:
         return
     if live.running and live.seq != wifi_watch["seq"] and live.age is not None and live.age < _wifi_stall():
-        wifi_watch.update(lost=False, backoff=WIFI_BACKOFF_INIT, seq=-1)  # real new frames: the wait starts over
+        wifi_watch.update(lost=False, backoff=WIFI_BACKOFF_INIT, retry_at=0.0, seq=-1)  # real new frames: the wait starts over
     if _wifi_paused(c, gen):
         if not live.running or (live.age is not None and live.age < _wifi_stall()):
             wifi_watch["lost"] = False

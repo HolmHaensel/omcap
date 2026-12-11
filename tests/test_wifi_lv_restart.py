@@ -161,6 +161,7 @@ class Watch(unittest.TestCase):
         server.live.age, server.live.seq = 0.1, 101
         self.check(c)  # real new frames: the wait starts over
         self.assertEqual(server.wifi_watch["backoff"], server.WIFI_BACKOFF_INIT)
+        self.assertEqual(server.wifi_watch["retry_at"], 0.0)
 
     def test_playback_during_the_probe_wins(self):
         c = FakeCam()
