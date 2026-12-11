@@ -432,6 +432,21 @@ class FocusStacking(unittest.TestCase):
             cam.set_prop("focusbkt", "2")
         self.assertEqual((fake.props[0xD0A6]["value"], fake.props[0xD0CB]["value"]), (2, 2))
         self.assertEqual(cam.refresh.call_count, 2)
+        # 0x2019 on reading d0cb right after a series must retry (not be treated as "already Off")
+        fake.props[0xD0A6]["value"], fake.props[0xD0CB]["value"], fake.props[0xD0CE]["value"] = 1, 1, 2
+        read_calls = [0]
+        orig_prop_now = cam._prop_now
+        def flaky_read(code):
+            if code == "d0cb" and read_calls[0] == 0:
+                read_calls[0] += 1
+                raise usb_camera.CameraError("Device Busy 0x2019")
+            return orig_prop_now(code)
+        with mock.patch.object(cam, "_prop_now", side_effect=flaky_read), \
+                mock.patch.object(usb_camera.time, "sleep"):
+            cam.set_prop("focusbkt", "2")
+        self.assertEqual(read_calls[0], 1)
+        self.assertEqual((fake.props[0xD0A6]["value"], fake.props[0xD0CB]["value"]), (2, 2))
+        self.assertEqual(cam.refresh.call_count, 3)
 
     def test_focus_bkt_shoot_refused_without_card_and_collects_series(self):
         cam = usb_camera.UsbCamera.__new__(usb_camera.UsbCamera)

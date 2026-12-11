@@ -1482,13 +1482,13 @@ class UsbCamera:
         elif prop == "focusstacking":
             if str(value) == "1":
                 self._set_focus_stacking(True)
-            elif self._stacking_on():  # check once before retry (protects sibling / body AE BKT, still retries 0x2019 mid-Off)
-                self._busy_retry(lambda: self._set_focus_stacking(False))
+            else:
+                self._off_if_needed(stack=True)
         elif prop == "focusbkt":
             if str(value) == "1":
                 self._set_focus_bkt(True)
-            elif self._focus_bkt_on():
-                self._busy_retry(lambda: self._set_focus_bkt(False))
+            else:
+                self._off_if_needed(stack=False)
         elif prop == "shutspeedvalue" and value in LONG_EXPOSURE:
             self._set("d01c", LONG_EXPOSURE[value])
         else:
@@ -1516,6 +1516,36 @@ class UsbCamera:
         """Plain Focus BKT series on or off: Bracketing d0a6 On, Focus BKT d0cb On and stacking flag d0ce Off;
         Bracketing comes back as it was on Off."""
         self._set_focus_bkt_mode(on, stack=False)
+
+    def _off_if_needed(self, stack):
+        """Turn Focus Stacking or Focus BKT Off with busy-retry; skip only after a clean read confirms it is already Off."""
+        started = [False]
+
+        def step():
+            if not started[0]:
+                try:
+                    if self._prop_now("d0cb") != "1":
+                        return
+                    try:
+                        if self._prop_now(BKT_MAIN) == "2":
+                            return
+                    except CameraError as e:
+                        if "0x2019" in str(e):
+                            raise
+                    if self._has_stack_flag():
+                        flag_on = self._prop_now("d0ce") == "1"
+                        if (stack and not flag_on) or (not stack and flag_on):
+                            return
+                    elif not stack:
+                        return
+                except CameraError as e:
+                    if "0x2019" in str(e):
+                        raise  # camera busy right after a series: let _busy_retry wait and re-read
+                    # non-busy read error: unknown state, proceed to write Off rather than silently skipping
+                started[0] = True
+            self._set_focus_bkt_mode(False, stack=stack)
+
+        self._busy_retry(step)
 
     def _set_focus_bkt_mode(self, on, stack):
         """Shared setter for Focus Stacking (stack=True, d0ce=1) and plain Focus BKT (stack=False, d0ce=2)."""
