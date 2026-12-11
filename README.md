@@ -307,7 +307,9 @@ Over USB at 1024×768 the webcam gets the full 30 fps.
 
 ![The 12-sector HSL color wheel with hue, saturation and lightness](design/screenshots/hsl-color-wheel.jpg)
 
-*Looks & HSL beside the picture, with the synced before/after divider and the 12-sector color wheel (browser view on an ORF file, no camera connected).*
+![Film and B&W looks: filter pills, the B&W Dramatic look and the Contrast, Fade and Grain sliders, before/after divider](design/screenshots/film-looks-bw.jpg)
+
+*Looks & HSL beside the picture, with the synced before/after divider, the 12-sector color wheel and the film and B&W looks with Contrast, Fade and Grain (browser view on an ORF file, no camera connected).*
 
 Modelled on the PEN-F front-dial COLOR mode (12 sectors, hue/saturation/lightness −7…+7, three profile slots),
 applied on the computer to ORF or JPG files. In the app (browser-tested without camera 2026-12-06): **HSL** in the single-frame view of Playback
