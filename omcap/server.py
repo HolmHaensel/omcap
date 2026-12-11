@@ -581,16 +581,20 @@ def wifi_check(c, gen):
     now = time.monotonic()
     if now < wifi_watch["retry_at"]:
         return
+    probe_busy = False
     try:
         c.get("get_connectmode", timeout=2)  # short: the camera lock is held meanwhile
     except CameraError as e:
-        if e.code != 520:  # 520: the camera is there, only busy (shutter mode answers every get_* so)
+        if e.code != 520:  # 520: the camera is there, only busy (shutter/NR/body playback answers get_* so)
             wifi_watch["lost"] = True
             return
+        probe_busy = True
     was_lost = wifi_watch["lost"]
     wifi_watch["lost"] = False
     if was_lost:
         wifi_watch["backoff"] = WIFI_BACKOFF_INIT  # camera just came back: start fresh
+    if probe_busy:
+        return  # camera is busy on its own (e.g. body long exposure, NR, playback): stay passive, no switch_cammode
     if not c.allow_write or not busy.acquire(blocking=False):
         return
     try:

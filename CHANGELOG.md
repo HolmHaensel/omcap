@@ -2,8 +2,7 @@
 
 ## Unreleased
 
-- Wi-Fi live view reconnect after a drop shortened (`REQ-Q14`): stall threshold 5 → 3 s, watchdog check 2 → 1 s, backoff 2…30 s (without adding stall time after a failed restart), backoff resets when a lost camera answers again, and a transient HTTP 520 on `switch_cammode` retries once after 0.5 s (outside the long-exposure noise-reduction window). Offline-tested; Wi-Fi camera test pending.
-
+- Wi-Fi live view reconnect after a drop shortened (`REQ-Q14`): stall threshold 5 → 3 s, watchdog check 2 → 1 s, backoff 2…30 s (without adding stall time after a failed restart), backoff resets when a lost camera answers again, and a transient HTTP 520 on `switch_cammode` retries once after 0.5 s (outside the long-exposure noise-reduction window; a 520 on the `get_connectmode` probe stays passive). Offline-tested; Wi-Fi camera test pending.
 - Looks & HSL: 9 film and B&W looks, filter pills (All / Film / Monochrome / Look / My looks), Contrast, Fade and Grain sliders saved with own looks and `COLOR1–3` slots; B&W looks remove all colour. Offline-tested, browser-tested without camera 2026-12-11 (REQ-I01).
 - USB movie settings (REQ-F11): Shooting mode, Record mode, Frame rate (24p/25p/30p), Image stabilizer, AF mode (Movie), also in MCP; AF Area and grid follow the movie AF mode, focus ring (MF) hidden in Movie until camera-tested; read-only test 2026-12-08 OK; writes camera-tested 2026-12-11 over USB (each value shown on the body, rows hidden in P); not tested while recording.
 - AI Denoise: ORF files are now denoised on the RAW sensor data (RawNIND model from darktable-ai, new entry in the model download; JPG keeps DRUNet). 9 s instead of 66 s for 16 MP on an Apple M5; offline-tested, panel browser-tested without camera 2026-12-07, real model download tested without camera 2026-12-07 (REQ-F58).

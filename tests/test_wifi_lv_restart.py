@@ -76,10 +76,12 @@ class Watch(unittest.TestCase):
         self.assertTrue(server.wifi_watch["lost"])
         self.assertEqual(self.starts, [])
 
-    def test_busy_520_counts_as_there(self):
+    def test_busy_520_counts_as_there_and_stays_passive(self):
         c = FakeCam(answers=520)
         self.check(c)
         self.assertFalse(server.wifi_watch["lost"])
+        self.assertEqual(self.starts, [])
+        self.assertEqual(c.calls, ["get_connectmode"])
 
     def test_paused_on_purpose_is_left_alone(self):
         for key, value in (("play", "play"), ("movie", "on"), ("take", "bulb"), ("pressing", True)):
