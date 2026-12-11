@@ -662,9 +662,8 @@ class UsbFocalLengthTest(unittest.TestCase):
 
 class PowerZoomWebUiTest(unittest.TestCase):
     def test_controls_safety_hooks_and_i18n(self):
-        path = os.path.join(os.path.dirname(server.__file__), "web", "index.html")
-        with open(path, encoding="utf-8") as f:
-            html = f.read()
+        from tests.helpers import read_html
+        html = read_html()
         for token in (
             'data-feat="power_zoom"',
             'id="powerZoom"',
@@ -686,9 +685,8 @@ class PowerZoomWebUiTest(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_JS, "JavaScriptCore (osascript) not available")
     def test_refusal_hides_only_after_repeat_and_resets(self):
-        path = os.path.join(os.path.dirname(server.__file__), "web", "index.html")
-        with open(path, encoding="utf-8") as f:
-            html = f.read()
+        from tests.helpers import read_html
+        html = read_html()
         start = html.index("let pzActive=null")
         end = html.index("for(const [id,move] of [['#pzWide'")
         snippet = html[start:end].replace("$(", "Q(")

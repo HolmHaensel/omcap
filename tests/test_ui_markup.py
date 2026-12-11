@@ -1,0 +1,51 @@
+"""Static markup and JS checks for omcap/web/index.html (live view aids and Partial Color ring drag)."""
+import re
+import unittest
+
+from tests.helpers import read_html
+
+AIDS_KEYS = ["lv.hist", "lv.histRgb", "lv.clip", "lv.peak", "lv.peakColor",
+             "lv.peakWhite", "lv.peakBlack", "lv.peakRed", "lv.peakYellow"]
+
+
+class LiveAids(unittest.TestCase):
+    """Live view aids: functions and texts are present in index.html (no node needed)."""
+
+    def test_functions_exist(self):
+        html = read_html()
+        for fn in ("lumaHistogram", "rgbHistogram", "clipMask", "edgeMagnitude", "edgeThreshold"):
+            self.assertRegex(html, r"function %s\(" % fn)
+
+    def test_i18n_keys_present_and_used(self):
+        html = read_html()
+        en = html[html.index("const I18N={en:{"):html.index("const LANG=")]
+        for k in AIDS_KEYS:
+            self.assertRegex(en, r'"%s": "' % re.escape(k))
+            self.assertIn('data-i18n="%s"' % k, html)
+
+    def test_toggles_exist(self):
+        html = read_html()
+        for i in ("aidHist", "aidRgb", "aidClip", "aidPeak", "aidPeakCol", "aidCv", "histCv"):
+            self.assertIn('id="%s"' % i, html)
+        self.assertIn("omcap.aids", html)
+
+
+class RingDrag(unittest.TestCase):
+    """Partial Color ring: press and drag changes the colour live; only the newest colour is sent, one request at a time."""
+
+    def setUp(self):
+        self.html = read_html()
+        i = self.html.index("function colorRing(")
+        self.ring = self.html[i:self.html.index("function renderProps(", i)]
+
+    def test_drag_sends_the_newest_colour_one_at_a_time(self):
+        for needle in ("pointerdown", "pointermove", "setPointerCapture", "while(want!==null&&want!==sent)",
+                       "touchAction='none'", "lostpointercapture", "e.button!==0", "e.detail===0"):
+            self.assertIn(needle, self.ring)
+
+    def test_no_rebuild_while_dragging(self):
+        self.assertIn("const editing=ringDrag||", self.html)
+
+
+if __name__ == "__main__":
+    unittest.main()

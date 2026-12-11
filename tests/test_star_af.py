@@ -1,16 +1,23 @@
 """Offline unit tests for Star AF (REQ-F24): HFR measurement, V-curve focus, server guards, UI. No camera."""
 import io
+import json
+import re
+import shutil
+import subprocess
 import threading
 import unittest
-from pathlib import Path
 from unittest import mock
 
-import numpy as np
+try:
+    import numpy as np
+    HAVE_NUMPY = True
+except ImportError:
+    np = None
+    HAVE_NUMPY = False
 
 from omcap import server, star_af
 from omcap.camera import CameraError, WriteBlocked
-
-HTML = Path(__file__).resolve().parent.parent / "omcap" / "web" / "index.html"
+from tests.helpers import HTML_PATH as HTML, read_html
 
 
 def make_star_frame(w=240, h=180, sx=120.0, sy=90.0, sigma=2.0, peak=200.0, bg=12.0):
@@ -27,6 +34,7 @@ def to_jpeg(luma):
     return buf.getvalue()
 
 
+@unittest.skipUnless(HAVE_NUMPY, "requires numpy")
 class StarMeasurement(unittest.TestCase):
     def test_hfr_increases_monotonically_with_defocus(self):
         h1 = star_af.measure_star(make_star_frame(sigma=1.3))
@@ -91,6 +99,7 @@ class StarMeasurement(unittest.TestCase):
         self.assertTrue(hit["saturated"])
 
 
+@unittest.skipUnless(HAVE_NUMPY, "requires numpy")
 class AutoStarAfVcurve(unittest.TestCase):
     def _run_sim(self, start_pos, true_focus, stop_after=None):
         state = {"pos": start_pos, "moves": 0}
@@ -148,6 +157,7 @@ class AutoStarAfVcurve(unittest.TestCase):
         self.assertIn("Too bright", res["message"])
 
 
+@unittest.skipUnless(HAVE_NUMPY, "requires numpy")
 class ServerGuards(unittest.TestCase):
     def setUp(self):
         self.orig = (server.cam, server.live, server.conn_type,
@@ -360,13 +370,59 @@ class ReReviewFixes(unittest.TestCase):
 
 class StarChip(unittest.TestCase):
     def test_live_view_shows_star_af_inline_in_valstrip_and_workflow_wired(self):
-        import os
-        from omcap import server
-        h = open(os.path.join(os.path.dirname(server.__file__), "web", "index.html"), encoding="utf-8").read()
+        h = read_html()
         self.assertIn("out.push([run?'saf run':'saf','★AF'", h)
         self.assertIn("async function ensureStarMf()", h)
         self.assertIn("if(starWasRunning&&!run&&sa.phase==='done'&&features.has('mf_drive')) $('#starLock').checked=true;", h)
         self.assertIn("if(canWrite&&features.has('mf_drive')&&isStarMfReady()&&!(st&&st.star_af&&st.star_af.running)&&!zBlock) runStarAuto();", h)
+
+
+def _star_tone_js(expr):
+    h = read_html()
+    funcs = [re.search(r"^const median=.*$", h, re.M).group(0), re.search(r"^function starFreq.*$", h, re.M).group(0),
+             h[h.index("function starTrendOf"):h.index("function starAid(hfr)")],
+             "var starHist=[],starPassed=false,starSmBest=null,starMiss=0,starSeen='',starCalm=0,starWord='';"
+             "var el={textContent:''};function $(){return el}",
+             "function run(a){starAidReset();return a.map(function(h){starStep(h);return starWord})}"]
+    out = subprocess.run(
+        ["osascript", "-l", "JavaScript", "-e", "(function(){\n%s\nreturn JSON.stringify(%s)})()" % ("\n".join(funcs), expr)],
+        capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout.strip())
+
+
+@unittest.skipUnless(shutil.which("osascript"), "needs the JavaScript engine of macOS (osascript)")
+class StarTone(unittest.TestCase):
+    """HFR tone for manual Star AF (REQ-F24): smaller star = higher tone; words say sharper, softer, at best."""
+
+    def test_smaller_star_sounds_higher_within_limits(self):
+        f = _star_tone_js("[0.5,1,2,4,8,100].map(starFreq)")
+        self.assertEqual(f[0], f[1])
+        self.assertEqual(sorted(f[1:], reverse=True), f[1:])
+        self.assertEqual((f[1], f[-1]), (1760, 220))
+
+    def test_trend_words(self):
+        r = _star_tone_js("[starTrendOf([5,5,5,4,4,4],4,false), starTrendOf([4,4,4,5,5,5],4,false),"
+                          " starTrendOf([5,4,3,2,2,2],2,true), starTrendOf([5,4,3,2,2,2],2,false), starTrendOf([3,3],3,true)]")
+        # 'at best' only after going past it
+        self.assertEqual(r, ["sharper", "softer", "atBest", "sharper", ""])
+
+    def test_flickering_star_at_rest_says_nothing(self):
+        r = _star_tone_js("run([3,3.2,2.85,3.1,2.9,3.15,2.95,3.05,2.8,3.2,3,2.9,3.1,3,2.85,3.15])")
+        self.assertEqual(set(r), {""})
+
+    def test_noisy_sweep_past_the_best_and_back(self):
+        sweep = ("[6,6.2,5.8,5,4.6,4,3.4,3,2.5,2.1,2.0,1.9,2.1,"  # towards the best
+                 "2.6,3.0,3.5,3.4,3.6,"                             # past it
+                 "3.0,2.5,2.1,2.0,null,2.0,2.1,2.0]")              # back, with one lost frame
+        r = _star_tone_js("run(%s)" % sweep)
+        self.assertNotIn("atBest", r[:13])  # not while still approaching
+        words = [w for i, w in enumerate(r) if w and w != r[i - 1]]
+        self.assertEqual(words[:2], ["sharper", "softer"])
+        self.assertEqual(r[-1], "atBest")
+
+    def test_three_lost_frames_reset(self):
+        self.assertEqual(_star_tone_js("(run([6,5,4,3,2,2,2,2,null,null,null]),[starHist.length,starWord])"), [0, ""])
 
 
 if __name__ == "__main__":

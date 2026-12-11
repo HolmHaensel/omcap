@@ -8,7 +8,7 @@ import unittest
 
 from omcap import camera, server
 
-from tests.web_path import HTML_PATH as WEB
+from tests.helpers import read_html
 HAVE_JS = shutil.which("osascript")
 
 STUBS = """
@@ -38,8 +38,7 @@ def fn(h, name):
 
 
 def run_js(scenario, names, pre=""):
-    with open(WEB, encoding="utf-8") as f:
-        h = f.read()
+    h = read_html()
     code = (STUBS + pre + "\n".join(fn(h, n) for n in names).replace("await ", "") + "\n" + scenario).replace("$(", "Q(")  # JXA owns $
     out = subprocess.run(["osascript", "-l", "JavaScript", "-e", code], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr
@@ -58,7 +57,7 @@ class FakeCam:
 
 class Page(unittest.TestCase):
     def setUp(self):
-        self.html = open(WEB, encoding="utf-8").read()
+        self.html = read_html()
 
     def test_switch_gated_and_remembered(self):
         self.assertIn('data-feat="focus_tone"', self.html)
@@ -177,8 +176,7 @@ class Behaviour(unittest.TestCase):
 
 class HalfPaused(unittest.TestCase):
     def setUp(self):
-        with open(WEB, encoding="utf-8") as f:
-            self.h = f.read()
+        self.h = read_html()
 
     @unittest.skipUnless(HAVE_JS, "needs osascript (JavaScriptCore)")
     def test_paused_instead_of_no_signal(self):

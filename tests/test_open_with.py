@@ -9,7 +9,7 @@ from http.server import ThreadingHTTPServer
 from unittest import mock
 
 from omcap import server
-from tests.web_path import HTML_PATH
+from tests.helpers import HTML_PATH
 
 
 class TestOpenWith(unittest.TestCase):

@@ -11,7 +11,7 @@ from unittest import mock
 from omcap import mcp_server, ptp_gphoto as pg, server, usb_camera
 from omcap.camera import CameraError, WriteBlocked
 
-HTML = Path(server.__file__).with_name("web") / "index.html"
+from tests.helpers import HTML_PATH as HTML
 HAVE_OSA = bool(shutil.which("osascript"))
 
 
