@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Tests: browser tests of the page in Chromium at 1280 and 390 px against a simulated server (`tests/ui`, own CI workflow, no camera); found that the Star AF checkbox covers Stop live view at 390 px (open) (REQ-Q08).
+- Tests: browser tests of the page in Chromium at 1280 and 390 px against a simulated server (`tests/ui`, own CI workflow, no camera); found that the Star AF checkbox covers Stop live view at 390 px (REQ-Q08).
+- Fix: at 390 px a tap on "Stop live view" no longer turns Star AF on instead (the hidden checkbox stays inside its button, REQ-F24).
 
 ## 0.10.0 – 2026-12-12
 

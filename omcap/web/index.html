@@ -77,7 +77,7 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 #powerZoom button{width:auto;min-width:38px;padding:0 10px;touch-action:none;user-select:none;-webkit-user-select:none}
 #powerZoom button.on{background:var(--accent);color:var(--accent-ink)}
 #pzFocal{display:inline-flex;align-items:center;padding:0 8px;font-family:var(--font-value);font-size:13px;color:var(--muted);border-left:1px solid var(--line);border-right:1px solid var(--line);background:var(--surface);white-space:nowrap}
-.tog{display:inline-flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--line);border-radius:19px;background:transparent;cursor:pointer;user-select:none;font-weight:500;white-space:nowrap}
+.tog{position:relative;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border:1px solid var(--line);border-radius:19px;background:transparent;cursor:pointer;user-select:none;font-weight:500;white-space:nowrap}
 .tog input{position:absolute;opacity:0;width:1px;height:1px}
 .tog:has(input:checked){border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent)}
 .tog:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}

@@ -21,8 +21,8 @@ npx playwright test            # --headed to watch, --project=mobile-390 for one
 
 Every test also fails on a JavaScript error in the page.
 
-Known bug, skipped with `test.fixme` in B06 (depends on the fonts: seen on macOS, not on Linux): at 390 px the invisible Star AF checkbox covers "Stop live view" when the
-toolbar is scrolled sideways, so a tap there turns Star AF on.
+Found by B06 and fixed: at 390 px the invisible Star AF checkbox covered "Stop live view" when the toolbar scrolled sideways
+(fonts decide whether it happens: seen on macOS, not on the Linux runner). The B06 check now guards against it.
 
 Not covered yet: a visible pending state on a setting (the page has none), a request that never answers, theme
 switching (no themes on main), the selector/return contract (design branch), USB vs Wi-Fi capability profiles.
