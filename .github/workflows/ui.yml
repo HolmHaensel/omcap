@@ -1,13 +1,13 @@
 name: ui
 
 # Browser tests of the page (tests/ui) against a simulated server: no camera, no Python server.
-# Not a required check; runs when the page or the tests change.
+# Not a required check; runs when the page, the server (fake.js copies its answers) or the tests change.
 on:
   push:
     branches: [main, "release-*", "ci/**"]
-    paths: ["omcap/web/**", "tests/ui/**", ".github/workflows/ui.yml"]
+    paths: ["omcap/web/**", "omcap/server.py", "tests/ui/**", ".github/workflows/ui.yml"]
   pull_request:
-    paths: ["omcap/web/**", "tests/ui/**", ".github/workflows/ui.yml"]
+    paths: ["omcap/web/**", "omcap/server.py", "tests/ui/**", ".github/workflows/ui.yml"]
 
 permissions:
   contents: read

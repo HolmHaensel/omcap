@@ -6,6 +6,7 @@ const path = require('path');
 
 const HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'omcap', 'web', 'index.html'));
 const FRAME = fs.readFileSync(path.join(__dirname, 'fixtures', 'frame.jpg'));
+// copy of WIFI_FEATURES in omcap/server.py
 const WIFI_FEATURES = ['liveview', 'lvsize', 'af_area', 'stages', 'scp', 'time_lapse', 'ae_bkt', 'movie',
   'long', 'playback', 'transfer', 'share_order', 'poweroff', 'focus_tone', 'star_af', 'power_zoom'];
 
@@ -83,7 +84,7 @@ async function answer(cam, method, p, body) {
   if (p === '/api/afframe') return json({ x: 135, y: 100, w: 370, h: 280, base_w: 640, base_h: 480 });
   if (p === '/api/set') {
     if (cam.setDelayMs) await sleep(cam.setDelayMs);
-    if (cam.setFail) return json({ error: cam.setFail }, 500);
+    if (cam.setFail) return json({ error: cam.setFail }, 502);  // server: CameraError -> 502
     const v = cam.setConfirm ?? body.value;
     if (cam.props[body.prop]) cam.props[body.prop].value = v;
     return json({ ok: true, value: v });

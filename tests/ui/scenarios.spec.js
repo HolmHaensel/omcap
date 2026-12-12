@@ -64,58 +64,68 @@ test('B04 zoom/drag: 2x pans the picture, a drag sends no AF target, 1x returns 
   await page.mouse.up();
   expect(await layer.evaluate(e => e.style.transform)).not.toBe(before);
   expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(1600); // longer than the page's state poll (1.5 s)
   expect(cam.log.filter(l => l.method === 'POST' && l.path === '/api/afarea').length).toBe(1);
   await page.locator('[data-z="1"]').click();
   await expect(vp).not.toHaveClass(/wzoom/);
   await expect(layer).toHaveCSS('transform', /matrix\(1, 0, 0, 1, 0, 0\)|none/);
 });
 
-test('B06 responsive: no sideways scrolling, shutter and settings reachable', async ({ page }, info) => {
+async function reachable(page, sel) {
+  const width = page.viewportSize().width, el = page.locator(sel);
+  // scroll it to the middle, as a user would: the sticky shutter bar may cover the bottom edge of the screen
+  await el.evaluate(e => e.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await expect(el, sel).toBeVisible();
+  const r = await el.boundingBox();
+  expect.soft(r.x, sel + ' left edge').toBeGreaterThanOrEqual(0);
+  expect.soft(r.x + r.width, sel + ' right edge').toBeLessThanOrEqual(width + 0.5);
+  // the control's centre is not covered by another element (it would get the click)
+  const hit = await page.evaluate(([x, y, s]) => {
+    const t = document.elementFromPoint(x, y), own = document.querySelector(s);
+    return !!t && (t === own || own.contains(t));
+  }, [r.x + r.width / 2, r.y + r.height / 2, sel]);
+  expect.soft(hit, sel + ' not covered').toBe(true);
+}
+
+test('B06 responsive: no sideways scrolling, shutter, Disconnect and settings reachable', async ({ page }, info) => {
+  info.cam = await openApp(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+  for (const sel of ['#shoot', '#half', '#discon', '#props label[data-id=isospeedvalue] select']) await reachable(page, sel);
+});
+
+test('B06 responsive: Stop live view reachable', async ({ page }, info) => {
   // Known bug (found by this test 2026-12-12): at 390 px the toolbar scrolls sideways and the invisible Star AF
   // checkbox (.tog input, absolute, .tog not positioned) stays over "Stop live view": a tap there turns Star AF on.
   // When it is fixed this test passes and Playwright reports it: then remove this line.
   test.fail(info.project.name === 'mobile-390', 'Star AF checkbox covers Stop live view at 390 px');
   info.cam = await openApp(page);
-  const width = page.viewportSize().width;
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  for (const sel of ['#shoot', '#half', '#lvStop', '#discon', '#props label[data-id=isospeedvalue] select']) {
-    const el = page.locator(sel);
-    await el.scrollIntoViewIfNeeded();
-    await expect(el, sel).toBeVisible();
-    const r = await el.boundingBox();
-    expect(r.x, sel + ' left edge').toBeGreaterThanOrEqual(0);
-    expect(r.x + r.width, sel + ' right edge').toBeLessThanOrEqual(width + 0.5);
-    // the control's centre is not covered by another element (it would get the click)
-    const hit = await page.evaluate(([x, y, s]) => {
-      const t = document.elementFromPoint(x, y), own = document.querySelector(s);
-      return !!t && (t === own || own.contains(t));
-    }, [r.x + r.width / 2, r.y + r.height / 2, sel]);
-    expect(hit, sel + ' not covered').toBe(true);
-  }
+  await reachable(page, '#lvStop');
 });
 
-test('B08 disconnect/reconnect: lost Wi-Fi is shown, a lost session goes to the start screen and reconnects', async ({ page }, info) => {
+test('B08 disconnect/reconnect: lost Wi-Fi shown, lost session goes to the start screen, one auto-connect', async ({ page }, info) => {
+  // the browser used Wi-Fi last time, as a real user's does: the start screen may auto-connect once per page load
+  await page.addInitScript(() => localStorage.setItem('omcap.connection', 'wifi'));
   const cam = info.cam = await openApp(page);
   cam.gone = true;
   await expect(page.locator('#lvSize')).toContainText('Camera not found');
   cam.gone = false;
   await expect(page.locator('#lvSize')).not.toContainText('Camera not found');
-  // the server loses the session: the page goes back to the start screen instead of showing old values
-  cam.lost = true; cam.connected = null;
+  // the server loses the session and the camera is gone: back to the start screen, no old values, no retry loop
+  cam.lost = true; cam.connected = null; cam.found.wifi = false;
   await expect(page.locator('#start')).toBeVisible({ timeout: 10000 });
   await expect(page.locator('#app')).toBeHidden();
   const n = cam.log.length;
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(6000);
   const polls = cam.log.slice(n);
-  expect(polls.filter(l => l.path === '/api/connect').length, 'no automatic reconnect loop').toBe(0);
-  expect(polls.filter(l => l.path === '/api/connections').length).toBeLessThanOrEqual(3);
-  // reconnect by hand: the settings are read again
-  cam.lost = false;
+  expect(polls.filter(l => l.path === '/api/connect').length, 'no connect while no camera is found').toBe(0);
+  expect(polls.filter(l => l.path === '/api/connections').length, 'start screen polls slowly').toBeLessThanOrEqual(4);
+  // the camera is back: one automatic connect, the settings are read again
   cam.props.isospeedvalue.value = '1600';
+  cam.found.wifi = true;
   const m = cam.log.length;
-  await page.locator('.ctile[data-conn=wifi]').click();
-  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('#app')).toBeVisible({ timeout: 10000 });
   await expect(iso(page)).toHaveValue('1600');
+  await page.waitForTimeout(3000);
+  expect(cam.log.slice(m).filter(l => l.path === '/api/connect').length, 'exactly one auto-connect').toBe(1);
   expect(cam.log.slice(m).some(l => l.path === '/api/props')).toBe(true);
 });
