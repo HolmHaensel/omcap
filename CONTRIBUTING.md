@@ -34,8 +34,20 @@ cd omcap
 python3 -m venv .venv
 .venv/bin/pip install -e ".[usb,film]"
 .venv/bin/python -B -m unittest discover -s tests     # all tests, no camera needed
-.venv/bin/python -B -m omcap.server --allow-write    # http://127.0.0.1:8765 (--timing: request durations)
+.venv/bin/python -B -m omcap.server                  # read only, http://127.0.0.1:8765 (--timing: request durations)
 ```
+
+**Testing writes on your own camera.** Only when your change sets camera values, takes pictures or writes
+to the card:
+
+```sh
+.venv/bin/python -B -m omcap.server --allow-write    # changing settings and the shutter allowed
+```
+
+- Even read only, connecting puts a USB camera into PC control mode. Unplug the camera (and leave its
+  Wi-Fi) when you only work on the page.
+- Stop the server before you switch between read only and `--allow-write`.
+- Describe the test in the PR: body, firmware, USB or Wi-Fi, shooting mode.
 
 Code map:
 
