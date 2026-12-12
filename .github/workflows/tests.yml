@@ -2,7 +2,8 @@ name: tests
 
 on:
   push:
-    branches: [main, "release-*"]
+    # ci/**: test a commit before it goes to main (main requires these checks)
+    branches: [main, "release-*", "ci/**"]
   pull_request:
 
 permissions:
