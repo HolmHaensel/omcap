@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tests: browser tests of the page in Chromium at 1280 and 390 px against a simulated server (`tests/ui`, own CI workflow, no camera); found that the Star AF checkbox covers Stop live view at 390 px (open) (REQ-Q08).
+
 ## 0.10.0 – 2026-12-12
 
 - Looks & HSL: **Fit / 100 %** now switches local files to a true 100 % centre crop preview (`480 × 360`, Before and After synced, matching AI Denoise; card-only shots keep synced CSS zoom); grain cell size matches the saved file (same size, not the same pattern), the first 100 % on a RAW decodes the full image once and takes a few seconds, and a big image arriving while the RAW "before" is shown no longer replaces it. Browser-tested without camera 2026-12-12 at 1280 and 390 px (REQ-I01).

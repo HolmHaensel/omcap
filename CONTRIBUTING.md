@@ -34,6 +34,7 @@ cd omcap
 python3 -m venv .venv
 .venv/bin/pip install -e ".[usb,film]"
 .venv/bin/python -B -m unittest discover -s tests     # all tests, no camera needed
+(cd tests/ui && npm ci && npx playwright install chromium && npx playwright test)  # browser tests, see tests/ui/README.md
 .venv/bin/python -B -m omcap.server                  # read only, http://127.0.0.1:8765 (--timing: request durations)
 ```
 

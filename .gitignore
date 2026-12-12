@@ -25,3 +25,6 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+node_modules/
+tests/ui/test-results/
+tests/ui/playwright-report/

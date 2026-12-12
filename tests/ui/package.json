@@ -1,0 +1,11 @@
+{
+  "name": "omcap-ui-tests",
+  "private": true,
+  "description": "Browser tests of the E-M1 Capture page against a simulated server (no camera)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}
