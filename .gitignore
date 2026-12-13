@@ -11,6 +11,13 @@
 !/LICENSE
 !/CHANGELOG.md
 !/FEATURES.md
+!/docs/
+/docs/*
+!/docs/setup.md
+!/docs/image-tools.md
+!/docs/mcp.md
+!/docs/speed.md
+!/docs/test-log.md
 !/pyproject.toml
 !/.github/
 !/CONTRIBUTING.md
