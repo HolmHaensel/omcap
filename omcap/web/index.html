@@ -558,7 +558,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       </span></span>
       <span id="lvlInfo" class="mut" data-feat="level"></span>
       <label class="tog" data-feat="focus_tone" data-i18n-title="lv.focusToneHint" title="App tone after a tap focus; the camera beep stays as set in the menu"><input type="checkbox" id="focusTone"> <span data-i18n="lv.focusTone">Focus tone</span></label>
-      <label class="tog" data-i18n-title="lv.rotHint" title="Turn the live view when the camera is held in portrait"><input type="checkbox" id="rotOn" checked> <span data-i18n="lv.rot">Rotate portrait</span></label>
+      <label class="tog" data-feat="rotate" data-i18n-title="lv.rotHint" title="Turn the live view when the camera is held in portrait"><input type="checkbox" id="rotOn" checked> <span data-i18n="lv.rot">Rotate portrait</span></label>
       <label class="tog"><span data-i18n="lv.grid">Displayed Grid</span> <select id="gridType"><option value="" data-i18n="lv.gridOff">Off</option><option value="thirds" data-i18n="lv.gridThirds">Rule of thirds</option><option value="cross" data-i18n="lv.gridCross">Crosshair</option><option value="mesh" data-i18n="lv.gridMesh">Grid</option></select></label>
       <label class="gridAdj" hidden>X <input type="range" id="gridX" min="-50" max="50" value="0"></label>
       <label class="gridAdj" hidden>Y <input type="range" id="gridY" min="-50" max="50" value="0"></label>
@@ -1705,7 +1705,7 @@ async function tick(){
   $('#half').classList.toggle('on',st.stage>=1); $('#half').setAttribute('aria-pressed',st.stage>=1?'true':'false');
   $('#empty').hidden=st.live;
   if(st.live&&!wzLivePrev&&!usbZoom) wzSizeSoon(); wzLivePrev=!!st.live; // live view (re)started: check the zoomed size again (REQ-F55)
-  if(!st.live&&lvRotCam) lvRotate(0);
+  if(!st.live&&(lvRotCam||lvRot)) lvRotate(0);
   $('#live').style.visibility=st.live?'':'hidden'; // live view off: dark picture area, not the last frame
   $('#lvStart').hidden=st.live||!canWrite; $('#lvStop').hidden=!st.live;
   renderStrip();
@@ -4809,6 +4809,7 @@ new ResizeObserver(lvRedraw).observe(vp);
 function lvRotate(deg){ // deg: what the camera reports with the frame just shown (REQ-F32)
   lvRotCam=deg; const d=$('#rotOn').checked?deg:0;
   if(d===lvRot) return;
+  if(wzPtr.size||lPtr.size||zMapId!==null||wzMapId!==null) return; // not mid-gesture: a later frame turns it
   const v=usbZoom?null:wzView(); // Wi-Fi screen zoom: keep the same part of the picture
   lvRot=d; vp.classList.toggle('rot',!!d); vp.style.setProperty('--rot',d+'deg'); zMeasure();
   if(v) wzSet(v);

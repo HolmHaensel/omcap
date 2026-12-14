@@ -586,8 +586,8 @@ class UsbCamera:
     _focal_unsupported = False
     FOCAL_POLL_S = 1.5   # minimum interval between d04a 0x1015 reads (never slow the live view loop)
     last_press = 0.0  # time of the last shutter command or written setting (see __init__)
-    _rot, _rot_at = 0, -1e9
-    ROT_POLL_S = 0.3
+    _rot, _rot_at, _rot_fails = 0, -1e9, 0
+    ROT_POLL_S = 0.5
     # d057 in live view (read on the E-M1 2026-12-14): 1 landscape, 4 shutter button up, 2 shutter button down.
     # The frames stay unrotated, so the page has to turn them by these degrees (clockwise).
     ROTATIONS = {4: -90, 2: 90}
@@ -664,7 +664,7 @@ class UsbCamera:
         # 2026-11-12) keep a chosen size and offer the widget "liveviewsize" (REQ-F36)
         self.features = FEATURES + (["lvsize"] if self._has_widget("liveviewsize") else [])
         if hasattr(self._c, "get_prop_value"):  # PTP backend: live tilt (REQ-F23)
-            self.features = self.features + ["level"]
+            self.features = self.features + ["level", "rotate"]  # rotate: REQ-F32
         self.live = UsbLive(self)
         self.card = self._card_state_settled()
 
@@ -697,6 +697,7 @@ class UsbCamera:
         self._focal_at = -1e9
         self._focal_fails = 0
         self._focal_unsupported = False
+        self._rot, self._rot_at, self._rot_fails = 0, -1e9, 0
 
     def _open(self, tries=4):
         self._reset_ring_cache()
@@ -1350,15 +1351,17 @@ class UsbCamera:
     def live_rotation(self):
         """Degrees for a portrait camera (-90, 90, else 0); throttled like live_focal, own PTP backend only."""
         c = getattr(self, "_c", None)
-        if c is None or not hasattr(c, "get_prop_value") or self.hold or self.shooting or self.gone or self.stage:
+        if (c is None or not hasattr(c, "get_prop_value") or self._rot_fails >= 3
+                or self.hold or self.shooting or self.gone or self.stage):
             return self._rot
         now_t = time.monotonic()
         if now_t - self._rot_at >= self.ROT_POLL_S:
             self._rot_at = now_t
             try:
                 self._rot = self.ROTATIONS.get(int(self._call(c.get_prop_value, 0xD057)), 0)
+                self._rot_fails = 0
             except CameraError:
-                pass  # keep the last one
+                self._rot_fails += 1  # keep the last one; give up after three in a row, like the focal length
         return self._rot
 
     def _list(self, fn, folder):

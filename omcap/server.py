@@ -56,7 +56,7 @@ MIN_INTERVAL = 5  # one shot takes about 4 s (focus, release, save)
 
 WIFI_FEATURES = ["liveview", "lvsize", "af_area", "stages", "scp", "time_lapse", "ae_bkt", "movie",
                  "long", "playback", "transfer", "share_order", "poweroff", "focus_tone", "star_af",
-                 "power_zoom"]
+                 "power_zoom", "rotate"]
 POWER_ZOOM_MAX_S = 10.0  # safety cap: stop continuous zoom if a client release is lost (REQ-F22)
 POWER_ZOOM_RETRY_S = 0.5  # retry delay when an automatic or cleanup zoom("off") fails
 POWER_ZOOM_RETRIES = 3    # automatic retry attempts after a failed watchdog stop

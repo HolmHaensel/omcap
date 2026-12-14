@@ -44,6 +44,11 @@ class Orientation(unittest.TestCase):
         self.assertEqual(cam.live_rotation(), -90)
         self.assertEqual(len(reads), 2)
 
+    def test_usb_gives_up_after_three_failures(self):
+        cam, reads = usb_cam([CameraError("no")] * 4)
+        self.assertEqual([cam.live_rotation() for _ in range(4)], [0, 0, 0, 0])
+        self.assertEqual(len(reads), 3)
+
     def test_usb_is_throttled(self):
         cam, reads = usb_cam([2, 4])
         cam.ROT_POLL_S = 60
