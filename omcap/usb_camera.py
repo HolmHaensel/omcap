@@ -264,7 +264,7 @@ USB_TABLES = {
 # White balance and flash values that depend on another setting (seen in OM Capture 2026-12-14, body 2).
 # d01e over USB counts the presets from 1 in the order of WB_NAMES (1 AUTO ... 13 CWB; Wi-Fi uses other numbers).
 # A-B compensation per preset: d031 + 2 x (preset - 1), G-M is the next code. CWB has no compensation code.
-WB_SHIFT_CODES = {str(n): "d%03x" % (0xD031 + 2 * (n - 1)) for n in range(1, 13)}
+WB_SHIFT_CODES = {str(n): "%04x" % (0xD031 + 2 * (n - 1)) for n in range(1, 13)}
 # Only these presets were seen on the camera (AUTO, 5300K, 7500K, 5500K Flash, One-touch 4); the others follow the
 # pattern and are shown read-only until a camera test
 WB_SHIFT_CONFIRMED = ("1", "2", "3", "8", "12")
