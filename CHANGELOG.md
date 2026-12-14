@@ -6,6 +6,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ## Unreleased
 
 ### Fixed
+- USB **Live View Boost**: Off and On1 were swapped (1 = Off, 2 = On1). 🟡 (REQ-F24)
 - At 390 px a tap on **Stop live view** no longer turns Star AF on. 🟡 (REQ-F24)
 
 ### Changed

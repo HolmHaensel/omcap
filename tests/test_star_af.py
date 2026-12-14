@@ -267,7 +267,7 @@ class ServerGuards(unittest.TestCase):
                     break
                 threading.Event().wait(0.01)
 
-        self.assertEqual(boost_calls, [3, 2])  # On2 during Star AF, restored to Off in finally
+        self.assertEqual(boost_calls, [3, 2])  # On2 during Star AF, restored to the value before in finally
         self.assertEqual(cam.loupe.call_count, 2)  # Zoom AF x10 on, then explicitly off in finally
         _, ratio, lx, ly = cam.loupe.call_args_list[0][0]
         self.assertEqual(ratio, 10)
