@@ -772,6 +772,8 @@ MODE_RULES = {
     "moviestabilizer": ((), ANY), "moviefocusmode": ((), ANY),
     "focusmode": (PASM, ()), "metering": (PASM, ()), "flashmode": (PASM, ()), "recordmode": (PASM, ()),
     "aspect": (PASM, ()), "stabilizer": (PASM, ()), "facepriority": (PASM, ()), "focusstacking": (PASM, ()),
+    "wbkelvin": (PASM, ()), "wbshiftab": (PASM, ()), "wbshiftgm": (PASM, ()), "wbkeepwarm": (PASM, ()),
+    "flashcomp": (PASM, ()), "flashpower": (PASM, ()),
     "focusbkt": (PASM, ()),
 }
 # Super Control Panel and movie items without a Wi-Fi command
@@ -779,8 +781,13 @@ USB_ONLY = (
     "focusmode", "metering", "flashmode", "recordmode", "aspect", "stabilizer",
     "facepriority", "focusstacking", "focusbkt", "moviequality", "movieframerate",
     "moviestabilizer", "moviefocusmode",
+    "wbkelvin", "wbshiftab", "wbshiftgm", "wbkeepwarm", "flashcomp", "flashpower",
 )
-NOT_WITH_STACKING = ("drivemode", "flashmode")  # hidden while Focus Stacking is On (as on the page)
+# Settings whose choices (and camera property) depend on another one: the parent is written first
+DEPENDS_ON = {"wbkelvin": "wbvalue", "wbshiftab": "wbvalue", "wbshiftgm": "wbvalue", "wbkeepwarm": "wbvalue",
+              "flashcomp": "flashmode", "flashpower": "flashmode"}
+PARENTS = tuple(sorted(set(DEPENDS_ON.values())))
+NOT_WITH_STACKING = ("drivemode", "flashmode", "flashcomp", "flashpower")  # hidden while Focus Stacking is On (as on the page)
 PARTIAL_COLOR_VALUES = ("partcolor", "34318", "partial color")
 COLOR_CREATOR_VALUES = ("colorcreator", "34049", "color creator")
 MODE_SETTLE = 0.8  # s after a Wi-Fi mode change before the props are read again (the page waits as long)
@@ -796,6 +803,8 @@ LABELS = {
     "moviefocusmode": "AF mode (Movie)", "focusmode": "AF mode",
     "metering": "Metering", "flashmode": "Flash mode", "recordmode": "Record mode (image quality)",
     "aspect": "Image aspect", "stabilizer": "Image stabilizer", "facepriority": "Face priority",
+    "wbkelvin": "CWB temperature", "wbshiftab": "WB compensation A-B", "wbshiftgm": "WB compensation G-M",
+    "wbkeepwarm": "Keep Warm Color", "flashcomp": "Flash intensity control", "flashpower": "Manual flash level",
     "focusstacking": "Focus stacking",
     "focusbkt": "Focus BKT",
 }
@@ -884,7 +893,7 @@ def _plan_settings(status, props, wanted):
             return 2
         return 0 if str(wanted[k]).strip().lower() in ("2", "off") else 1
     order = lambda k: (_bkt_rank(k), k not in ("colortone", "artfilter"),
-                       k != "exposemovie", k != "moviequality", k)  # noqa: E731
+                       k != "exposemovie", k != "moviequality", k not in PARENTS, k)  # noqa: E731
     for prop in sorted((k for k in wanted if k != "takemode"), key=order):
         val = wanted[prop]
         if prop == "movieframerate" and mq_changing and conn != "wifi":
@@ -892,6 +901,12 @@ def _plan_settings(status, props, wanted):
                 "prop": prop, "label": _label(prop), "wanted": val,
                 "reason": "Change moviequality first, then set movieframerate (each record mode has its own frame-rate choices)",
             })
+            continue
+        parent = DEPENDS_ON.get(prop)
+        if conn == "usb" and parent and any(c["prop"] == parent for c in changes):
+            # what the camera offers for it (and which property it is) is only known after the parent is set
+            pending.append({"prop": prop, "label": _label(prop), "wanted": val,
+                            "reason": "Checked again after %s is set" % _label(parent)})
             continue
         if prop not in props:
             if conn == "wifi" and prop in USB_ONLY:
@@ -1019,6 +1034,24 @@ def tool_camera_configure(client, args, ctx):
             _plan_settings(status, client.get_json("/api/props"), rest) if rest else ([], [], [], [], []))
         if invalid:
             changes = []
+    parents = [c for c in changes if c["prop"] in PARENTS]
+    if parents and any(p["prop"] in DEPENDS_ON for p in pending):
+        # WB preset / flash mode first, then plan the rest again against what the camera offers now
+        for ch in parents:
+            try:
+                client.post_json("/api/set", {"prop": ch["prop"], "value": ch["target"]})
+                applied.append(ch)
+            except ApiError as e:
+                failed.append({**ch, "error": str(e)})
+        done = {"takemode", "exposemovie", *(c["prop"] for c in parents)}
+        rest = {k: v for k, v in settings.items() if k not in done}
+        if failed:
+            changes, pending = [], []
+        else:
+            changes, unchanged, manual_steps, invalid, pending = _plan_settings(
+                status, client.get_json("/api/props"), rest)
+            if invalid:
+                changes = []
     for ch in changes:
         try:
             client.post_json("/api/set", {"prop": ch["prop"], "value": ch["target"]})

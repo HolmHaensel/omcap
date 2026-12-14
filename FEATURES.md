@@ -61,6 +61,8 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Color Creator colour ring and saturation (Picture Mode Color Creator in P/A/S/M; 30 hues 0–29 + saturation −4…+3, press and drag) | – | 🟡 | Wi-Fi: no camera command known (`colorphase` is Partial Color); USB: only on bodies whose firmware exposes `d0b4` (range 0–29) and `d0b5` (enum −4…+3), hidden on stock firmware; clamped, live read-back (`0x1015`), camera-tested 2026-11-28 on the modded body, stock body not tested (REQ-F74) |
 | Shooting mode | ✅ | – | USB: set by the mode dial; the app follows the dial and reloads the values (tested; iAUTO, ART, SCN, PHOTO STORY show as P; turn shown in 0.1–0.7 s without reconnect, USB-tested 2026-11-23) |
 | AF mode, Metering, Flash mode, Record mode, Aspect ratio, Image stabilizer, Face priority | – | ✅ | no Wi-Fi command |
+| CWB temperature, WB compensation A–B / G–M, Keep Warm Color (P/A/S/M; REQ-F10) | – | 🟡 | no Wi-Fi command; Keep Warm Color with WB AUTO; compensation writable for AUTO, 5300K, 7500K, 5500K Flash and One-touch 4, read-only for the other presets |
+| Flash modes Red-eye reduction and Manual, flash intensity control, manual flash level (P/A/S/M; REQ-F10) | – | 🟡 | no Wi-Fi command; Slow and rear-curtain modes not mapped |
 | Live View Boost (Off / On1 / On2, Others row: P/A/S) | – | ✅ | no Wi-Fi command; M / Bulb / Live Composite rows pending camera mapping; P/A/S and restore USB-tested 2026-11-23 (REQ-F24) |
 | Aperture list limited to the attached lens | ✅ | ✅ | USB after the first picture of the session |
 | Read-only values: Anti-Shock, Silent, Noise Reduct., BULB/TIME Timer, Digital Tele-converter | ✅ | – | no USB property known |

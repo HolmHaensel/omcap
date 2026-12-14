@@ -5,6 +5,10 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 
 ## Unreleased
 
+### Added
+- **USB white balance:** CWB temperature, A–B and G–M compensation (AUTO, 5300K, 7500K, 5500K Flash, One-touch 4; other presets read-only), Keep Warm Color. 🟡 (REQ-F10)
+- **USB flash:** Red-eye reduction and Manual mode, flash intensity control, manual flash level. 🟡 (REQ-F10)
+
 ### Fixed
 - USB **Live View Boost**: Off and On1 were swapped (1 = Off, 2 = On1). ✅ (REQ-F24)
 - At 390 px a tap on **Stop live view** no longer turns Star AF on. 🟡 (REQ-F24)

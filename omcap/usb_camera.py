@@ -245,7 +245,9 @@ USB_TABLES = {
     "d003": {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF"},
     "d004": {"32769": "Digital ESP", "2": "Center weighted", "4": "Spot", "32785": "Spot HI",
              "32786": "Spot SH"},  # 32786 inferred
-    "d005": {"1": "Flash Auto", "3": "Fill-in", "2": "Flash Off"},  # other flash modes not mapped yet
+    "d005": {"1": "Flash Auto", "3": "Fill-in", "2": "Flash Off", "32784": "Red-eye reduction",
+             "40960": "Manual"},  # Slow and rear-curtain modes are not mapped yet
+    "d01f": {"1": "On", "2": "Off"},  # Keep Warm Color of WB AUTO
     "d00d": {"257": "LF", "258": "LN", "259": "MN", "260": "SN", "32": "RAW", "289": "LF+RAW",
              "290": "LN+RAW", "291": "MN+RAW", "292": "SN+RAW"},  # SN and LF/MN/SN+RAW inferred
     "d01d": {"0": "S-IS Off", "1": "S-IS1", "2": "S-IS2", "3": "S-IS3", "4": "S-IS AUTO"},
@@ -259,6 +261,49 @@ USB_TABLES = {
     "d08e": {"1": "M-IS Off", "3": "M-IS1", "4": "M-IS2"},
     "d0c5": {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF"},
 }
+# White balance and flash values that depend on another setting (seen in OM Capture 2026-12-14, body 2).
+# A-B compensation per WB preset (d01e value), G-M is the next code. Set in the camera or OM Capture: AUTO, 7500K
+# (Shade), 5500K Flash, One-touch 4; the other presets follow the pattern d031 + 2 x (preset - 1) and are not
+# confirmed. CWB has no compensation code.
+WB_SHIFT_CODES = {"0": "d031", "18": "d033", "16": "d035", "17": "d037", "20": "d039", "35": "d03b",
+                  "64": "d03d", "23": "d03f", "256": "d041", "257": "d043", "258": "d045", "259": "d047"}
+# Only these presets were seen on the camera; the others are shown read-only until a camera test
+WB_SHIFT_CONFIRMED = ("0", "18", "16", "23", "259")
+WB_SHIFT_CHOICES = tuple(str(n) for n in range(-7, 8))
+WB_AUTO, WB_CWB = "0", "512"
+FLASH_OFF, FLASH_MANUAL = "2", "40960"
+DEPENDENT_PROPS = ("wbkelvin", "wbshiftab", "wbshiftgm", "wbkeepwarm", "flashcomp", "flashpower")
+
+
+def _signed16(value):
+    n = int(float(value))
+    return n - 0x10000 if 0x8000 <= n <= 0xFFFF else n
+
+
+def _kelvin_names(choices):
+    return {c: "%dK" % int(float(c)) for c in choices}
+
+
+def _shift_names(choices):
+    return {c: "%+d" % _signed16(c) if _signed16(c) else "0" for c in choices}
+
+
+def _flash_comp_names(choices):  # d00f: thousandths of an EV
+    return {c: "%+.1f" % (_signed16(c) / 1000) if _signed16(c) else "0.0" for c in choices}
+
+
+def _flash_power_names(choices):
+    """d04c: 0xFFFFFFFF = Full, else high word x / low word y = power 1/(y/x), e.g. 0x10002 = 1/2."""
+    names = {}
+    for c in choices:
+        n = int(float(c)) & 0xFFFFFFFF
+        if n == 0xFFFFFFFF:
+            names[c] = "Full"
+        elif n >> 16 and n & 0xFFFF:
+            names[c] = "1/%g" % round((n & 0xFFFF) / (n >> 16), 1)
+    return names
+
+
 # d08c P/A/S/M and d0bc..d0bf 24p/25p/30p read-only camera-verified on E-M1 fw 4.6 (2026-12-08)
 MOVIE_EXPOSURE_FROM_USB = {"1": "P", "2": "A", "3": "S", "4": "M"}
 MOVIE_EXPOSURE_TO_USB = {v: k for k, v in MOVIE_EXPOSURE_FROM_USB.items()}
@@ -990,6 +1035,7 @@ class UsbCamera:
                 choices = self._within_lens_limits(choices)
             out[key] = {"value": value, "writable": writable, "enum": choices,
                         "names": namer([c for c in choices if not c.startswith("live")]) if namer else {}}
+        self._dependent_props(out)
         # Movie frame rate (REQ-F11): per-slot property d0bc..d0bf follows the active movie quality slot (d08b 17..20)
         slot_code = MOVIE_FRAMERATE_SLOT.get(str((out.get("moviequality") or {}).get("value", "")))
         if slot_code:
@@ -1429,7 +1475,88 @@ class UsbCamera:
         with self._lock:
             self._loupe_off_locked()
 
+    def _current_wb(self):
+        try:
+            return self._prop_now("d01e")
+        except (CameraError, ValueError, TypeError, KeyError):  # libgphoto2 names d01e "whitebalance"
+            return str(self._value("whitebalance"))
+
+    def _dependent_code(self, prop, wb, flash):
+        """Property behind a setting that only exists with a certain WB or flash mode, else None (not offered now)."""
+        if prop in ("flashcomp", "flashpower"):
+            if prop == "flashpower":
+                return "d04c" if flash == FLASH_MANUAL else None
+            return "d00f" if flash not in (FLASH_OFF, FLASH_MANUAL) else None
+        if prop == "wbkelvin":
+            return "d00e" if wb == WB_CWB else None
+        if prop == "wbkeepwarm":
+            return "d01f" if wb == WB_AUTO else None
+        code = WB_SHIFT_CODES.get(wb)
+        if code and prop == "wbshiftgm":
+            code = "d%03x" % (int(code[1:], 16) + 1)
+        return code
+
+    def _dependent_slot(self, prop, wb, flash):
+        """(code, value, choices, names, writable) as the camera has it now, None when not offered."""
+        code = self._dependent_code(prop, wb, flash)
+        if not code:
+            return None
+        _, choices, writable = self._call(lambda: self._read_slot(code))
+        choices = [str(c) for c in choices]
+        # fixed lists where the camera narrows the descriptor for an inactive preset (a stale read would hide values)
+        if prop in ("wbshiftab", "wbshiftgm"):
+            choices = list(WB_SHIFT_CHOICES)
+            writable = writable and wb in WB_SHIFT_CONFIRMED
+        elif prop == "wbkeepwarm":
+            choices = ["1", "2"]
+        namer = {"wbkelvin": _kelvin_names, "wbshiftab": _shift_names, "wbshiftgm": _shift_names,
+                 "wbkeepwarm": _table_names("d01f"), "flashcomp": _flash_comp_names,
+                 "flashpower": _flash_power_names}[prop]
+        names = namer(choices)
+        choices = [c for c in choices if c in names]
+        value = self._prop_now(code)
+        # the live value is the raw number: give it the spelling of the choice list (signed or unsigned)
+        mask = 0xFFFFFFFF if prop == "flashpower" else 0xFFFF
+        value = next((c for c in choices if int(float(c)) & mask == int(float(value)) & mask), value)
+        return code, value, choices, names, writable
+
+    def _wb_and_flash(self):
+        """WB preset and flash mode as they are now, each None on a body that does not tell."""
+        state = []
+        for read in (self._current_wb, lambda: self._prop_now("d005")):
+            try:
+                state.append(read())
+            except (CameraError, ValueError, TypeError, KeyError, AttributeError):
+                state.append(None)
+        return state
+
+    def _dependent_props(self, out):
+        wb, flash = self._wb_and_flash()
+        for prop in DEPENDENT_PROPS:
+            if (flash if prop.startswith("flash") else wb) is None:
+                continue
+            try:
+                slot = self._dependent_slot(prop, wb, flash)
+            except (CameraError, ValueError, TypeError, KeyError, AttributeError):
+                continue  # body without the property: hide the setting, keep the panel
+            if slot and slot[2]:
+                _, value, choices, names, writable = slot
+                out[prop] = {"value": value, "writable": writable, "enum": choices, "names": names}
+
     def set_prop(self, prop, value):
+        if prop in DEPENDENT_PROPS:
+            self._need_write()
+            wb, flash = self._wb_and_flash()
+            known = (flash if prop.startswith("flash") else wb) is not None
+            slot = self._dependent_slot(prop, wb, flash) if known else None
+            if not slot:
+                raise CameraError("Not available with the current white balance or flash mode: %s" % prop)
+            if str(value) not in slot[2]:
+                raise CameraError("Value not offered by the camera for %s: %s" % (prop, value))
+            if prop in ("wbshiftab", "wbshiftgm") and wb not in WB_SHIFT_CONFIRMED:
+                raise CameraError("WB compensation of this preset is not confirmed on the camera yet: read only")
+            self._set(slot[0], value)
+            return
         if prop == "colorcreatorhue":
             self._need_write()
             if not self._has_color_creator():

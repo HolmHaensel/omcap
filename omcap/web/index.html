@@ -1235,6 +1235,12 @@ const I18N={en:{
   "prop.aspect": "Aspect ratio",
   "prop.stabilizer": "Image stabilizer",
   "prop.facepriority": "Face priority",
+  "prop.wbkelvin": "CWB temperature",
+  "prop.wbshiftab": "WB compensation A–B",
+  "prop.wbshiftgm": "WB compensation G–M",
+  "prop.wbkeepwarm": "Keep Warm Color",
+  "prop.flashcomp": "Flash intensity control",
+  "prop.flashpower": "Manual flash level",
   "prop.focusstacking": "Focus Stacking",
   "prop.focusbkt": "Focus BKT",
   "prop.lvboost": "Live View Boost",
@@ -1770,6 +1776,9 @@ const FEATURES={
   expcomp:{show:either(inMode('P','A','S','ART'),inMovie('P','A','S'))},
   isospeedvalue:{show:either(inMode('P','A','S','M','ART'),inMovie('M')),names:{Auto:'AUTO',Low:'LOW'}},
   wbvalue:{show:inMode('P','A','S','M','ART','movie'),names:{0:'AUTO',18:'5300K',16:'7500K',17:'6000K',20:'3000K',35:'4000K',64:'Underwater',23:'5500K Flash',256:'One-touch 1',257:'One-touch 2',258:'One-touch 3',259:'One-touch 4',512:'CWB'}},
+  // USB only; the server lists these only with the matching WB or flash mode
+  wbkelvin:{show:inMode('P','A','S','M')}, wbshiftab:{show:inMode('P','A','S','M')}, wbshiftgm:{show:inMode('P','A','S','M')},
+  wbkeepwarm:{show:inMode('P','A','S','M')},
   drivemode:{show:(p=>(inMode('iAuto','P','A','S','M','ART','B'))(p)&&!(p.focusstacking&&p.focusstacking.value==='1')),names:{normal:'Single','lowvib-normal':'Anti-Shock Single','silent-normal':'Silent Single','continuous-H':'Sequential H','silent-continuous-H':'Silent Sequential H','continuous-L':'Sequential L','lowvib-continuous-L':'Anti-Shock Sequential L','silent-continuous-L':'Silent Sequential L',selftimer:'Self-timer','lowvib-selftimer':'Anti-Shock Self-timer','silent-selftimer':'Silent Self-timer',customselftimer:'Custom Self-timer','lowvib-customselftimer':'Anti-Shock Custom Self-timer','silent-customselftimer':'Silent Custom Self-timer'}},
   colortone:{show:inMode('P','A','S','M'),names:{ifinish:'i-Enhance',vivid:'Vivid',natural:'Natural',flat:'Muted',portrait:'Portrait',monotone:'Monotone',custom:'Custom',eportrait:'e-Portrait',underwater:'Underwater',colorcreator:'Color Creator',...ART_NAMES}},
   artfilter:{show:inMode('ART'),names:{...ART_NAMES,program:'ART BKT'}},
@@ -1783,6 +1792,8 @@ const FEATURES={
   flashmode:{show:(p=>(inMode('P','A','S','M'))(p)&&!(p.focusstacking&&p.focusstacking.value==='1'))}, recordmode:{show:inMode('P','A','S','M')},
   aspect:{show:inMode('P','A','S','M')}, stabilizer:{show:inMode('P','A','S','M')},
   facepriority:{show:inMode('P','A','S','M')},
+  flashcomp:{show:p=>inMode('P','A','S','M')(p)&&!(p.focusstacking&&p.focusstacking.value==='1')},
+  flashpower:{show:p=>inMode('P','A','S','M')(p)&&!(p.focusstacking&&p.focusstacking.value==='1')},
   // Focus Stacking (USB d0cb, FW 4.x): Bracketing is only in P/A/S/M (manual p.82, 174)
   focusstacking:{show:p=>inMode('P','A','S','M')(p)&&!trNoCard}, // the camera merges on the card (refused without one)
   focusbkt:{show:p=>inMode('P','A','S','M')(p)&&!trNoCard}, // plain Focus BKT series (d0cb On, d0ce Off)
@@ -2048,7 +2059,7 @@ function renderProps(){
       msg(tr('prop.'+k)+': '+name(confirmed)); renderProps();
       if(k==='takemode') setTimeout(props,800);
       else if(k==='exposemovie') setTimeout(props,isUsb?0:800);
-      else if(isUsb&&['colortone','artfilter','moviequality','focusstacking','focusbkt'].includes(k)) props();
+      else if(isUsb&&['colortone','artfilter','moviequality','focusstacking','focusbkt','wbvalue','flashmode'].includes(k)) props();
     }).catch(e=>{msg(tr('prop.'+k)+': '+e.message,true);sel.value=v.value});
     if(['drivemode','colortone','artfilter','exposemovie'].includes(k)) l.classList.add('wide');
     l.append(sel); box.append(l);
