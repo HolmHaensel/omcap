@@ -9,10 +9,11 @@ COMP = ["-700", "-300", "0", "300", "700"]
 POWER = ["-1", "655373", "65538", "65539", "65600"]
 
 
-def _cam(wb="18", flash="3", allow_write=True):
+def _cam(wb="2", flash="3", allow_write=True):
+    """d01e as over USB: 1 AUTO, 2 5300K, 3 7500K, 4 6000K, 13 CWB."""
     widgets = {
-        "whitebalance": (wb, ["0", "18", "16", "512"], False),
-        "d01e": (wb, ["0", "18", "16", "512"], False),
+        "whitebalance": (wb, ["1", "2", "3", "4", "13"], False),
+        "d01e": (wb, ["1", "2", "3", "4", "13"], False),
         "d005": (flash, ["1", "2", "3", "32784", "40960"], False),
         "d00e": ("5400", ["2000", "5400", "14000"], False),
         "d00f": ("-700", COMP, False),
@@ -21,13 +22,15 @@ def _cam(wb="18", flash="3", allow_write=True):
         "d032": ("0", SHIFT, False),
         "d033": ("-3", SHIFT, False),
         "d034": ("2", SHIFT, False),
+        "d037": ("0", SHIFT, False),
+        "d038": ("0", SHIFT, False),
         "d04c": ("65538", POWER, False),
     }
     return _make_usb_cam(widgets, allow_write=allow_write)
 
 
 class DependentProps(unittest.TestCase):
-    def test_daylight_fill_in(self):
+    def test_5300k_fill_in(self):
         p = _cam().props()
         self.assertEqual(p["wbshiftab"]["value"], "-3")
         self.assertEqual(p["wbshiftab"]["names"]["-3"], "-3")
@@ -37,12 +40,12 @@ class DependentProps(unittest.TestCase):
             self.assertNotIn(absent, p)
 
     def test_auto_has_keep_warm(self):
-        p = _cam(wb="0").props()
+        p = _cam(wb="1").props()
         self.assertEqual(p["wbkeepwarm"]["names"], {"1": "On", "2": "Off"})
         self.assertNotIn("wbkelvin", p)
 
     def test_cwb_has_kelvin_and_no_compensation(self):
-        p = _cam(wb="512").props()
+        p = _cam(wb="13").props()
         self.assertEqual(p["wbkelvin"]["names"]["5400"], "5400K")
         self.assertNotIn("wbshiftab", p)
         self.assertNotIn("wbkeepwarm", p)
@@ -68,12 +71,15 @@ class DependentProps(unittest.TestCase):
         self.assertIn("flashmode", p)
 
     def test_unconfirmed_preset_is_read_only(self):
-        cam = _cam(wb="17")
-        cam._c.widgets["d037"], cam._c.widgets["d038"] = cam._c.widgets["d031"], cam._c.widgets["d032"]
+        cam = _cam(wb="4")
         self.assertFalse(cam.props()["wbshiftab"]["writable"])
         with self.assertRaises(usb_camera.CameraError):
             cam.set_prop("wbshiftab", "1")
         self.assertEqual(cam._c.writes, [])
+
+    def test_codes_of_the_confirmed_presets(self):
+        self.assertEqual([usb_camera.WB_SHIFT_CODES[n] for n in ("1", "2", "3", "8", "12")],
+                         ["d031", "d033", "d035", "d03f", "d047"])
 
     def test_narrowed_descriptor_still_offers_the_full_compensation_range(self):
         cam = _cam()

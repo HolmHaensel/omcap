@@ -262,15 +262,14 @@ USB_TABLES = {
     "d0c5": {"2": "S-AF", "32770": "C-AF", "1": "MF", "32769": "S-AF+MF"},
 }
 # White balance and flash values that depend on another setting (seen in OM Capture 2026-12-14, body 2).
-# A-B compensation per WB preset (d01e value), G-M is the next code. Set in the camera or OM Capture: AUTO, 7500K
-# (Shade), 5500K Flash, One-touch 4; the other presets follow the pattern d031 + 2 x (preset - 1) and are not
-# confirmed. CWB has no compensation code.
-WB_SHIFT_CODES = {"0": "d031", "18": "d033", "16": "d035", "17": "d037", "20": "d039", "35": "d03b",
-                  "64": "d03d", "23": "d03f", "256": "d041", "257": "d043", "258": "d045", "259": "d047"}
-# Only these presets were seen on the camera; the others are shown read-only until a camera test
-WB_SHIFT_CONFIRMED = ("0", "18", "16", "23", "259")
+# d01e over USB counts the presets from 1 in the order of WB_NAMES (1 AUTO ... 13 CWB; Wi-Fi uses other numbers).
+# A-B compensation per preset: d031 + 2 x (preset - 1), G-M is the next code. CWB has no compensation code.
+WB_SHIFT_CODES = {str(n): "d%03x" % (0xD031 + 2 * (n - 1)) for n in range(1, 13)}
+# Only these presets were seen on the camera (AUTO, 5300K, 7500K, 5500K Flash, One-touch 4); the others follow the
+# pattern and are shown read-only until a camera test
+WB_SHIFT_CONFIRMED = ("1", "2", "3", "8", "12")
 WB_SHIFT_CHOICES = tuple(str(n) for n in range(-7, 8))
-WB_AUTO, WB_CWB = "0", "512"
+WB_AUTO, WB_CWB = "1", "13"
 FLASH_OFF, FLASH_MANUAL = "2", "40960"
 DEPENDENT_PROPS = ("wbkelvin", "wbshiftab", "wbshiftgm", "wbkeepwarm", "flashcomp", "flashpower")
 
@@ -1475,12 +1474,6 @@ class UsbCamera:
         with self._lock:
             self._loupe_off_locked()
 
-    def _current_wb(self):
-        try:
-            return self._prop_now("d01e")
-        except (CameraError, ValueError, TypeError, KeyError):  # libgphoto2 names d01e "whitebalance"
-            return str(self._value("whitebalance"))
-
     def _dependent_code(self, prop, wb, flash):
         """Property behind a setting that only exists with a certain WB or flash mode, else None (not offered now)."""
         if prop in ("flashcomp", "flashpower"):
@@ -1523,9 +1516,9 @@ class UsbCamera:
     def _wb_and_flash(self):
         """WB preset and flash mode as they are now, each None on a body that does not tell."""
         state = []
-        for read in (self._current_wb, lambda: self._prop_now("d005")):
+        for code in ("d01e", "d005"):
             try:
-                state.append(read())
+                state.append(self._prop_now(code))
             except (CameraError, ValueError, TypeError, KeyError, AttributeError):
                 state.append(None)
         return state
