@@ -5,6 +5,7 @@ Short version: [CHANGELOG.md](../CHANGELOG.md).
 
 ## Unreleased
 
+- Fix: USB Live View Boost value names: 1 = Off, 2 = On1, 3 = On2 (Off and On1 were swapped, REQ-F24). Seen 2026-12-14 on body 2 on D0E7 (M row) in the manufacturer software; the P/A/S row `d0ea` and the app itself not yet tested on the camera.
 - Tests: browser tests of the page in Chromium at 1280 and 390 px against a simulated server (`tests/ui`, own CI workflow, no camera); found that the Star AF checkbox covers Stop live view at 390 px (REQ-Q08).
 - Fix: at 390 px a tap on "Stop live view" no longer turns Star AF on instead (the hidden checkbox stays inside its button, REQ-F24).
 

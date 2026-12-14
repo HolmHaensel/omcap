@@ -273,7 +273,7 @@ MOVIE_FRAMERATE_NAMES = {"1": "24p", "2": "25p", "3": "30p"}
 # value the camera sets itself (3 with Bracketing On, 2 with Off; OM Capture never writes it, trace round C 2026-11-22;
 # named RC flash Group A there): never written by the app.
 BKT_MAIN = "d0a6"  # Bracketing On (1) / Off (2), the main switch of Shooting Menu 2 (found 2026-11-22 by diff)
-LV_BOOST = "d0ea"  # Live View Boost, Others row: 1 = Off, 2 = On1, 3 = On2 (d0e7-d0e9 for M/Bulb/LiveComp unmapped)
+LV_BOOST = "d0ea"  # Live View Boost, Others row: 1 = Off, 2 = On1, 3 = On2 (M row d0e7: 1 Off, 2 On1 seen 2026-12-14; d0e8/d0e9 not watched; none in the app)
 STACK_FRAMES_WAIT = 6.0  # the 8 frames are on the card ~3.5 s after the release; then decide whether to wait on
 STACK_WAIT = 16.0  # 8 frames (16 files with JPG+ORF) in ~3.5 s, the merged JPG ~13.6 s after the release (2026-11-13)
 FOCUS_BKT_QUIET = 2.5  # plain Focus BKT series: stop waiting once no new file arrives for this long (up to STACK_WAIT)

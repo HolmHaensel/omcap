@@ -251,7 +251,7 @@ class ServerGuards(unittest.TestCase):
         boost_calls = []
         def set_lv_boost(val):
             boost_calls.append(val)
-            return 2 if len(boost_calls) == 1 else 3
+            return 1 if len(boost_calls) == 1 else 3
         cam.set_lv_boost.side_effect = set_lv_boost
         # Off-center star for full-frame scan, then centered sharp star while zoomed
         off_jpg = to_jpeg(make_star_frame(w=240, h=180, sx=180.0, sy=120.0, sigma=2.0, peak=180.0))
@@ -267,7 +267,7 @@ class ServerGuards(unittest.TestCase):
                     break
                 threading.Event().wait(0.01)
 
-        self.assertEqual(boost_calls, [3, 2])  # On2 during Star AF, restored to the value before in finally
+        self.assertEqual(boost_calls, [3, 1])  # On2 during Star AF, restored to the value before in finally
         self.assertEqual(cam.loupe.call_count, 2)  # Zoom AF x10 on, then explicitly off in finally
         _, ratio, lx, ly = cam.loupe.call_args_list[0][0]
         self.assertEqual(ratio, 10)
@@ -306,7 +306,7 @@ class ServerGuards(unittest.TestCase):
         boost_calls = []
         def set_lv_boost(val):
             boost_calls.append(val)
-            return 2 if len(boost_calls) == 1 else 3
+            return 1 if len(boost_calls) == 1 else 3
         cam.set_lv_boost.side_effect = set_lv_boost
         in_run = threading.Event()
         def blocking_run(af_self):
@@ -318,7 +318,7 @@ class ServerGuards(unittest.TestCase):
             server.start_star_af(x=0.5, y=0.5, zoom=True, boost=True)
             self.assertTrue(in_run.wait(1.0))
             server.disconnect()
-        self.assertEqual(boost_calls, [3, 2])
+        self.assertEqual(boost_calls, [3, 1])
         self.assertEqual(cam.loupe.call_args_list[-1][0], (False,))
         cam.close.assert_called_once()
 
