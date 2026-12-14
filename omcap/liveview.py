@@ -178,6 +178,11 @@ class LiveView:
             "sample_seconds": round(seconds, 1),
         }
 
+    def rotation(self):
+        """Degrees for a portrait camera from frame entry 4 (EXIF style: 6 = 90, 8 = 270); REQ-F32."""
+        v = (self.ext or {}).get(4)
+        return {6: 90, 8: -90}.get(v[0], 0) if v else 0
+
     def live_values(self):
         """Camera values for the page while frames arrive (E-M1 layouts), else None.
 

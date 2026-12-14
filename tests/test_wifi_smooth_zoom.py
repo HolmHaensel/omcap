@@ -12,6 +12,7 @@ from tests.web_path import HTML_PATH as HTML
 HAVE_JS = shutil.which("osascript")
 
 STUBS = """
+var lvRot=0,lvRect=function(r){return r},lvPt=function(e){return e},lvEv=function(e){return e}; // portrait helpers, landscape here
 var calls=[],usbZoom=false,z=1,px=0,py=0,drag=null,intervals=0,
   calm={matches:true},setInterval=function(){intervals++;return 7},clearInterval=function(){},
   el=function(){return {style:{},hidden:false,naturalWidth:0,classList:{_s:{},toggle:function(c,on){this._s[c]=on===undefined?!this._s[c]:!!on},

@@ -119,7 +119,13 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #blackout{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:5}
 #blackout.flash{animation:blackout .18s steps(1,end)}
 @keyframes blackout{0%{opacity:1}100%{opacity:0}}
-#viewport{position:relative;overflow:hidden;background:#000;border-radius:var(--r-lg);aspect-ratio:4/3;width:min(100%,calc(74vh * 4 / 3));margin:0 auto;touch-action:none}
+#viewport{position:relative;overflow:hidden;background:#000;border-radius:var(--r-lg);aspect-ratio:4/3;width:min(100%,calc(74vh * var(--lv-ratio,1.3333)));margin:0 auto;touch-action:none}
+/* Portrait camera (REQ-F32): a 3:4 box; the picture layer keeps its landscape layout and is turned as a whole,
+   so grid, AF targets, overlay and zoom turn with it. Chips, level gauge and histogram stay upright. */
+#rotLayer{position:absolute;inset:0}
+#viewport.rot{--lv-ratio:.75;aspect-ratio:3/4}
+#viewport.rot #rotLayer{inset:auto;left:-16.6667%;top:12.5%;width:133.3333%;height:75%;transform:rotate(var(--rot))}
+#viewport.rot #zoomMap{transform:translate(-12.5%,-16.6667%) rotate(var(--rot))}
 #zoomLayer{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
 #levelGauge{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #live,#liveBack,#ovl,#grid,#afGrid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
@@ -376,6 +382,7 @@ dialog h2{margin-top:12px}
 body.single{background:#000;height:100vh;overflow:hidden}
 body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 #single{width:100vw;height:100vh;object-fit:contain;display:block}
+#single.rot{position:fixed;left:50%;top:50%;width:100vh;height:100vw;max-width:none;max-height:none;transform:translate(-50%,-50%) rotate(var(--rot))} /* portrait camera (REQ-F32) */
 /* Touch devices: targets of at least 44 px */
 @media(pointer:coarse){
   button,select,.tog,.lab,input[type=number],input[type=text]{min-height:var(--touch)}
@@ -391,7 +398,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   #app:not([hidden]){display:flex;flex-direction:column;height:100vh}
   main{flex:1;min-height:0;padding-bottom:var(--s3)}
   #liveCol{min-height:0}
-  #viewport{width:min(100%,calc((100vh - 190px) * 4 / 3))}
+  #viewport{width:min(100%,calc((100vh - 190px) * var(--lv-ratio,1.3333)))}
   #panels{max-height:calc(100vh - 92px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
   #panels>[data-id=shutter]{position:sticky;top:0;bottom:0;z-index:5;box-shadow:0 0 0 6px var(--ground)}
 }
@@ -399,7 +406,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
    the shutter block is a bar at the bottom, the panels scroll in between. */
 @media(max-width:1100px){
   #liveCol{position:sticky;top:0;z-index:10;background:var(--ground);padding-bottom:var(--s2)}
-  #viewport{width:min(100%,calc(45vh * 4 / 3))}
+  #viewport{width:min(100%,calc(45vh * var(--lv-ratio,1.3333)))}
   main{padding-bottom:190px}
   #panels>[data-id=shutter]{position:fixed!important;left:0;right:0;bottom:0;z-index:20;border-radius:var(--r-lg) var(--r-lg) 0 0;border-bottom:0;padding:var(--s2) 12px calc(var(--s2) + env(safe-area-inset-bottom,0px));background:var(--surface)}
 }
@@ -440,7 +447,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   #liveCol{grid-column:2;grid-row:1/span 8}
   #panels>[data-id=shutter]{order:-1!important;grid-row:1;position:static!important;border-radius:var(--r-lg)}
   #liveCol{position:static}
-  #viewport{width:min(100%,calc((100vh - 120px) * 4 / 3))}
+  #viewport{width:min(100%,calc((100vh - 120px) * var(--lv-ratio,1.3333)))}
   #props{grid-template-columns:minmax(0,1fr)}
   #props label.wide{grid-column:auto}
   #shutRow{grid-template-columns:minmax(0,1fr)}
@@ -495,7 +502,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 <main>
 <div id="liveCol">
   <div id="viewport">
-    <div id="zoomLayer">
+    <div id="rotLayer"><div id="zoomLayer">
       <img id="liveBack" alt="" hidden draggable="false">
       <img id="live" alt="" draggable="false">
       <img id="ovl" alt="" hidden draggable="false">
@@ -503,7 +510,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <canvas id="afGrid"></canvas>
       <canvas id="aidCv"></canvas>
       <div id="afMark"></div>
-    </div>
+    </div></div>
     <div id="zoomMap" role="button" data-i18n-aria="lv.zoomMap" aria-label="Zoom overview: click or drag to move the zoom frame"><img alt="" draggable="false"><i class="mv"></i><i class="mc"></i></div>
     <div id="blackout" aria-hidden="true"></div>
     <canvas id="levelGauge"></canvas>
@@ -551,6 +558,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       </span></span>
       <span id="lvlInfo" class="mut" data-feat="level"></span>
       <label class="tog" data-feat="focus_tone" data-i18n-title="lv.focusToneHint" title="App tone after a tap focus; the camera beep stays as set in the menu"><input type="checkbox" id="focusTone"> <span data-i18n="lv.focusTone">Focus tone</span></label>
+      <label class="tog" data-i18n-title="lv.rotHint" title="Turn the live view when the camera is held in portrait"><input type="checkbox" id="rotOn" checked> <span data-i18n="lv.rot">Rotate portrait</span></label>
       <label class="tog"><span data-i18n="lv.grid">Displayed Grid</span> <select id="gridType"><option value="" data-i18n="lv.gridOff">Off</option><option value="thirds" data-i18n="lv.gridThirds">Rule of thirds</option><option value="cross" data-i18n="lv.gridCross">Crosshair</option><option value="mesh" data-i18n="lv.gridMesh">Grid</option></select></label>
       <label class="gridAdj" hidden>X <input type="range" id="gridX" min="-50" max="50" value="0"></label>
       <label class="gridAdj" hidden>Y <input type="range" id="gridY" min="-50" max="50" value="0"></label>
@@ -1135,6 +1143,7 @@ const I18N={en:{
   "lv.roll": "Horizon {a}° · Tilt {b}°",
   "lv.delta": "Δ Horizon {a}° · Δ Tilt {b}° to the held angle",
   "lv.loupeTitle": "The camera's own magnified live view (USB only; Zoom frame AF/zoom AF in the manual). Click = focus, drag = move, wheel or pinch = zoom smoothly; at rest it snaps to the camera's ratios and turns sharp. Starts at the AF target. No AF with Four Thirds lenses while zoomed (manual p.56).",
+  "lv.rot": "Rotate portrait", "lv.rotHint": "Turn the live view when the camera is held in portrait",
   "lv.zoomUsbGroup": "Zoom (camera Zoom AF)", "lv.loupeLabel": "Zoom AF ×{n}", "lv.loupeMove": "Move the zoom frame", "lv.zoomMap": "Zoom overview: click or drag to move the zoom frame",
   "lv.pzGroup": "Electric Zoom (power zoom lens)",
   "lv.pzTitle": "Electric Zoom for power zoom lenses (Wi-Fi only, e.g. M.Zuiko EZ). Hold W − / T + to zoom, release to stop; W| / |T drives to the wide or tele end. Needs a power zoom lens; with other zoom lenses nothing may happen.",
@@ -1565,7 +1574,7 @@ function autoLvLabel(size){
 function idealMobileLvSize(){
   // at most 800×600: a phone screen with 3× pixels asked for 1280×960, which the camera sends over Wi-Fi at only
   // about 8 fps, and stepping down took half a minute (user 2026-11-15); 800×600 gives about 21 fps, 640×480 30 fps
-  const px=Math.min(800,Math.max(640,Math.ceil($('#viewport').clientWidth*(devicePixelRatio||1))));
+  const px=Math.min(800,Math.max(640,Math.ceil($('#viewport')[lvRot?'clientHeight':'clientWidth']*(devicePixelRatio||1))));
   return AUTO_LV_SIZES.find(s=>parseInt(s,10)>=px)||AUTO_LV_SIZES.at(-1);
 }
 function prepareAutoLiveSize(){
@@ -1696,6 +1705,7 @@ async function tick(){
   $('#half').classList.toggle('on',st.stage>=1); $('#half').setAttribute('aria-pressed',st.stage>=1?'true':'false');
   $('#empty').hidden=st.live;
   if(st.live&&!wzLivePrev&&!usbZoom) wzSizeSoon(); wzLivePrev=!!st.live; // live view (re)started: check the zoomed size again (REQ-F55)
+  if(!st.live&&lvRotCam) lvRotate(0);
   $('#live').style.visibility=st.live?'':'hidden'; // live view off: dark picture area, not the last frame
   $('#lvStart').hidden=st.live||!canWrite; $('#lvStop').hidden=!st.live;
   renderStrip();
@@ -3658,6 +3668,20 @@ async function local(){
 /* Live image: zoom, pan, touch AF */
 let z=1,px=0,py=0,drag=null;
 const vp=$('#viewport'),layer=$('#zoomLayer');
+/* Portrait (REQ-F32): all picture maths stay in the unturned picture. lvPt / lvRect turn a screen point or box
+   back by lvRot around the centre of `el`; lvEv does it for a pointer or wheel event. */
+let lvRot=0, lvRotCam=0; // degrees shown, degrees the camera reports
+function lvPt(e,el=vp){
+  if(!lvRot) return {clientX:e.clientX,clientY:e.clientY};
+  const r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,s=lvRot/90;
+  return {clientX:cx+s*(e.clientY-cy),clientY:cy-s*(e.clientX-cx)};
+}
+function lvRect(r,el=vp){
+  if(!lvRot) return r;
+  const a=lvPt({clientX:r.left,clientY:r.top},el),b=lvPt({clientX:r.left+r.width,clientY:r.top+r.height},el);
+  return {left:Math.min(a.clientX,b.clientX),top:Math.min(a.clientY,b.clientY),width:Math.abs(a.clientX-b.clientX),height:Math.abs(a.clientY-b.clientY)};
+}
+const lvEv=(e,el=vp)=>lvRot?{...lvPt(e,el),pointerId:e.pointerId,deltaY:e.deltaY,deltaMode:e.deltaMode,target:e.target}:e;
 // Wi-Fi screen zoom (REQ-F55): the live view is at most 1280x960, so beyond 4x it only gets blurrier
 const WZ_MAX=4,WZ_TAP_PX=4,WZ_MAP_MS=600;
 // Wi-Fi, any size choice: while the zoom rests above WZ_SHARP_Z the live view gets a bigger size (4x of 640 px leaves 160 px), REQ-F55
@@ -3699,7 +3723,7 @@ async function wzSizeCheck(){
   wzSizeSoon(holding?wzFocusUntil-Date.now()+50:WZ_REST_MS); // the zoom may have moved meanwhile, or the hold ends
 }
 function applyZoom(anim){
-  const r=vp.getBoundingClientRect();
+  const r=lvRect(vp.getBoundingClientRect());
   px=Math.min(0,Math.max(r.width*(1-z),px)); py=Math.min(0,Math.max(r.height*(1-z),py));
   layer.style.transition=anim&&!calm.matches?'transform 120ms ease-out':'none'; // only a button or map click glides, never a gesture
   layer.style.transform=`translate(${px}px,${py}px) scale(${z})`;
@@ -3742,12 +3766,13 @@ function setZoom(n,cx,cy,anim){
   wzSet(zZoomAt(zPic(wzView(),fx,fy),n,fx,fy),anim);
 }
 document.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>setZoom(+b.dataset.z,undefined,undefined,true));
-vp.addEventListener('wheel',e=>{e.preventDefault();
+vp.addEventListener('wheel',ev=>{ev.preventDefault(); const e=lvEv(ev);
   if(usbZoom){loupeWheel(e);return}
   wzAt(e.clientX,e.clientY,zWheelScale(z,e.deltaY,e.deltaMode,WZ_MAX))},{passive:false});
-vp.onpointerdown=e=>{
-  if(e.target.closest('#lastShot')) return; // own click (single-frame view); pointer capture would turn it into an AF tap
-  e.preventDefault(); // no native image drag
+vp.onpointerdown=ev=>{
+  if(ev.target.closest('#lastShot')) return; // own click (single-frame view); pointer capture would turn it into an AF tap
+  ev.preventDefault(); // no native image drag
+  const e=lvEv(ev);
   if(usbZoom&&!zBlock){loupeDown(e);return}
   wzPtr.set(e.pointerId,{x:e.clientX,y:e.clientY}); vp.setPointerCapture(e.pointerId); zMeasure();
   if(wzPtr.size===1){drag={x:e.clientX,y:e.clientY,px,py,moved:false}}
@@ -3755,7 +3780,7 @@ vp.onpointerdown=e=>{
     drag=null; const [a,b]=[...wzPtr.values()],r=zBox();
     wzPinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,s:z,p:zPic(wzView(),((a.x+b.x)/2-r.left)/r.width,((a.y+b.y)/2-r.top)/r.height)};
   }};
-vp.onpointermove=e=>{if(usbZoom&&!zBlock){loupeMoveEv(e);return}
+vp.onpointermove=ev=>{const e=lvEv(ev); if(usbZoom&&!zBlock){loupeMoveEv(e);return}
   const q=wzPtr.get(e.pointerId); if(q){q.x=e.clientX;q.y=e.clientY}
   if(wzPtr.size>=2&&wzPinch){
     const [a,b]=[...wzPtr.values()],r=zBox(),s2=Math.min(WZ_MAX,Math.max(1,wzPinch.s*Math.hypot(a.x-b.x,a.y-b.y)/wzPinch.d));
@@ -3768,14 +3793,14 @@ function wzEnd(e){
   const pinched=!!wzPinch; wzPtr.delete(e.pointerId); if(wzPtr.size<2) wzPinch=null;
   if(pinched&&wzPtr.size===1){const [q]=wzPtr.values(); drag={x:q.x,y:q.y,px,py,moved:true}} // one finger stays: it goes on panning, no tap
  if(!wzPtr.size) vp.classList.remove('grabbing')}
-vp.onpointerup=e=>{
+vp.onpointerup=ev=>{const e=lvEv(ev);
   if(loupePtrEnd(e)) return;
   const d=drag;drag=null;
   wzEnd(e);
   if(!d||d.moved||!st.live||loupeOn) return; // magnified view (busy camera): no AF target click
   pickField(e);
 };
-vp.onpointercancel=e=>{if(!loupePtrEnd(e,true)){drag=null;wzEnd(e)}};
+vp.onpointercancel=ev=>{const e=lvEv(ev); if(!loupePtrEnd(e,true)){drag=null;wzEnd(e)}};
 /* Zoom AF over USB (REQ-F53, REQ-F54): the camera's own magnified live view replaces the app's screen zoom.
    1x = off, x3-x14 = Zoom AF (E-M1 manual p.56); no Wi-Fi command, there the 1x/2x/4x screen zoom stays.
    Smooth zoom: the camera cannot report its frame, so the page tracks the view V itself. While the camera zoom is
@@ -3875,7 +3900,7 @@ let zCamShows=false;         // frames are the camera's crop (sharp render) or t
 let zWant={on:false,ratio:5,x:.5,y:.5},zSent={on:false,ratio:5,x:.5,y:.5}; // camera state wanted / last confirmed by the server
 let zLastCropSig=null,zCurSig=null,zNormRej=0,zSwitchAt=-1e9,zNormImg=null,zNormSig=null,zNormFor=null,zPend=null,zWatch=0,zRevAtSend=0,recBusy=false,restT=0,lastNormal=null,backSrc=null,backUrl='',fadeUntil=0;
 let zBackTried=false,zBackOffDone=false,zBackWant=null,zBackT=0,zBoxC=null,zRaf=0,zUiKey='',zAnchor=null,mapSrc=null,mapUrl='',mapAt=0; // zAnchor: picture point under the pointer for a wheel/pinch gesture // viewport size cached (no layout read per pointer event); one render per animation frame
-function zMeasure(){const r=vp.getBoundingClientRect();zBoxC={width:r.width,height:r.height,left:r.left,top:r.top};return zBoxC}
+function zMeasure(){const r=lvRect(vp.getBoundingClientRect());zBoxC={width:r.width,height:r.height,left:r.left,top:r.top};return zBoxC}
 const zBox=()=>zBoxC||zMeasure();
 function zKeep(){if(zCamShows&&!lastNormal) Object.assign(V,zCoverClamp(zCam,V))} // last fallback: no normal frame seen yet
 function zSchedule(){zKeep(); if(!zRaf)zRaf=requestAnimationFrame(()=>{zRaf=0;zRender()})}
@@ -4188,7 +4213,7 @@ function loupeUp(e,cancel){
 // Overview map: a click moves the view there (glide), a drag moves it live like a drag in the picture; one commit at rest
 const zMap=$('#zoomMap'); let zMapId=null;
 function zMapMove(e,anim){
-  Object.assign(V,zMapTo(e.clientX,e.clientY,zMap.getBoundingClientRect(),V.s)); zKeep();
+  const p=lvPt(e,zMap); Object.assign(V,zMapTo(p.clientX,p.clientY,lvRect(zMap.getBoundingClientRect(),zMap),V.s)); zKeep();
   if(anim) zRender(!calm.matches); else zSchedule();
 }
 zMap.onpointerdown=e=>{
@@ -4201,11 +4226,13 @@ zMap.onpointermove=e=>{e.stopPropagation(); if(!usbZoom){if(e.pointerId===wzMapI
 const zMapEnd=e=>{e.stopPropagation(); if(!usbZoom){if(e.pointerId===wzMapId) wzMapId=null; return} if(e.pointerId!==zMapId) return; zMapId=null; loupeRest(LOUPE_REST_MS)};
 zMap.onpointerup=zMap.onpointercancel=zMapEnd;
 // Wi-Fi: a click or drag in the map moves the view (same mapping as over USB)
-function wzMapMove(e,anim){wzSet(Object.assign({s:z},zMapTo(e.clientX,e.clientY,zMap.getBoundingClientRect(),z)),anim)}
+function wzMapMove(e,anim){const p=lvPt(e,zMap); wzSet(Object.assign({s:z},zMapTo(p.clientX,p.clientY,lvRect(zMap.getBoundingClientRect(),zMap),z)),anim)}
 document.querySelectorAll('[data-lz]').forEach(b=>b.onclick=()=>loupeZoom(+b.dataset.lz));
 // Arrow buttons: one 0x9488 step each, the tracked centre follows by the estimated step (not camera-measured)
 document.querySelectorAll('[data-lm]').forEach(b=>b.onclick=async()=>{
-  const dir=b.dataset.lm,dx=(dir==='left'?-1:dir==='right'?1:0)*LOUPE_ARROW_PX/1024,dy=(dir==='up'?-1:dir==='down'?1:0)*LOUPE_ARROW_PX/768;
+  let dir=b.dataset.lm;
+  if(lvRot){const ring=['up','right','down','left'];dir=ring[(ring.indexOf(dir)+(lvRot>0?3:1))%4]} // the button means the screen direction
+  const dx=(dir==='left'?-1:dir==='right'?1:0)*LOUPE_ARROW_PX/1024,dy=(dir==='up'?-1:dir==='down'?1:0)*LOUPE_ARROW_PX/768;
   const live=zSent.on&&zWant.on; // camera not zoomed (or about to change): only the view moves, the next commit sends it
   if(live&&!await act(tr('msg.loupeMove'),'/api/loupe',{move:dir,client:zId})) return;
   V.cx=zClampCam(V.cx+dx,V.s); V.cy=zClampCam(V.cy+dy,V.s);
@@ -4351,7 +4378,7 @@ function showAf(){
 function pickField(e){
   if(isStarLocked()) return;
   if(isStarActive()){
-    const b=layer.getBoundingClientRect();
+    const b=lvRect(layer.getBoundingClientRect());
     if(b.width>0&&b.height>0){
       starPt={x:Math.max(.05,Math.min(.95,(e.clientX-b.left)/b.width)),y:Math.max(.05,Math.min(.95,(e.clientY-b.top)/b.height))};
       starBestHfr=null; $('#starBest').textContent=''; starAidReset(); aidTick();
@@ -4361,7 +4388,7 @@ function pickField(e){
     return;
   }
   if(curFm()==='1'||!af||!canWrite) return;
-  const b=layer.getBoundingClientRect(),a=af.area;
+  const b=lvRect(layer.getBoundingClientRect()),a=af.area;
   const x=((e.clientX-b.left)/b.width*a.w-a.x0)/(a.x1-a.x0), y=((e.clientY-b.top)/b.height*a.h-a.y0)/(a.y1-a.y0);
   if(x<0||x>=1||y<0||y>=1){msg(tr('msg.outsideAf'),true);return}
   const field=Math.floor(y*9)*9+Math.floor(x*9)+1;
@@ -4380,7 +4407,7 @@ function focusChipUpdate(){
 }
 function drawAf(){
   focusChipUpdate();
-  const c=$('#afGrid'),b=vp.getBoundingClientRect(),d=devicePixelRatio||1;
+  const c=$('#afGrid'),b=lvRect(vp.getBoundingClientRect()),d=devicePixelRatio||1;
   if(c.width!==Math.round(b.width*d)||c.height!==Math.round(b.height*d)){c.width=Math.round(b.width*d);c.height=Math.round(b.height*d)}
   const g=c.getContext('2d'); g.clearRect(0,0,c.width,c.height);
   if(isStarActive()||curFm()==='1') return; // no grid and no AF box while Star AF is on and in MF (user 2026-11-23)
@@ -4436,7 +4463,7 @@ $('#afShow').onchange=drawAf;
 
 /* Grid */
 function drawGrid(){
-  const c=$('#grid'),r=vp.getBoundingClientRect(),d=devicePixelRatio||1;
+  const c=$('#grid'),r=lvRect(vp.getBoundingClientRect()),d=devicePixelRatio||1;
   c.width=r.width*d; c.height=r.height*d;
   const g=c.getContext('2d'),W=c.width,H=c.height,t=$('#gridType').value;
   document.querySelectorAll('.gridAdj').forEach(e=>e.hidden=!t);
@@ -4777,7 +4804,19 @@ AID_IDS.filter(i=>i!=='lvlOn').concat('aidPeakCol').forEach(i=>$('#'+i).onchange
 setInterval(aidTick,250); // 4 frames/s are enough and keep the CPU low
 // Level gauge (USB, PTP backend): own poll, faster than tick(), only while it is shown (REQ-F23)
 setInterval(()=>{if(features.has('level')&&st&&st.live&&$('#lvlOn').checked)pollLevel()},150);
-new ResizeObserver(()=>{zMeasure();drawGrid();usbZoom?zRender():applyZoom();drawAf();drawLevel()}).observe(vp);
+function lvRedraw(){zMeasure();drawGrid();usbZoom?zRender():applyZoom();drawAf();drawLevel()}
+new ResizeObserver(lvRedraw).observe(vp);
+function lvRotate(deg){ // deg: what the camera reports with the frame just shown (REQ-F32)
+  lvRotCam=deg; const d=$('#rotOn').checked?deg:0;
+  if(d===lvRot) return;
+  const v=usbZoom?null:wzView(); // Wi-Fi screen zoom: keep the same part of the picture
+  lvRot=d; vp.classList.toggle('rot',!!d); vp.style.setProperty('--rot',d+'deg'); zMeasure();
+  if(v) wzSet(v);
+  lvRedraw();
+}
+const rotPref=()=>{try{return localStorage.getItem('omcap.rot')!=='0'}catch{return true}};
+$('#rotOn').checked=rotPref();
+$('#rotOn').onchange=()=>{try{localStorage.setItem('omcap.rot',$('#rotOn').checked?'1':'0')}catch{} lvRotate(lvRotCam)};
 /* Turning the phone: iOS Safari can keep a page zoom from before, so the page looks as if it did not turn.
    Briefly limiting the scale resets it; the layout itself follows the CSS for portrait/landscape. */
 const VP_META=document.querySelector('meta[name=viewport]'), VP0=VP_META.content; // read once: two quick turns must not keep the limit
@@ -5050,6 +5089,9 @@ function startLiveLoop(img=$('#live')){
         try{await next.decode()}catch{URL.revokeObjectURL(url);continue} // bad frame: skip it
         if(g!==lvGen){URL.revokeObjectURL(url);break}
         if(img.id==='live'&&!loupeOnFrame(info,blob,next)){URL.revokeObjectURL(url);continue} // Zoom AF: which camera state this frame shows (REQ-F54)
+        const rot=+r.headers.get('X-Rotate')||0;
+        if(img.id==='live') lvRotate(rot);
+        else if(!document.body.classList.contains('webcam')){img.classList.toggle('rot',!!rot&&rotPref()); img.style.setProperty('--rot',rot+'deg')} // second monitor; OBS keeps the landscape frame
         const old=img.src; img.src=url; if(old.startsWith('blob:')) URL.revokeObjectURL(old); // also the last one of an earlier loop
         lvShown.push(performance.now()); if(lvShown.length>90) lvShown.shift(); // frames shown, for the fps in the status line
       }catch{await sleep(1000)} // body lost (server restarting or gone); the next request is already on its way

@@ -523,6 +523,7 @@ class CommandPath(unittest.TestCase):
     """Runs the page's real zoom state code (loupeCommit, loupeHold, loupeReconcile, loupeSync) with a stubbed api."""
 
     STUBS = """
+    var lvRot=0,lvRect=function(r){return r},lvPt=function(e){return e},lvEv=function(e){return e}; // portrait helpers, landscape here
     var canWrite=true,st={live:true},URL={createObjectURL:function(){return 'u'},revokeObjectURL:function(){}},calls=[],msgs=[],mode='ok',rev=0,z,px,py,usbZoom=true,loupeOn,tr=function(){return ''},nowT=0,performance={now:function(){return nowT}};
     var el=function(){return {style:{},hidden:false,textContent:'',classList:{toggle:function(){},add:function(){},remove:function(){}},setAttribute:function(){},querySelector:function(){return el()}}};
     var vp=el(),layer=el(),els={},Q=function(s){return els[s]||(els[s]=el())},document={querySelectorAll:function(){return []}},calm={matches:true};

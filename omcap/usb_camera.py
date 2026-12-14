@@ -437,9 +437,12 @@ def free_kbytes(infos):
 class UsbLive:
     """Same interface as liveview.LiveView, images arrive over USB."""
 
+    rot = 0  # degrees the page turns the picture (class default: stand-ins built without __init__)
+
     def __init__(self, camera):
         self.camera = camera
         self.frame = None
+        self.rot = 0         # degrees the page turns the picture for a portrait camera (REQ-F32)
         self.stamp = (0, 0)  # (zoom revision, zoom on) of the camera when `frame` was fetched (REQ-F54)
         self.seq = 0
         self.last_frame = None
@@ -460,6 +463,7 @@ class UsbLive:
 
     def start(self):
         self.stop()
+        self.rot = 0
         self.last_frame = time.monotonic()
         self.camera.last_press = time.monotonic()  # the camera also sends 0xC003/3 when live view starts
         self._run = True
@@ -508,6 +512,7 @@ class UsbLive:
                 time.sleep(0.3)
                 continue
             failures, self._backoff, self.camera.gone = 0, 0.0, False
+            self.rot = getattr(self.camera, "live_rotation", lambda: 0)()
             with self.cond:
                 self.frame, self.stamp = data, stamp
                 self.seq += 1
@@ -551,6 +556,9 @@ class UsbLive:
         self._retry_at = time.monotonic() + self._backoff
         return True
 
+    def rotation(self):
+        return self.rot
+
     def wait_frame(self, last_seq, timeout=3.0):
         """(seq, frame, stamp): stamp = (zoom revision, zoom on) of the camera when that frame was fetched."""
         with self.cond:
@@ -578,6 +586,11 @@ class UsbCamera:
     _focal_unsupported = False
     FOCAL_POLL_S = 1.5   # minimum interval between d04a 0x1015 reads (never slow the live view loop)
     last_press = 0.0  # time of the last shutter command or written setting (see __init__)
+    _rot, _rot_at = 0, -1e9
+    ROT_POLL_S = 0.3
+    # d057 in live view (read on the E-M1 2026-12-14): 1 landscape, 4 shutter button up, 2 shutter button down.
+    # The frames stay unrotated, so the page has to turn them by these degrees (clockwise).
+    ROTATIONS = {4: -90, 2: 90}
     saf_shot = False  # S-AF during the running shot: no focus means no release
     _fast_note = ""  # what the last fast picture attempt did (shown in the shot log line)
     on_direct_file = None  # (class default: objects built without __init__)
@@ -1333,6 +1346,20 @@ class UsbCamera:
             if self._focal_fails >= 3:
                 self._focal_unsupported = True
             return self._last_focal
+
+    def live_rotation(self):
+        """Degrees for a portrait camera (-90, 90, else 0); throttled like live_focal, own PTP backend only."""
+        c = getattr(self, "_c", None)
+        if c is None or not hasattr(c, "get_prop_value") or self.hold or self.shooting or self.gone or self.stage:
+            return self._rot
+        now_t = time.monotonic()
+        if now_t - self._rot_at >= self.ROT_POLL_S:
+            self._rot_at = now_t
+            try:
+                self._rot = self.ROTATIONS.get(int(self._call(c.get_prop_value, 0xD057)), 0)
+            except CameraError:
+                pass  # keep the last one
+        return self._rot
 
     def _list(self, fn, folder):
         names = self._call(fn, folder)
