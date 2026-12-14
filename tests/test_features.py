@@ -17,6 +17,7 @@ PARITY = {
     "poweroff": (False, True),     # Wi-Fi turn-off CGI
     "focus_tone": (False, True),   # tone after Wi-Fi tap AF
     "power_zoom": (False, True),   # Wi-Fi exec_takemisc ctrlzoom; E-M1 I has no USB 0x948D OpticalZoomDrive (REQ-F22)
+    "rotate": (False, True),       # portrait live view (REQ-F32); USB adds it for the own PTP layer (reads d057)
 }
 
 
