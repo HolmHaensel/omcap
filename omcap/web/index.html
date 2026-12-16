@@ -126,6 +126,12 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #viewport.rot{--lv-ratio:.75;aspect-ratio:3/4}
 #viewport.rot #rotLayer{inset:auto;left:-16.6667%;top:12.5%;width:133.3333%;height:75%;transform:rotate(var(--rot))}
 #viewport.rot #zoomMap{transform:translate(-12.5%,-16.6667%) rotate(var(--rot))}
+/* The change itself is shown: the picture swings from the old position into the new one, a chip names it */
+#rotChip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;height:44px;padding:0 18px;border-radius:22px;background:var(--overlay);border:1px solid var(--accent-line);color:var(--accent);font-weight:600;white-space:nowrap;pointer-events:none;z-index:4}
+#rotChip[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){#rotLayer.turn{animation:lvturn .5s ease-out} #rotChip svg{animation:lvspin .6s ease-out}}
+@keyframes lvturn{from{rotate:var(--turn);scale:.75}to{rotate:0deg;scale:1}}
+@keyframes lvspin{from{rotate:-180deg}to{rotate:0deg}}
 #viewport.rot #valStrip{flex-wrap:wrap;align-content:flex-end;height:auto;gap:0 10px;padding:4px 10px;font-size:13px} /* narrow box: values wrap, none cut off */
 #viewport.rot #valStrip .sz{display:none}
 #zoomLayer{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
@@ -519,6 +525,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <canvas id="histCv" width="160" height="70" hidden></canvas>
     <div id="recChip" hidden><span class="dot"></span><span id="recText"></span></div>
     <div id="dropChip" hidden></div>
+    <div id="rotChip" role="status" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg><span id="rotChipText"></span></div>
     <div id="focusChip" hidden><span class="dot"></span><span id="focusChipText"></span></div>
     <div id="levelChip" hidden><span class="dot"></span><span id="levelChipText"></span></div>
     <div id="valStrip" hidden></div>
@@ -1145,7 +1152,7 @@ const I18N={en:{
   "lv.roll": "Horizon {a}° · Tilt {b}°",
   "lv.delta": "Δ Horizon {a}° · Δ Tilt {b}° to the held angle",
   "lv.loupeTitle": "The camera's own magnified live view (USB only; Zoom frame AF/zoom AF in the manual). Click = focus, drag = move, wheel or pinch = zoom smoothly; at rest it snaps to the camera's ratios and turns sharp. Starts at the AF target. No AF with Four Thirds lenses while zoomed (manual p.56).",
-  "lv.rot": "Rotate portrait", "lv.rotHint": "Turn the live view when the camera is held in portrait",
+  "lv.rot": "Rotate portrait", "lv.rotPortrait": "Portrait view", "lv.rotLandscape": "Landscape view", "lv.rotHint": "Turn the live view when the camera is held in portrait",
   "lv.zoomUsbGroup": "Zoom (camera Zoom AF)", "lv.loupeLabel": "Zoom AF ×{n}", "lv.loupeMove": "Move the zoom frame", "lv.zoomMap": "Zoom overview: click or drag to move the zoom frame",
   "lv.pzGroup": "Electric Zoom (power zoom lens)",
   "lv.pzTitle": "Electric Zoom for power zoom lenses (Wi-Fi only, e.g. M.Zuiko EZ). Hold W − / T + to zoom, release to stop; W| / |T drives to the wide or tele end. Needs a power zoom lens; with other zoom lenses nothing may happen.",
@@ -4812,10 +4819,20 @@ function lvRotate(deg){ // deg: what the camera reports with the frame just show
   lvRotCam=deg; const d=$('#rotOn').checked?deg:0;
   if(d===lvRot) return;
   if(wzPtr.size||lPtr.size||zMapId!==null||wzMapId!==null) return; // not mid-gesture: a later frame turns it
+  const turn=lvRot-d;
   const v=usbZoom?null:wzView(); // Wi-Fi screen zoom: keep the same part of the picture
   lvRot=d; vp.classList.toggle('rot',!!d); vp.style.setProperty('--rot',d+'deg'); zMeasure();
   if(v) wzSet(v);
   lvRedraw();
+  if(st.live) lvTurnShow(turn); // not when live view just ended
+}
+let rotChipT=null;
+function lvTurnShow(turn){ // turn: degrees from the old picture position to the new one
+  const l=$('#rotLayer'),c=$('#rotChip');
+  l.classList.remove('turn'); c.hidden=true; void l.offsetWidth; // restart both animations
+  l.style.setProperty('--turn',turn+'deg'); l.classList.add('turn');
+  $('#rotChipText').textContent=tr(lvRot?'lv.rotPortrait':'lv.rotLandscape'); c.hidden=false;
+  clearTimeout(rotChipT); rotChipT=setTimeout(()=>{c.hidden=true;l.classList.remove('turn')},1800);
 }
 const rotPref=()=>{try{return localStorage.getItem('omcap.rot')!=='0'}catch{return true}};
 $('#rotOn').checked=rotPref();
