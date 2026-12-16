@@ -6,7 +6,7 @@ a smoothed percentage via a piecewise 2S Li-ion discharge curve.
 
 Smoothing algorithm (median of 5 samples, exponential moving average, and 1 %
 hysteresis on the displayed integer) follows fenykl's main_batt.c
-(research/fenykl/sdk/projects/main/main_batt.c, MIT licence).
+(https://github.com/atx/fenykl, sdk/projects/main/main_batt.c, MIT licence).
 
 Calibration (body 2, 4 multimeter rest points, 2026-12-16):
   V ~= d0de * 0.002445  (zero offset)

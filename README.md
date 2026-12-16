@@ -130,6 +130,7 @@ Camera test reports, bug reports, ideas, translations and code are welcome. See
 ## Credits
 
 - **Windows support and first E-M1 Mark II findings:** [bobczan](https://github.com/bobczan) ([pull request #6](https://github.com/HolmHaensel/omcap/pull/6)): Windows USB through the own PTP layer and libusb, Windows start and OM Workspace paths, the E-M1 Mark II Wi-Fi and USB findings (property table only in shooting mode, card capacity sentinel, extra data behind live view pictures). His tests ran on an E-M1 Mark II under Windows; we have not tested Windows or the Mark II ourselves, and adapted parts of the code after review.
+- **Battery smoothing:** the median, moving-average and hysteresis steps in `omcap/battery.py` follow `main_batt.c` from [atx/fenykl](https://github.com/atx/fenykl) (MIT licence), re-written in Python.
 
 ## License
 
