@@ -3,10 +3,10 @@
 What changed for you in each version. ✅ tested on the camera · 🟡 not tested on the camera yet (offline or browser only).
 Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-log.md).
 
-## Unreleased
+## 0.11.0 – 2026-12-16
 
 ### Added
-- **USB battery icon & percent:** compact battery icon in the top bar (fill level; neutral ≥ 20 %, orange 10–20 %, red < 10 %), with smoothed % and voltage in the tooltip on bodies that expose voltage over USB (2S Li-ion curve, median-5 + EMA + 1 % hysteresis after `fenykl` `main_batt.c`, MIT licence); stock firmware shows coarse icon only, Wi-Fi unchanged. 🟡 (REQ-F19)
+- **USB battery icon & percent:** compact battery icon in the top bar (fill level; neutral ≥ 20 %, orange 10–20 %, red < 10 %), with smoothed % and voltage in the tooltip on bodies that expose voltage over USB (2S Li-ion curve, median-5 + EMA + 1 % hysteresis after `fenykl` `main_batt.c`, MIT licence); stock firmware shows coarse icon only; over Wi-Fi the camera reports no battery, so no icon. Percent needs the optional [em1-fwmod](https://github.com/HolmHaensel/em1-fwmod) patch `usb-d0de-vbat`. ✅ on two E-M1 Mark I bodies, patched and stock, including a shot without a card (REQ-F19)
 - **USB white balance:** CWB temperature, A–B and G–M compensation (AUTO, 5300K, 7500K, 5500K Flash, One-touch 4; other presets read-only), Keep Warm Color. ✅ with AUTO and CWB (REQ-F10)
 - **USB flash:** Red-eye reduction and Manual mode, flash intensity control, manual flash level. ✅ (REQ-F10)
 - **Portrait live view:** the picture turns with the camera, with AF targets, grid and zoom; off with "Rotate portrait". The change swings in and is named. Also in the second monitor window, not in the webcam view. ✅ over USB; swing and name, Wi-Fi 🟡 (REQ-F32)
