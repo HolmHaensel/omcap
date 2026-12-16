@@ -322,7 +322,7 @@ STACK_FRAMES_WAIT = 6.0  # the 8 frames are on the card ~3.5 s after the release
 STACK_WAIT = 16.0  # 8 frames (16 files with JPG+ORF) in ~3.5 s, the merged JPG ~13.6 s after the release (2026-11-13)
 FOCUS_BKT_QUIET = 2.5  # plain Focus BKT series: stop waiting once no new file arrives for this long (up to STACK_WAIT)
 
-# Colour rings over USB on the modded E-M1 4.6 firmware (REQ-F74; stock firmware uses d0b3..d0b5 for PixelSet2..4
+# Colour rings over USB on bodies that offer them (REQ-F74; a stock E-M1 4.6 uses d0b3..d0b5 for PixelSet2..4
 # with enum [1]/[1,2]/[3], so the app checks the exact descriptor form and values before offering or writing them):
 #   d0b4  Color Creator hue, Range 0..29 step 1 (no firmware clamp -> clamp in the app)
 #   d0b5  Color Creator saturation, Enum 65532..65535, 0..3 (= -4..+3; write the enum value, not the index)
@@ -592,9 +592,9 @@ class UsbCamera:
     _mode = None  # (d006, writable flags) seen by the last change poll
     live = None  # UsbLive (class default: objects built without __init__)
     _poll_failed = 0  # change polls failed in a row (3: back to the event check and session rebuild)
-    _cc_ok = None  # per-session cache for modded Color Creator descriptors (d0b4/d0b5); None = unchecked
+    _cc_ok = None  # per-session cache for the Color Creator descriptors (d0b4/d0b5); None = unchecked
     _cc_fails = _pc_fails = 0  # failed descriptor checks in this session
-    _pc_ok = None  # per-session cache for modded Partial Color descriptor (d0b3); None = unchecked
+    _pc_ok = None  # per-session cache for the Partial Color descriptor (d0b3); None = unchecked
 
     # setting named as over Wi-Fi -> gphoto name, display names from the choice values
     PROPS = {
@@ -1053,7 +1053,7 @@ class UsbCamera:
                 }
             except CameraError as e:
                 print("USB movie frame rate read failed (%s): %s" % (slot_code, e), flush=True)
-        # Modded firmware colour rings (REQ-F74): dyn flag is 0, so re-read live via GetDevicePropValue (0x1015).
+        # USB colour rings (REQ-F74): dyn flag is 0, so re-read live via GetDevicePropValue (0x1015).
         if self._has_color_creator():
             out["colorcreatorhue"] = {
                 "value": str(clamp_cc_hue(self._prop_now(CC_HUE_CODE))),
