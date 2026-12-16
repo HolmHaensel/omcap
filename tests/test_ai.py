@@ -1,5 +1,6 @@
 """Offline tests for REQ-F58 AI Denoise (E-M1 ISO profile + DRUNet ONNX) & Upscaler + MCP (AI & HSL)."""
 import base64
+import hashlib
 import http.client
 import io
 import json
@@ -7,11 +8,18 @@ import os
 import struct
 import tempfile
 import threading
+import time
 import unittest
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from unittest import mock
 
-import numpy as np
+try:
+    import numpy as np
+    HAVE_NUMPY = True
+except ImportError:
+    np = None
+    HAVE_NUMPY = False
 
 try:
     from PIL import Image
@@ -20,8 +28,12 @@ except ImportError:
     Image = None
     HAVE_PIL = False
 
-from omcap import ai, exif, mcp_server, server
-from tests.web_path import HTML_PATH
+from omcap import ai_models, exif, mcp_server, server
+if HAVE_NUMPY:
+    from omcap import ai
+else:
+    ai = None
+from tests.helpers import HTML_PATH
 
 
 class _FakeMcpClient:
@@ -40,6 +52,7 @@ class _FakeMcpClient:
         return self.post_res.get(path, {"ok": True})
 
 
+@unittest.skipUnless(HAVE_NUMPY, "requires numpy")
 class TestAiCore(unittest.TestCase):
     def test_output_cap_allows_2x_of_full_em1_raw(self):
         # camera-tested 2026-12-03: 4640x3472 RAW x2 = 64.4 MP must not be refused
@@ -135,6 +148,7 @@ class TestAiCore(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_PIL, "needs Pillow")
+@unittest.skipUnless(HAVE_NUMPY, "requires numpy")
 class TestAiServer(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -305,6 +319,7 @@ class TestAiAndHslMcp(unittest.TestCase):
         self.assertNotIn("ai.cropNeedsFile", html)  # key went away with the old aiFitSync
 
 
+@unittest.skipUnless(HAVE_NUMPY, "requires numpy")
 class PreviewWithoutAi(unittest.TestCase):
     def test_preview_without_denoise_or_upscale_returns_plain_resized_picture(self):
         # the viewer asks for this as the RAW "Before" side (same neutral development as After)
@@ -315,6 +330,7 @@ class PreviewWithoutAi(unittest.TestCase):
         self.assertAlmostEqual(np.asarray(im, dtype=np.float32).mean() / 255.0, 0.25, delta=0.02)
 
 
+@unittest.skipUnless(HAVE_NUMPY, "requires numpy")
 class CropPreview(unittest.TestCase):
     def test_crop_preview_is_100_percent_centre_and_scaled(self):
         big = np.zeros((1000, 1200, 3), dtype=np.float32)
@@ -334,12 +350,107 @@ class CropPreview(unittest.TestCase):
         self.assertGreater(np.asarray(Image.open(io.BytesIO(before1)))[180, 240].mean(), 200)
 
 
+@unittest.skipUnless(HAVE_NUMPY, "requires numpy")
 class OutputCap(unittest.TestCase):
     def test_4x_of_big_picture_is_refused(self):
         big = np.zeros((4000, 4000, 3), dtype=np.float32)  # 16 MP, 4x = 256 MP
         with mock.patch.object(ai, "_read_rgb", return_value=(big, True)):
             with self.assertRaises(ValueError):
                 ai.process_image("x.orf", tempfile.gettempdir(), scale=4)
+
+
+_MODEL_BLOB = b"onnx-test-bytes" * 5000
+
+
+class _ModelHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = _MODEL_BLOB if self.path == "/ok" else _MODEL_BLOB + b"x"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+class TestAiModels(unittest.TestCase):
+    """AI model download (REQ-F58): pinned SHA-256, no partial files, https only, nothing starts by itself."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), _ModelHandler)
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.base = "http://127.0.0.1:%d" % cls.srv.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def model(self, path="/ok", sha=None, size=None):
+        return {"id": "t", "file": "t.onnx", "label": "T", "license": "x", "url": self.base + path,
+                "sha256": sha or hashlib.sha256(_MODEL_BLOB).hexdigest(), "size": size or len(_MODEL_BLOB)}
+
+    def test_download_ok_checks_hash_and_leaves_no_part_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            ai_models._cancel.clear()
+            ai_models.fetch(self.model(), d, allow_insecure=True)
+            self.assertEqual(sorted(os.listdir(d)), ["t.onnx"])
+            self.assertEqual(Path(d, "t.onnx").read_bytes(), _MODEL_BLOB)
+            self.assertEqual(ai_models._state["t"]["state"], "done")
+
+    def test_wrong_hash_is_deleted(self):
+        with tempfile.TemporaryDirectory() as d:
+            ai_models._cancel.clear()
+            with self.assertRaises(ValueError):
+                ai_models.fetch(self.model(sha="0" * 64), d, allow_insecure=True)
+            self.assertEqual(os.listdir(d), [])
+            self.assertEqual(ai_models._state["t"]["state"], "error")
+
+    def test_larger_than_expected_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            ai_models._cancel.clear()
+            with self.assertRaises(ValueError):
+                ai_models.fetch(self.model(path="/big"), d, allow_insecure=True)
+            self.assertEqual(os.listdir(d), [])
+
+    def test_plain_http_is_refused_by_default(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                ai_models.fetch(self.model(), d)
+            self.assertEqual(os.listdir(d), [])
+
+    def test_cancel_leaves_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            ai_models._cancel.set()
+            try:
+                with self.assertRaises(InterruptedError):
+                    ai_models.fetch(self.model(), d, allow_insecure=True)
+            finally:
+                ai_models._cancel.clear()
+            self.assertEqual(os.listdir(d), [])
+            self.assertEqual(ai_models._state["t"]["state"], "cancelled")
+
+    def test_pinned_catalog_is_https_with_sha256(self):
+        for m in ai_models.MODELS:
+            self.assertTrue(m["url"].startswith("https://"))
+            self.assertEqual(len(m["sha256"]), 64)
+            self.assertGreater(m["size"], 1_000_000)
+
+    def test_listing_and_start_skip_installed_models(self):
+        with tempfile.TemporaryDirectory() as d:
+            m = self.model()
+            with mock.patch.object(ai_models, "MODELS", (m,)):
+                self.assertFalse(ai_models.listing([d])[0]["installed"])
+                Path(d, "t.onnx").write_bytes(b"")
+                self.assertTrue(ai_models.listing([d])[0]["installed"])
+                with mock.patch.object(ai_models, "fetch") as f:
+                    ai_models.start(["t"], d, [d])   # already there: nothing is fetched
+                    time.sleep(0.1)
+                    f.assert_not_called()
+                with self.assertRaises(ValueError):
+                    ai_models.start(["nope"], d, [d])
 
 
 if __name__ == "__main__":

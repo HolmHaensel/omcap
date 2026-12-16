@@ -99,5 +99,39 @@ class Transactions(unittest.TestCase):
         self.assertEqual(t.sent[1], pkt(ptp.DATA, ptp.OP_SET_PROP, 1, b"\x01\x00"))
 
 
+class _FakeLiveviewCam(ptp.PtpCamera):
+    JPEG = b"\xff\xd8" + b"\0" * 2000 + b"\xff\xd9"
+
+    def __init__(self, lv_size):
+        self.lv_size, self.sets = lv_size, []
+
+    def transact(self, code, params=(), data=None, want_data=False, timeout=5000):
+        if code == ptp.OP_PROP_DESC:
+            # d06d, UINT32, writable, default 0, current value, no form
+            return [struct.pack("<HHBIIB", 0xD06D, 6, 1, 0, self.lv_size, 0)]
+        if code == ptp.OP_SET_PROP:
+            self.lv_size = struct.unpack("<I", data)[0]
+            self.sets.append(self.lv_size)
+            return [None]
+        if code == ptp.OP_LIVEVIEW:
+            return [self.JPEG if self.lv_size else b""]
+        raise AssertionError(hex(code))
+
+
+class LiveviewSwitch(unittest.TestCase):
+    """Live view switch d06d: at 0 the E-M1 sends 0-byte frames; the PTP layer sets 1024x768 once per session."""
+
+    def test_switches_on_when_zero(self):
+        cam = _FakeLiveviewCam(0)
+        self.assertEqual(cam.liveview_frame(), _FakeLiveviewCam.JPEG)
+        self.assertEqual(cam.sets, [0x04000300])
+
+    def test_keeps_chosen_size(self):
+        cam = _FakeLiveviewCam(0x050003C0)
+        self.assertEqual(cam.liveview_frame(), _FakeLiveviewCam.JPEG)
+        cam.liveview_frame()
+        self.assertEqual(cam.sets, [])
+
+
 if __name__ == "__main__":
     unittest.main()

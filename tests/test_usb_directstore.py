@@ -449,7 +449,7 @@ class Saving(unittest.TestCase):
 
         def pieces():
             yield b"abcd"
-            seen.append([open(os.path.join(self.tmp.name, n), "rb").read() for n in os.listdir(self.tmp.name)])
+            seen.append([read(os.path.join(self.tmp.name, n)) for n in os.listdir(self.tmp.name)])
             yield b"ef"  # the request of this piece carries clear=1
         a = server.save_direct(".ORF", 6, pieces())
         self.assertEqual(seen, [[b"abcd"]])

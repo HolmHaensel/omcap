@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import unittest
 
-from tests.web_path import HTML_PATH
+from tests.helpers import HTML_PATH
 
 _NODE = shutil.which("node") or next(
     (p for p in ("/opt/homebrew/bin/node", "/usr/local/bin/node") if os.path.isfile(p)),
