@@ -60,6 +60,10 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 .chip.amber{border-color:var(--accent-line);color:var(--accent)}
 #hdrInfo{font-size:13px;color:var(--muted)}
 #hdrInfo .v{font-family:var(--font-value)}
+.bat{display:inline-flex;align-items:center;gap:6px;height:36px;font-family:var(--font-value);font-size:13px;color:var(--muted);white-space:nowrap}
+.bat svg{display:block;flex-shrink:0}
+.bat.warn{color:var(--accent)}
+.bat.low{color:var(--rec-text)}
 .hbtn{height:36px;padding:0 14px;font-weight:500}
 .hbtn.quiet{background:transparent}
 .armed{background:var(--rec)!important;color:#fff!important;border-color:var(--rec)!important}
@@ -424,7 +428,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   html,body{overflow-x:hidden}
   #panels>[data-id=shutter] *{min-width:0}
   header{padding:8px 12px;gap:var(--s2)}
-  #hdrInfo,#hdrCard,#hdrBat,#layoutBtn,#writeChip{display:none}
+  #hdrInfo,#hdrCard,#layoutBtn,#writeChip{display:none}
   main{padding:var(--s2) 12px 190px;gap:var(--s3)}
   #viewport{border-radius:var(--r-md)}
   #valStrip{font-size:13px;gap:10px;padding:0 10px;height:36px;overflow:hidden;white-space:nowrap}
@@ -498,7 +502,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   <span id="hdrInfo"><span id="lensText"></span></span>
   <span class="sp"></span>
   <span id="hdrCard" class="mut" style="font-family:var(--font-value);font-size:13px"></span>
-  <span id="hdrBat" class="mut" style="font-family:var(--font-value);font-size:13px"></span>
+  <span id="hdrBat" class="bat" hidden></span>
   <button id="hdrPlay" class="hbtn" data-feat="playback" data-i18n="panel.card">Playback</button>
   <button id="hdrLocal" class="hbtn" data-i18n="local.title">On the computer</button>
   <button id="layoutBtn" class="hbtn quiet" data-i18n="app.layout">Customize layout</button>
@@ -1227,8 +1231,11 @@ const I18N={en:{
   "msg.modeDial": "Mode dial turned: settings reloaded.",
   "long.label": "Long exposure (M)",
   "long.off": "Off",
-  "status.batteryHigh": "Battery: high (rough)",
-  "status.batteryLow": "Battery: half or less (rough)",
+  "status.batteryPct": "{pct} %",
+  "status.batteryFineTitle": "{volts} V · measured on the pack that powers the camera (grip first). Voltage sags under load (live view, movie, shooting); no load correction. USB only (not available over Wi-Fi).",
+  "status.batteryStockFull": "Battery: full (coarse camera level, USB only; not available over Wi-Fi)",
+  "status.batteryStockHalf": "Battery: half (coarse camera level, USB only; not available over Wi-Fi)",
+  "status.batteryStockLow": "Battery: low (coarse camera level, USB only; not available over Wi-Fi)",
   "ro.title": "Camera settings (read only)",
   "ro.lowvibtime": "Anti-Shock",
   "ro.SilentTime": "Silent[♥]",
@@ -1855,8 +1862,7 @@ function showStatus(){
   const li=st&&st.lvinfo; // Wi-Fi live view: values sent with every frame (REQ-F29)
   const card=li&&li.shots!=null?tr('status.shots',{v:li.shots}):c==null?null:c===4294967295?tr('status.cardMore'):c>=1e9?tr('status.card',{v:(c/1e9).toFixed(1)}):tr('status.cardMb',{v:Math.round(c/1e6)});
   const b=device.battery; // USB only: what the camera sends over Wi-Fi is not the battery level (2026-11-15)
-  // the camera reports 100 / 50 in coarse steps, not a percentage (50 from half to almost empty, 2026-11-16): show a level
-  const bat=b!=null?tr(b>=75?'status.batteryHigh':'status.batteryLow'):null;
+  const bf=device.battery_fine; // optional USB voltage + % when body exposes d0de voltage (REQ-F19)
   // without a lens name (USB without JPG) at least the focal length range
   let lensName=lens&&(lens.model||(lens.focal_min?(lens.focal_min===lens.focal_max?lens.focal_min:lens.focal_min+'–'+lens.focal_max)+' mm':null));
   const f=li&&li.focal;
@@ -1866,7 +1872,39 @@ function showStatus(){
   $('#status').textContent=''; $('#connChip').hidden=false;
   $('#connText').textContent=statusBase.model+' · '+statusBase.conn;
   const w=$('#writeChip'); w.hidden=false; w.textContent=statusBase.rights; w.className='chip'+(canWrite?' amber':'');
-  set('#lensText',lensName); set('#hdrCard',card); set('#hdrBat',bat);
+  set('#lensText',lensName); set('#hdrCard',card);
+  renderBattery(b,bf);
+}
+function batteryView(b,bf){
+  if(bf&&bf.pct!=null&&bf.volts!=null){
+    const pct=Math.max(0,Math.min(100,Math.round(Number(bf.pct))));
+    const tone=pct<10?'low':pct<20?'warn':'ok';
+    return {fill:pct/100,tone,label:tr('status.batteryPct',{pct}),
+      title:tr('status.batteryFineTitle',{volts:Number(bf.volts).toFixed(2)})};
+  }
+  if(b!=null){
+    const level=b>=75?'full':b>=25?'half':'low';
+    const fill=level==='full'?1:level==='half'?0.5:0.15;
+    const tone=level==='low'?'low':'ok';
+    const key=level==='full'?'status.batteryStockFull':level==='half'?'status.batteryStockHalf':'status.batteryStockLow';
+    return {fill,tone,label:'',title:tr(key)};
+  }
+  return null;
+}
+function renderBattery(b,bf){
+  const el=$('#hdrBat');
+  const v=batteryView(b,bf);
+  if(!v){el.hidden=true;el.textContent='';el.title='';el.className='bat';return;}
+  const fillW=v.fill>0?Math.max(2,Math.round(v.fill*16)):0;
+  el.hidden=false;
+  el.className='bat'+(v.tone!=='ok'?' '+v.tone:'');
+  el.title=v.title;
+  el.setAttribute('aria-label',v.label||v.title);
+  el.innerHTML='<svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true">'
+    +'<rect x="1" y="1" width="20" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>'
+    +'<rect x="21.5" y="4.5" width="2" height="5" rx="0.8" fill="currentColor"/>'
+    +(fillW?'<rect x="3.25" y="3.25" width="'+fillW+'" height="7.5" rx="1" fill="currentColor"/>':'')
+    +'</svg>'+(v.label?'<span>'+v.label+'</span>':'');
 }
 /* Card space and battery: the server asks the camera at most every 30 s, fresh=1 after a shot */
 let device={card:null,battery:null},deviceAt=0;

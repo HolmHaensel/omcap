@@ -34,7 +34,7 @@ import webbrowser
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, ai_models, exif, qr, star_af, usb_camera
+from . import __version__, ai_models, battery, exif, qr, star_af, usb_camera
 from .camera import Camera, CameraError, WriteBlocked, ZOOM_MOVES
 from .liveview import LiveView
 
@@ -149,25 +149,43 @@ state = {"transfer": "sd", "latest": None, "transfer_error": None,
 
 
 DEVICE_TTL = 30  # seconds; do not query card space and battery on every tick
-device = {"at": 0.0, "card": None, "battery": None}
+device = {"at": 0.0, "card": None, "battery": None, "battery_fine": None}
+batt_model = battery.BatteryModel()  # smoothed % and V from USB d0de (REQ-F19), reset per connection
+
+
+def _battery_fine():
+    """Fine battery {'pct', 'volts'} from USB d0de on patched bodies, else None."""
+    read = getattr(cam, "battery_raw", None)
+    if read is None:
+        return None
+    probes = 1 if batt_model.confirmed else batt_model.min_stable
+    res = None
+    for _ in range(probes):
+        counts = read()
+        res = batt_model.add(counts)
+        if counts is None:
+            break
+    if batt_model.confirmed and hasattr(cam, "_vbat_d0de_active"):
+        cam._vbat_d0de_active = True
+    return res
 
 
 def device_status(force=False):
-    """Free card space (bytes) and battery (%), cached; errors give None."""
+    """Free card space (bytes), coarse battery (%) and optional fine battery level, cached."""
     now = time.time()
     if cam is None:
-        return {"card": None, "battery": None}
+        return {"card": None, "battery": None, "battery_fine": None}
     # do not ask the camera during a shot, movie, long exposure or half press
     busy_now = (busy.locked() or state["pressing"] or cam.stage or state["movie"] or state["take"]
                 or state["indexing"])
     if (force or now - device["at"] >= DEVICE_TTL) and not busy_now:
-        for key, read in (("card", cam.free_bytes), ("battery", cam.battery)):
+        for key, read in (("card", cam.free_bytes), ("battery", cam.battery), ("battery_fine", _battery_fine)):
             try:
                 device[key] = read()
             except (CameraError, ET.ParseError, OSError, ValueError):
                 device[key] = None
         device["at"] = now
-    return {"card": device["card"], "battery": device["battery"]}
+    return {"card": device["card"], "battery": device["battery"], "battery_fine": device["battery_fine"]}
 
 
 def invalidate_device():
@@ -221,6 +239,8 @@ http_server = None  # set by main(), used by /api/quit
 def disconnect():
     global cam, live, conn_type, star_af_thread
     wifi_watch["gen"] += 1  # ends the Wi-Fi watchdog
+    batt_model.reset()
+    device["battery_fine"] = None
     if cam is None:
         return
     # Stop any running Star AF first so its finally restores Zoom AF and Live View Boost before closing cam
