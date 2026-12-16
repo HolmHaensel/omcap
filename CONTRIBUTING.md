@@ -71,7 +71,7 @@ Code map:
   New languages are welcome: add a block next to `en`.
 - **USB and Wi-Fi alike:** every feature states whether it works over USB and over Wi-Fi.
   If only one connection can do it, say why (no command / no PTP property) and update the
-  feature table in `README.md`.
+  feature table in `FEATURES.md`.
 - **Code comments and docstrings in English.** Python 3.9+, standard library for Wi-Fi;
   optional extras (`gphoto2`, `numpy`, `rawpy`, `imageio`) only where needed.
 - Small, focused pull requests; one topic each. Add or update tests.
