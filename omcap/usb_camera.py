@@ -122,6 +122,9 @@ SHOT_TIMEOUT = 20
 # Direct store (no card): after a shot the camera sends 0xC004 (DirectStoreImage) and property d0de changes;
 # then the picture is read with PTP 0x9495/0x9493 (REQ-F61). Events as the own PTP layer words them.
 DIRECT_EVENT = re.compile(r"PTP Event c004\b|PTP Property d0de changed", re.I)
+# When d0de carries live battery voltage (REQ-F19), voltage drift can fire "PTP Property d0de changed":
+# match only 0xC004 so voltage drift never triggers a false direct-store "next file".
+DIRECT_EVENT_C004 = re.compile(r"PTP Event c004\b", re.I)
 DIRECT_GRACE = 0.5  # after the event: a card file may still be announced (then the card path stays the truth)
 SECOND_FORMAT_WAIT = 1.5  # s to wait for the second format (ORF or JPG) of a card shot
 DIRECT_NEXT_WAIT = 1.0  # seconds without a new event after a non-JPG file (ORF): no JPG follows; after a JPG we stop at once
@@ -595,6 +598,7 @@ class UsbCamera:
     _fast_note = ""  # what the last fast picture attempt did (shown in the shot log line)
     on_direct_file = None  # (class default: objects built without __init__)
     _direct_hit = _direct_wait = False  # 0xC004 seen / waiting for it (direct store, REQ-F61)
+    _vbat_d0de_active = False  # True once d0de is confirmed to report battery voltage (REQ-F19)
     _fast_empty = 0  # empty 0x9485 answers in a row (RAW only, no card): then only a short probe
     loupe_on = False  # Zoom AF (camera magnification) switched on by the app
     loupe_ratio = 5  # magnification last sent (x)
@@ -714,6 +718,7 @@ class UsbCamera:
             try:
                 self._c.init()
                 self._c.get_single_config("d00c")  # session fully established?
+                self._probe_vbat_d0de()
                 return
             except self.gp.GPhoto2Error as e:
                 error = e
@@ -1111,6 +1116,47 @@ class UsbCamera:
             return parse_battery(self._value("batterylevel"))
         except CameraError:
             return None
+
+    def _probe_vbat_d0de(self):
+        """Arm the direct-store d0de guard at connect if d0de reports battery voltage (REQ-F19).
+
+        Called from _open() (may run with self._lock already held): reads self._c directly.
+        Two consecutive readings in 2400..3800 within MAX_STEP confirm the voltage patch;
+        stock firmware (0 or out of range) returns after one read.
+        """
+        from .battery import MAX_STEP, counts_from_d0de
+        self._vbat_d0de_active = False
+
+        def read_once():
+            if hasattr(self._c, "get_prop_value"):
+                return int(self._c.get_prop_value(0xD0DE))
+            return int(float(self._c.get_single_config("d0de").get_value()))
+
+        try:
+            v1 = counts_from_d0de(read_once())
+            if v1 is None:
+                return
+            v2 = counts_from_d0de(read_once())
+            if v2 is not None and abs(v2 - v1) <= MAX_STEP:
+                self._vbat_d0de_active = True
+        except Exception:  # noqa: BLE001 - optional probe must never block USB connect
+            self._vbat_d0de_active = False
+
+    def battery_raw(self):
+        """Read raw u16 from PTP 0xd0de (battery voltage ADC sum on patched bodies, REQ-F19), else None."""
+        from .battery import counts_from_d0de
+        try:
+            raw = self._live_int("d0de")
+        except (CameraError, ValueError, TypeError):
+            return None
+        counts = counts_from_d0de(raw)
+        if counts is None:
+            self._vbat_d0de_active = False
+        return counts
+
+    def _direct_event_re(self):
+        """Ignore d0de property-change events when d0de reports battery voltage."""
+        return DIRECT_EVENT_C004 if self._vbat_d0de_active else DIRECT_EVENT
 
     def level(self):
         """Horizon (a, d053) and tilt (b, d055) in degrees, as the camera's Level gauge (manual p.37).
@@ -2000,7 +2046,7 @@ class UsbCamera:
             self._pending.append(path)
         elif kind == self.gp.GP_EVENT_UNKNOWN:
             self._event_log.append(str(data))
-            if shot and DIRECT_EVENT.search(str(data)):
+            if shot and self._direct_event_re().search(str(data)):
                 self._direct_hit = True
 
     def _events(self, seconds, stop=None):
@@ -2196,7 +2242,7 @@ class UsbCamera:
                       flush=True)
                 if str(info["ext"]).lower() in (".jpg", ".jpeg"):
                     break  # the camera sends ORF first, the JPG is last (by extension: the info kind differs)
-                if not self._events(DIRECT_NEXT_WAIT, DIRECT_EVENT):
+                if not self._events(DIRECT_NEXT_WAIT, self._direct_event_re()):
                     break  # no further file announced
         except (CameraError, OSError) as e:
             if not self.direct_paths:  # nothing saved: a clean failure for the caller

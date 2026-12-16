@@ -72,7 +72,7 @@ class DeviceCache(unittest.TestCase):
         server.invalidate_device()
 
     def test_cached_and_forced(self):
-        self.assertEqual(server.device_status(), {"card": 1000, "battery": None})
+        self.assertEqual(server.device_status(), {"card": 1000, "battery": None, "battery_fine": None})
         server.device_status()
         self.assertEqual(self.n, 1)
         server.device_status(force=True)

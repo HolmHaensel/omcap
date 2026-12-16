@@ -18,7 +18,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Live view turns with the camera in portrait ("Rotate portrait") | ✅ | 🟡 | from the camera's own orientation value; USB camera-tested 2026-12-16 (both portrait positions, AF tap, level gauge); USB: own USB layer only, not with libgphoto2; the webcam view keeps the landscape frame |
 | Level gauge (horizon line and tilt dot, "Level ✓", optional sound, "Hold angle") | – | ✅ | the camera sends no tilt over Wi-Fi; USB: own USB layer only, not with libgphoto2 |
 | Free card space in the header | ✅ | ✅ | |
-| Battery level in the header | – | 🟡 | USB: only a rough level of the body battery (the camera reports coarse steps, 100 or 50; with an HLD-7 grip in use the grip's charge is not reported); Wi-Fi: the value the camera sends is not the battery level, so it is not shown |
+| Battery level in the header | – | 🟡 | USB: coarse level on stock bodies (100 or 50; grip charge not reported), plus smoothed % and voltage on bodies that expose battery voltage over USB (sags under load, no load correction); Wi-Fi: not available (no Wi-Fi counterpart) |
 | Current focal length in header and hyperfocal readout | ✅ | 🟡 | Wi-Fi: sent with every live view frame; USB: display only, read from the camera (own USB layer, throttled so live view is not slowed; live ring movement during a running USB session untested, REQ-F08) |
 | ISO with ISO Auto ("now 800"); shutter speed and aperture the camera uses in auto modes | ✅ | – | sent with the Wi-Fi live view; no live USB value found |
 
