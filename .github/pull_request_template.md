@@ -5,7 +5,7 @@
 ## USB / Wi-Fi
 
 - [ ] Works over Wi-Fi  - [ ] Works over USB  - [ ] Only one connection, because: …
-- [ ] README feature table updated (if behaviour changed)
+- [ ] `FEATURES.md` updated (if behaviour changed)
 
 ## Tests
 

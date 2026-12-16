@@ -70,8 +70,8 @@ Code map:
 - **All visible text** goes through the translation table (`I18N.en`, `tr()`, `data-i18n`).
   New languages are welcome: add a block next to `en`.
 - **USB and Wi-Fi alike:** every feature states whether it works over USB and over Wi-Fi.
-  If only one connection can do it, say why (no command / no PTP property) and update the
-  feature table in `README.md`.
+  If only one connection can do it, say why (no command / no PTP property) and update
+  `FEATURES.md` (and the short table in `README.md` if a headline changes).
 - **Code comments and docstrings in English.** Python 3.9+, standard library for Wi-Fi;
   optional extras (`gphoto2`, `numpy`, `rawpy`, `imageio`) only where needed.
 - Small, focused pull requests; one topic each. Add or update tests.
