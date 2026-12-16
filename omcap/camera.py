@@ -237,6 +237,9 @@ class Camera:
     def battery(self):
         return None  # readable over USB only
 
+    def battery_raw(self):
+        return None  # USB d0de has no Wi-Fi counterpart (REQ-F19)
+
     def prop(self, name):
         return ET.fromstring(self.get("get_camprop", com="get", propname=name)).findtext("value")
 

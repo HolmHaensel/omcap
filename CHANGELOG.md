@@ -6,6 +6,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ## Unreleased
 
 ### Added
+- **USB battery voltage & percent:** shows smoothed battery % and voltage next to the existing battery indicator on bodies that expose voltage over USB (2S Li-ion curve, median-5 + EMA + 1 % hysteresis after `fenykl` `main_batt.c`, MIT licence); stock firmware and Wi-Fi unchanged. 🟡 (REQ-F19)
 - **USB white balance:** CWB temperature, A–B and G–M compensation (AUTO, 5300K, 7500K, 5500K Flash, One-touch 4; other presets read-only), Keep Warm Color. ✅ with AUTO and CWB (REQ-F10)
 - **USB flash:** Red-eye reduction and Manual mode, flash intensity control, manual flash level. ✅ (REQ-F10)
 - **Portrait live view:** the picture turns with the camera, with AF targets, grid and zoom; off with "Rotate portrait". The change swings in and is named. Also in the second monitor window, not in the webcam view. ✅ over USB; swing and name, Wi-Fi 🟡 (REQ-F32)

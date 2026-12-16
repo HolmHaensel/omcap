@@ -1229,6 +1229,8 @@ const I18N={en:{
   "long.off": "Off",
   "status.batteryHigh": "Battery: high (rough)",
   "status.batteryLow": "Battery: half or less (rough)",
+  "status.batteryFine": "{pct} % · {volts} V",
+  "status.batteryFineTitle": "Estimated from USB battery voltage (2S Li-ion curve, smoothed). Voltage sags under load (live view, movie, shooting); no load correction. USB only (not available over Wi-Fi).",
   "ro.title": "Camera settings (read only)",
   "ro.lowvibtime": "Anti-Shock",
   "ro.SilentTime": "Silent[♥]",
@@ -1856,7 +1858,10 @@ function showStatus(){
   const card=li&&li.shots!=null?tr('status.shots',{v:li.shots}):c==null?null:c===4294967295?tr('status.cardMore'):c>=1e9?tr('status.card',{v:(c/1e9).toFixed(1)}):tr('status.cardMb',{v:Math.round(c/1e6)});
   const b=device.battery; // USB only: what the camera sends over Wi-Fi is not the battery level (2026-11-15)
   // the camera reports 100 / 50 in coarse steps, not a percentage (50 from half to almost empty, 2026-11-16): show a level
-  const bat=b!=null?tr(b>=75?'status.batteryHigh':'status.batteryLow'):null;
+  let bat=b!=null?tr(b>=75?'status.batteryHigh':'status.batteryLow'):null;
+  const bf=device.battery_fine; // optional USB voltage + % when body exposes d0de voltage (REQ-F19)
+  const fineText=bf&&bf.pct!=null&&bf.volts!=null?tr('status.batteryFine',{pct:bf.pct,volts:Number(bf.volts).toFixed(2)}):null;
+  if(fineText) bat=bat?bat+' · '+fineText:fineText;
   // without a lens name (USB without JPG) at least the focal length range
   let lensName=lens&&(lens.model||(lens.focal_min?(lens.focal_min===lens.focal_max?lens.focal_min:lens.focal_min+'–'+lens.focal_max)+' mm':null));
   const f=li&&li.focal;
@@ -1867,6 +1872,7 @@ function showStatus(){
   $('#connText').textContent=statusBase.model+' · '+statusBase.conn;
   const w=$('#writeChip'); w.hidden=false; w.textContent=statusBase.rights; w.className='chip'+(canWrite?' amber':'');
   set('#lensText',lensName); set('#hdrCard',card); set('#hdrBat',bat);
+  $('#hdrBat').title=fineText?tr('status.batteryFineTitle'):'';
 }
 /* Card space and battery: the server asks the camera at most every 30 s, fresh=1 after a shot */
 let device={card:null,battery:null},deviceAt=0;
