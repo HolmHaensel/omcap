@@ -12,7 +12,7 @@ from unittest import mock
 
 from omcap import server, usb_camera
 
-from tests.web_path import HTML_PATH as HTML
+from tests.helpers import HTML_PATH as HTML
 HAVE_JS = shutil.which("osascript")
 
 

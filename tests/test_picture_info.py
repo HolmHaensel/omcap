@@ -8,7 +8,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 from omcap import exif, server
-from tests.web_path import HTML_PATH
+from tests.helpers import HTML_PATH
 from omcap.camera import CameraError
 
 
