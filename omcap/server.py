@@ -142,7 +142,7 @@ star_af_state = {"running": False, "phase": "idle", "code": None, "hfr": None, "
                  "priority": "speed", "samples": []}
 state = {"transfer": "sd", "latest": None, "transfer_error": None,
          "take": None, "movie": None, "resume_live": False, "seen": None, "wifi_field": 41,
-         "wifi_af": None, "pressing": False, "indexing": False, "play": None,
+         "wifi_af": None, "pressing": False, "indexing": False, "card_index": None, "play": None,
          "last_shot": None, "last_shot_jpeg": None, "fast_n": 0,
          "props_rev": 0,  # props_rev: counts /api/set calls, so pages see changes made by another client (MCP)
          "mcp_n": 0, "mcp_log": []}  # POSTs from the MCP server (header X-Client: mcp), newest last, shown on the page
@@ -237,6 +237,7 @@ def disconnect():
                 except Exception:
                     pass
     star_af_thread = None
+    stop_index()  # the card index read ends at its next step (what it read is kept)
     if conn_type == "usb" and state.get("take"):
         try:
             cam.take_stop()  # BULB: let go of the shutter button before the session closes
@@ -269,7 +270,8 @@ def disconnect():
         jpg_cache.clear()
         movtime_cache.clear()
     device.update(at=0.0, card=None, battery=None)
-    state.update(play=None, indexing=False)
+    stop_index()
+    state.update(play=None, indexing=False, card_index=None)
     state.update(transfer="sd", latest=None, transfer_error=None, take=None, movie=None,
                  resume_live=False, seen=None, wifi_field=41, wifi_af=None, last_shot=None,
                  last_shot_jpeg=None)
@@ -507,21 +509,53 @@ def power_zoom(move):
     return {"moving": None}
 
 
+card_index = {"stop": None}  # stop event of the running card index read (start_index)
+
+
 def start_index(c):
-    """USB: read the card directory in the background (about 1 min), after that every photo is fast."""
-    state["indexing"] = True
+    """USB: read the card index in the background.
+
+    Own PTP layer: in short steps, live view and shooting stay usable; state "card_index" shows the progress
+    and POST /api/card_index stops it (what was read is kept on disk, the next connect goes on from there).
+    libgphoto2: in one go (about 1 min), shooting waits meanwhile (state "indexing")."""
+    stop = threading.Event()
+    old, card_index["stop"] = card_index["stop"], stop
+    if old is not None:
+        old.set()
+    state["card_index"] = {"running": True, "read": 0, "total": None, "done": False}
+
+    def progress(read, total):
+        if card_index["stop"] is stop:
+            state["card_index"] = {"running": True, "read": read, "total": total, "done": False}
 
     def run():
         t0 = time.monotonic()
+        done = False
         try:
-            newest = c.warm_index()
-            print("USB card index: %.1f s, newest JPG %s" % (time.monotonic() - t0, newest), flush=True)
+            done = c.read_card_index(stop, progress)
+            if done is None:  # libgphoto2: the old way, shown as "indexing" (shooting waits)
+                state.update(indexing=True, card_index=None)
+                done = True
+            if done:
+                newest = c.warm_index()  # own layer: the index is complete, this only finds the newest JPG
+                print("USB card index: %.1f s, newest JPG %s" % (time.monotonic() - t0, newest), flush=True)
+            else:
+                print("USB card index stopped after %.1f s (%s of %s read, the rest next time)"
+                      % ((time.monotonic() - t0,) + c.card_index_progress()), flush=True)
         except Exception as e:  # reading it in is only a speed-up
             print("USB card index failed:", e, flush=True)
         finally:
-            if cam is c:
+            if cam is c and card_index["stop"] is stop:
                 state["indexing"] = False
+                ci = state["card_index"]
+                if ci is not None:
+                    state["card_index"] = dict(ci, running=False, done=bool(done))
     threading.Thread(target=run, daemon=True).start()
+
+
+def stop_index():
+    if card_index["stop"] is not None:
+        card_index["stop"].set()
 
 
 def power_off():
@@ -2070,7 +2104,7 @@ def public_state():
     now = time.time()
     return {
         # busy: shooting sequence or shutter command running (camera may not be in mode "rec")
-        "stage": cam.stage, "busy": busy.locked() or state["pressing"], "indexing": state["indexing"], "live": live.running, "lv_age": live.age, "lvqty": cam.lvqty, "gone": bool(getattr(cam, "gone", False)) or (conn_type == "wifi" and wifi_watch["lost"]),
+        "stage": cam.stage, "busy": busy.locked() or state["pressing"], "indexing": state["indexing"], "card_index": state["card_index"], "live": live.running, "lv_age": live.age, "lvqty": cam.lvqty, "gone": bool(getattr(cam, "gone", False)) or (conn_type == "wifi" and wifi_watch["lost"]),
         "lvperf": getattr(live, "performance", lambda: None)(), "job": job,
         "transfer": state["transfer"], "latest": state["latest"], "play": state["play"] is not None,
         # USB: True card, False none, None unknown (cached, not read on every tick); Wi-Fi: always None
@@ -2577,6 +2611,9 @@ class Handler(BaseHTTPRequestHandler):
             return {"slots": hsl_save_slot(b.get("slot"), b.get("profile"))}
         if cam is None:
             raise CameraError("Not connected")
+        if path == "/api/card_index":  # stop reading the card index; the rest is read at the next connect
+            stop_index()
+            return None
         if path == "/api/refresh":
             if conn_type != "usb":
                 raise CameraError("Only needed over USB")

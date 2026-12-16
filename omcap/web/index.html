@@ -586,7 +586,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <label class="lab"><span data-i18n="lv.overlay">Overlay</span> <input type="range" id="ovlOp" min="0" max="100" value="50"></label>
     <button id="ovlOff" data-i18n="lv.overlayRemove">Remove</button>
   </div>
-  <div id="statusLine"><span id="lvSize" class="mut"></span><p id="msg" class="mut" data-i18n="msg.ready">Ready.</p></div>
+  <div id="statusLine"><span id="lvSize" class="mut"></span><p id="msg" class="mut" data-i18n="msg.ready">Ready.</p><button id="ciStop" class="mini" data-i18n="msg.cardIndexStop" hidden>Stop reading the card</button></div>
   <details id="mcpBox" hidden><summary data-i18n="mcp.title">MCP activity</summary><ol id="mcpLog"></ol></details>
 </div>
 <div id="panels">
@@ -1152,6 +1152,9 @@ const I18N={en:{
   "msg.ready": "Ready.",
   "msg.indexing": "Reading the card index (once per USB session, about 1 min) …",
   "msg.indexDone": "Card index read: pictures are now saved quickly",
+  "msg.cardIndex": "Reading the card in the background: {read} of {total} files. Live view and shooting work meanwhile.",
+  "msg.cardIndexStop": "Stop reading the card",
+  "msg.cardIndexStopped": "Card reading stopped: the card list loads when you open it, the rest is read at the next connect",
   "msg.lvRunning": "Live view running",
   "msg.lvStopped": "Live view stopped",
   "msg.settingsNeedRec": "Settings can only be read in shooting mode: start live view",
@@ -1528,7 +1531,7 @@ $('#popCam').onclick=async()=>{ // window for checking; the link (with host/port
 $('#popPhoto').onclick=()=>popup('photo');
 
 /* State */
-let leavingPlay=false, wasIndexing=false;
+let leavingPlay=false, wasIndexing=false, ciText='', ciRunning=false;
 let fastSeen; // USB: last fast picture number shown
 let propsRev; // last state.props_rev seen: another client (MCP) changed settings, the page reloads them
 let mcpN; // last state.mcp_n seen: the page shows each new MCP action once
@@ -1741,6 +1744,12 @@ async function tick(){
   drawAf();
   // busy: a shooting sequence is still running (Wi-Fi: mode switch, transfer to the Mac)
   // USB: card directory is read after connecting (about 1 min), then the lens from the newest JPG
+  // own USB layer: the card index is read in short steps after connecting, the camera stays usable
+  const ci=st.card_index||null, ciNow=!!(ci&&ci.running);
+  if(ciNow&&ci.total){const t=tr('msg.cardIndex',{read:ci.read,total:ci.total}); const m=$('#msg').textContent;
+    if(!ciRunning||m===ciText||m===''||m===tr('msg.ready')) msg(t); ciText=t} // never hides another message
+  if(ciRunning&&!ciNow){if(ci&&ci.done){msg(tr('msg.indexDone'));loadLens();gallery(true)} else if(ci) msg(tr('msg.cardIndexStopped'))}
+  ciRunning=ciNow; $('#ciStop').hidden=!ciNow;
   if(st.indexing&&!wasIndexing) msg(tr('msg.indexing'));
   if(wasIndexing&&!st.indexing){msg(tr('msg.indexDone'));loadLens();gallery(true)} // as with Wi-Fi: load the image list right away
   wasIndexing=!!st.indexing;
@@ -5176,6 +5185,7 @@ $('#svPrefix').onchange=svSave;
 api('/api/savecfg').then(showSaveCfg).catch(()=>{});
 $('#trCopy').onchange=()=>act(tr('msg.saveTo'),'/api/transfer',{target:$('#trCopy').checked?'both':'sd'});
 $('#reload').onclick=gallery;
+$('#ciStop').onclick=()=>{$('#ciStop').hidden=true; api('/api/card_index',{action:'stop'}).catch(e=>msg(e.message,true))};
 $('#propsReload').onclick=async()=>{
   if(!isUsb){props();return}
   msg(tr('msg.rereading'));

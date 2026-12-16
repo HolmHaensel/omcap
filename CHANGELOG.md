@@ -10,6 +10,8 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 - **USB flash:** Red-eye reduction and Manual mode, flash intensity control, manual flash level. ✅ (REQ-F10)
 
 ### Fixed
+- USB **start with a full card**: connecting no longer waits until the camera has listed every file on the card (with many pictures this took minutes; after formatting it was fast). The app reads the card in the background in short steps, live view and shooting work meanwhile; the page shows "x of y files" and a button to stop. What was read is kept, the next connect goes on from there. Pictures taken during a session go into that cache when the session ends. 🟡 (REQ-F28)
+- USB `auto` (macOS default) tries the app's own USB layer three times before it falls back to libgphoto2, which reads the whole card at every connect. 🟡 (REQ-F28)
 - USB **Live View Boost**: Off and On1 were swapped (1 = Off, 2 = On1). ✅ (REQ-F24)
 - At 390 px a tap on **Stop live view** no longer turns Star AF on. 🟡 (REQ-F24)
 

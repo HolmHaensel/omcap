@@ -6,7 +6,7 @@ Measured with the E-M1 Mark I (firmware 4.6), a Mac and about 2950 pictures on t
 
 | | Wi-Fi | USB (own USB layer, macOS) |
 |---|---|---|
-| Connect | about 1 s (card list follows in the background) | about 5 s (later connects); about 45 s the very first time, because the card index is read once |
+| Connect | about 1 s (card list follows in the background) | about 5 s; the card index follows in the background in short steps (before 2026-12-16 the connect waited for it: about 45 s the very first time, reported to take minutes with a full card, 2026-12-13) |
 | Live view 640×480 | 30 fps | 30 fps |
 | Live view 800×600 (Wi-Fi default) | about 21 fps | 30 fps |
 | Live view 1024×768 (USB default) | about 12 fps | 30 fps |
