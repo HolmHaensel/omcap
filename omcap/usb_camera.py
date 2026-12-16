@@ -718,6 +718,7 @@ class UsbCamera:
             try:
                 self._c.init()
                 self._c.get_single_config("d00c")  # session fully established?
+                self._probe_vbat_d0de()
                 return
             except self.gp.GPhoto2Error as e:
                 error = e
@@ -1115,6 +1116,31 @@ class UsbCamera:
             return parse_battery(self._value("batterylevel"))
         except CameraError:
             return None
+
+    def _probe_vbat_d0de(self):
+        """Arm the direct-store d0de guard at connect if d0de reports battery voltage (REQ-F19).
+
+        Called from _open() (may run with self._lock already held): reads self._c directly.
+        Two consecutive readings in 2400..3800 within MAX_STEP confirm the voltage patch;
+        stock firmware (0 or out of range) returns after one read.
+        """
+        from .battery import MAX_STEP, counts_from_d0de
+        self._vbat_d0de_active = False
+
+        def read_once():
+            if hasattr(self._c, "get_prop_value"):
+                return int(self._c.get_prop_value(0xD0DE))
+            return int(float(self._c.get_single_config("d0de").get_value()))
+
+        try:
+            v1 = counts_from_d0de(read_once())
+            if v1 is None:
+                return
+            v2 = counts_from_d0de(read_once())
+            if v2 is not None and abs(v2 - v1) <= MAX_STEP:
+                self._vbat_d0de_active = True
+        except Exception:  # noqa: BLE001 - optional probe must never block USB connect
+            self._vbat_d0de_active = False
 
     def battery_raw(self):
         """Read raw u16 from PTP 0xd0de (battery voltage ADC sum on patched bodies, REQ-F19), else None."""
