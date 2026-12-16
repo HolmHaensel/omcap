@@ -15,7 +15,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Live view size (up to 1280×960) | ✅ | ✅ | USB: with the app's own USB layer (macOS default); with libgphoto2 see [Larger USB live view](docs/setup.md#larger-usb-live-view-libgphoto2) |
 | Histogram, Highlight&Shadow, Peaking | ✅ | ✅ | Peaking follows the focus best at a live view size of 640×480 or more |
 | Frames per second shown next to the live view size (and "libgphoto2" when USB uses the slower fallback) | ✅ | 🟡 | same page code; not yet looked at over USB |
-| Live view turns with the camera in portrait ("Rotate portrait") | 🟡 | 🟡 | from the camera's own orientation value; not yet tried on the camera; USB: own USB layer only, not with libgphoto2; the webcam view keeps the landscape frame |
+| Live view turns with the camera in portrait ("Rotate portrait") | ✅ | 🟡 | from the camera's own orientation value; USB camera-tested 2026-12-16 (both portrait positions, AF tap, level gauge); USB: own USB layer only, not with libgphoto2; the webcam view keeps the landscape frame |
 | Level gauge (horizon line and tilt dot, "Level ✓", optional sound, "Hold angle") | – | ✅ | the camera sends no tilt over Wi-Fi; USB: own USB layer only, not with libgphoto2 |
 | Free card space in the header | ✅ | ✅ | |
 | Battery level in the header | – | 🟡 | USB: only a rough level of the body battery (the camera reports coarse steps, 100 or 50; with an HLD-7 grip in use the grip's charge is not reported); Wi-Fi: the value the camera sends is not the battery level, so it is not shown |

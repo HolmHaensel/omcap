@@ -8,7 +8,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ### Added
 - **USB white balance:** CWB temperature, A–B and G–M compensation (AUTO, 5300K, 7500K, 5500K Flash, One-touch 4; other presets read-only), Keep Warm Color. ✅ with AUTO and CWB (REQ-F10)
 - **USB flash:** Red-eye reduction and Manual mode, flash intensity control, manual flash level. ✅ (REQ-F10)
-- **Portrait live view:** the picture turns with the camera, with AF targets, grid and zoom; off with "Rotate portrait". Also in the second monitor window, not in the webcam view. 🟡 (REQ-F32)
+- **Portrait live view:** the picture turns with the camera, with AF targets, grid and zoom; off with "Rotate portrait". The change swings in and is named. Also in the second monitor window, not in the webcam view. ✅ over USB; swing and name, Wi-Fi 🟡 (REQ-F32)
 
 ### Fixed
 - USB **Live View Boost**: Off and On1 were swapped (1 = Off, 2 = On1). ✅ (REQ-F24)
