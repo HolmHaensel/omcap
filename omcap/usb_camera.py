@@ -676,12 +676,15 @@ class UsbCamera:
             self.gp, self.backend = ptp_gphoto, "ptp"
             self._c = self.gp.Camera()
             try:
-                self._open(tries=4 if backend == "ptp" else 1)  # auto: one try, then libgphoto2
+                # auto: three tries before libgphoto2, which reads the whole card at every connect (51-72 s);
+                # a single failed try (macOS still holding the camera) used to switch for the whole session
+                self._open(tries=4 if backend == "ptp" else 3)
                 return
             except CameraError as e:
                 if backend == "ptp":
                     raise
-                print("USB: own PTP layer could not connect (%s), using libgphoto2" % e, flush=True)
+                print("USB: own PTP layer could not connect (%s), using libgphoto2 (slower: it reads the whole "
+                      "card at every connect)" % e, flush=True)
         self.gp, self.backend = _gp(), "gphoto2"
         self._c = self.gp.Camera()
         self._open()
@@ -1249,6 +1252,47 @@ class UsbCamera:
             except CameraError:
                 pass  # passing problem: full read for this file only, try partial again next time
         return self.read_file(path)[:size]
+
+    INDEX_STEP = 0.3  # s the card index may hold the camera at a time; live view and commands go in between
+
+    def read_card_index(self, stop=None, progress=None):
+        """Own PTP layer: read the card index in short steps, the camera stays usable meanwhile.
+        True when complete (or no card), False when stopped or the camera is gone, None with libgphoto2
+        (no stepwise read there: warm_index reads it in one go)."""
+        if not hasattr(self._c, "index_step"):
+            return None
+        no_card = 0  # "no card" answers in a row: a card just woken up also answers so for 1-2 s
+        while not (stop is not None and stop.is_set()):
+            if self.gone:
+                return False
+            if self.card is False:
+                return True  # no card: nothing to read
+            if self.hold or self.stage or self.shooting:  # a shot or card read first
+                time.sleep(0.2)
+                continue
+            try:
+                done, read, total = self._call(self._c.index_step, self.INDEX_STEP)
+            except CameraError as e:
+                if not _no_card_error(e):
+                    raise
+                no_card += 1
+                if no_card > len(self.CARD_SETTLE):
+                    self.card = False  # really no card: nothing to read
+                    return True
+                time.sleep(self.CARD_SETTLE[no_card - 1])
+                continue
+            no_card = 0
+            if progress is not None:
+                progress(read, total)
+            if done:
+                return True
+            time.sleep(0.05)
+        return False
+
+    def card_index_progress(self):
+        """(entries read, files and folders on the card) of the own PTP layer's index, else (None, None)."""
+        index = getattr(self._c, "_index", None)
+        return index.progress() if index is not None and index.started else (None, None)
 
     def warm_index(self):
         """Read the card directory once so that the first photo of the session does not wait ~60 s.

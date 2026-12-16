@@ -78,8 +78,9 @@ pkill -f 'omcap\.server|bin/em1-capture'
 
 **Good to know**
 
-- The first connect reads the camera's card index once (about 45 s; the card list saved on the computer is shown
-  meanwhile). Later connects take about 5 s.
+- Connecting takes about 5 s, also with a full card. The card index follows in the background in short steps
+  (*Reading the card in the background: x of y files*); live view and shooting work meanwhile, **Stop reading the
+  card** ends it and the next connect goes on from there. With libgphoto2 the index is read in one go (about 1 min).
 - The shooting mode follows the mode dial during live view. The own PTP layer polls the camera's changed settings
   and shows a turn in under a second; with libgphoto2 each turn reconnects the camera (8–10 s). Other settings changed on the camera itself come in with **reload**
   in the LV super control panel (about 9 s with libgphoto2).

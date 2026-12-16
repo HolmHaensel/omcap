@@ -184,11 +184,19 @@ class CardIndex:
         self.cache_path = cache_path
         self.objects = {}
         self._by_name = {}  # (storage, parent, name) -> handle
-        self.loaded = False
+        self.loaded = False  # every handle of the card has its entry
+        self.started = False  # handles read (begin), infos may still be missing (todo)
+        self.total = 0  # handles on the card at begin
+        self._todo = []  # handles whose infos are still to be read
+        self._fresh = set()  # added from an event this session: the camera may still be writing, not saved yet
 
     def _set(self, objects):
         self.objects = objects
         self._by_name = {(v[0], v[1], v[2]): h for h, v in objects.items()}
+
+    def _put(self, handle, entry):
+        self.objects[handle] = entry
+        self._by_name[(entry[0], entry[1], entry[2])] = handle
 
     def _read_cache(self):
         if not self.cache_path:
@@ -203,13 +211,15 @@ class CardIndex:
             return {}
 
     def save(self):
+        """Also a partly read index: the next connect only asks for the infos still missing."""
         if not self.cache_path:
             return
+        objects = {h: v for h, v in self.objects.items() if h not in self._fresh}
         try:
             os.makedirs(os.path.dirname(self.cache_path), exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.cache_path), suffix=".tmp")
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump({"version": INDEX_VERSION, "objects": {str(h): list(v) for h, v in self.objects.items()}}, f)
+                json.dump({"version": INDEX_VERSION, "objects": {str(h): list(v) for h, v in objects.items()}}, f)
             os.replace(tmp, self.cache_path)
         except OSError:
             pass
@@ -219,8 +229,9 @@ class CardIndex:
         return (info["storage"], info["parent"], info["name"], info["size"],
                 ptp_time(info["modified"] or info["captured"]), bool(info["folder"]))
 
-    def load(self, cam):
-        """Read the handles of all storages and the infos of handles not in the cache."""
+    def begin(self, cam):
+        """Read the handles of all storages (one call) and take what the disk cache knows of them.
+        The infos still missing are read by step(), a little at a time, so the camera stays usable."""
         handles = cam.handles()
         cached = self._read_cache()
         files = [h for h in handles if h in cached and not cached[h][5]]
@@ -228,20 +239,75 @@ class CardIndex:
             if self.entry(cam.object_info(h)) != cached[h]:
                 cached = {}
                 break
-        objects = {}
-        for h in handles:
-            objects[h] = cached.get(h) or self.entry(cam.object_info(h))
-        self._set(objects)
-        self.loaded = True
-        if objects != cached:
+        known = dict(self.objects)  # entries read this session (events) are newer than the cache
+        self._set({h: known.get(h) or cached[h] for h in handles if h in known or h in cached})
+        self._fresh &= set(self.objects)
+        self._todo = [h for h in handles if h not in self.objects]
+        self.total = len(handles)
+        self.started = True
+        self.loaded = not self._todo
+        if {h: v for h, v in self.objects.items() if h not in self._fresh} != cached:
+            self.save()  # erased files gone, or another card
+
+    def step(self, cam, budget=None):
+        """Read missing infos for up to `budget` seconds (None: all); True when the index is complete."""
+        if not self.started:
+            self.begin(cam)
+        deadline = None if budget is None else time.monotonic() + budget
+        read = 0
+        while self._todo and (deadline is None or time.monotonic() < deadline or not read):
+            h = self._todo.pop(0)
+            if h in self.objects:  # came in by an event meanwhile
+                continue
+            try:
+                self._put(h, self.entry(cam.object_info(h)))
+            except ptp.PtpError as e:
+                if e.code != 0x2009:  # only a handle erased meanwhile is skipped; other errors: try again later
+                    self._todo.insert(0, h)
+                    raise
+            read += 1
+        self.loaded = not self._todo
+        if read:
             self.save()
+        return self.loaded
+
+    def progress(self):
+        """(entries read, handles on the card) of the running read."""
+        return self.total - len(self._todo), self.total
+
+    def load(self, cam):
+        """Read the handles of all storages and the infos of handles not in the cache."""
+        self.begin(cam)
+        self.step(cam)
 
     def add(self, cam, handle):
         # not saved: at the "object added" event the camera may still be writing the file (size and date
         # changed later, measured 2026-11-13), and a wrong entry would fail the spot check at the next connect
-        v = self.objects[handle] = self.entry(cam.object_info(handle))
-        self._by_name[(v[0], v[1], v[2])] = handle
-        return self.objects[handle]
+        v = self.entry(cam.object_info(handle))
+        self._put(handle, v)
+        self._fresh.add(handle)
+        return v
+
+    def add_with_folders(self, cam, handle):
+        """A new file while the index is still being read: also read its folders, so its path is known."""
+        v = self.add(cam, handle)
+        parent, guard = v[1], 0
+        while parent and parent not in self.objects and guard < 16:
+            self._put(parent, self.entry(cam.object_info(parent)))
+            parent, guard = self.objects[parent][1], guard + 1
+        return v
+
+    def keep_fresh(self, cam):
+        """At the end of a session the new files are complete: read them once more and save them."""
+        for h in list(self._fresh):
+            try:
+                self.objects[h] = self.entry(cam.object_info(h))
+            except ptp.PtpError:
+                self.objects.pop(h, None)
+            self._fresh.discard(h)
+        self._set(self.objects)
+        if self.started:
+            self.save()
 
     # paths like libgphoto2: /store_00010001/DCIM/100OLYMP/P1010001.JPG
     def path(self, handle):
@@ -318,13 +384,9 @@ class Camera:
             info = cam.device_info()
             self._model = info["model"]
             lap("session")
-            # Card index first: GetObjectInfo takes 10-12 ms in camera mode but ~26 ms under PC control
-            # (measured 2026-11-13, 2948 files: ~30 s instead of 88 s; with the disk cache well under 1 s)
-            try:
-                self._index.load(cam)
-            except ptp.PtpError:
-                pass  # loaded later on first use
-            lap("card index")
+            # No card work here: with many files on the card a body can take minutes to list them, and the
+            # connect would wait for it (2026-12-13, fast again after formatting). The index is read later, a
+            # little at a time (index_step), or at once when the card list is asked for.
             # PC control: needed for live view and shooting (libgphoto2 does the same at init)
             if not cam.pc_mode(True):
                 raise ptp.PtpError("camera did not switch to computer control")
@@ -366,6 +428,10 @@ class Camera:
         cam, self._ptp = self._ptp, None
         if cam is None:
             return
+        try:
+            self._index.keep_fresh(cam)
+        except Exception:  # noqa: BLE001 - only a speed-up for the next connect; the camera may be gone
+            pass
         try:
             cam.pc_mode(False, wait=2.0)
         except ptp.PtpError:
@@ -503,9 +569,8 @@ class Camera:
         if code in EV_OBJECT_ADDED and p1:
             if self._index.loaded:
                 entry = self._index.add(self._cam(), p1)
-            else:  # the path needs the folders: load the index now (it contains the new object)
-                self._index.load(self._cam())
-                entry = self._index.objects.get(p1) or self._index.add(self._cam(), p1)
+            else:  # index still being read: this file and its folders now, the rest stays in the background
+                entry = self._index.add_with_folders(self._cam(), p1)
             path = self._index.path(p1)
             folder, name = path.rsplit("/", 1)
             return (GP_EVENT_FOLDER_ADDED if entry[5] else GP_EVENT_FILE_ADDED), CameraFilePath(folder, name)
@@ -518,7 +583,13 @@ class Camera:
     # Card
     def _ensure_index(self):
         if not self._index.loaded:
-            self._index.load(self._cam())
+            self._index.step(self._cam())
+
+    @_wrap
+    def index_step(self, budget):
+        """Read the card index for up to `budget` seconds; (done, read, total). Not a gphoto2 method."""
+        done = self._index.step(self._cam(), budget)
+        return (done,) + self._index.progress()
 
     @_wrap
     def refresh_index(self):
@@ -526,8 +597,12 @@ class Camera:
         self._index.load(self._cam())
 
     def _handle(self, folder, name):
+        path = folder.rstrip("/") + "/" + name
+        h = self._index.find(path)  # a file already known (e.g. a new shot during the read): no need to wait
+        if h:
+            return h
         self._ensure_index()
-        h = self._index.find(folder.rstrip("/") + "/" + name)
+        h = self._index.find(path)
         if not h:
             raise GPhoto2Error("file not found: %s/%s" % (folder, name))
         return h
