@@ -1,4 +1,4 @@
-"""Offline tests for USB colour rings on modded firmware vs stock bodies (REQ-F74, REQ-F42). No camera, no sockets."""
+"""Offline tests for USB colour rings on bodies that offer them vs stock bodies (REQ-F74, REQ-F42). No camera, no sockets."""
 import json
 import re
 import shutil
@@ -48,8 +48,8 @@ def _stock_rows():
     }
 
 
-def _modded_rows(pc=0, hue=0, sat=0):
-    """Body 2 (E1099999_pc.BIN) rows: d0b3 Partial Color 0..17, d0b4 CC hue 0..29, d0b5 CC sat -4..+3."""
+def _ring_rows(pc=0, hue=0, sat=0):
+    """Rows of a body that offers the rings: d0b3 Partial Color 0..17, d0b4 CC hue 0..29, d0b5 CC sat -4..+3."""
     return {
         0xD0B3: {"type": 4, "writable": True, "value": pc, "enum": list(range(18))},
         0xD0B4: {"type": 4, "writable": True, "value": hue, "range": (0, 29, 1)},
@@ -108,11 +108,11 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
         self.assertEqual([op for op in fake.ops if op[0] == "set"], [])
 
     def test_descriptor_gating_cases(self):
-        ro = _modded_rows()
+        ro = _ring_rows()
         ro[0xD0B4]["writable"] = False
-        half = _modded_rows()
+        half = _ring_rows()
         half[0xD0B5] = {"type": 4, "writable": True, "value": 1, "enum": [1, 2]}
-        cc_only = _modded_rows()
+        cc_only = _ring_rows()
         cc_only[0xD0B3] = {"type": 4, "writable": True, "value": 1, "enum": [1]}
 
         cases = [
@@ -121,7 +121,7 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
             ("readonly_d0b4", ro, False, True),
             ("mismatched_d0b5", half, False, True),
             ("cc_only", cc_only, True, False),
-            ("full_mod", _modded_rows(), True, True),
+            ("full_ring", _ring_rows(), True, True),
         ]
         for label, rows, want_cc, want_pc in cases:
             with self.subTest(case=label):
@@ -137,7 +137,7 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
                     self.assertEqual([op for op in fake.ops if op[0] == "set"], [])
 
     def test_failed_descriptor_check_is_not_cached(self):
-        cam, _ = _make_usb_cam(_modded_rows())
+        cam, _ = _make_usb_cam(_ring_rows())
 
         def fail(*_):
             raise usb_camera.CameraError("USB: busy")
@@ -153,7 +153,7 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
         self.assertEqual((cam._cc_ok, cam._pc_ok), (False, False))
 
     def test_descriptor_check_cached_per_session_and_reset_on_rebuild(self):
-        cam, fake = _make_usb_cam(_modded_rows())
+        cam, fake = _make_usb_cam(_ring_rows())
         ring_codes = {0xD0B3, 0xD0B4, 0xD0B5}
         p1 = cam.props()
         self.assertIn("colorcreatorhue", p1)
@@ -199,9 +199,9 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
             stock_cam.set_prop("colorcreatorhue", 5)
         self.assertEqual(stock_fake.ops, [])
 
-    def test_modded_body_reads_live_0x1015_when_panel_opens(self):
+    def test_ring_body_reads_live_0x1015_when_panel_opens(self):
         # Descriptor (0x1014) still holds session-start 0s, while body changed to hue 10, sat -2, step 12
-        cam, fake = _make_usb_cam(_modded_rows(pc=0, hue=0, sat=0))
+        cam, fake = _make_usb_cam(_ring_rows(pc=0, hue=0, sat=0))
         fake.live[0xD0B4] = 10
         fake.live[0xD0B5] = 65534  # -2 in u16
         fake.live[0xD0B3] = 12
@@ -221,7 +221,7 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
             self.assertIn(code, gets)
 
     def test_writes_clamped_enum_value_not_index_and_reread_0x1015(self):
-        cam, fake = _make_usb_cam(_modded_rows())
+        cam, fake = _make_usb_cam(_ring_rows())
 
         # Color Creator hue (d0b4): firmware has no range check -> app clamps to 0..29
         self.assertEqual(cam.set_prop("colorcreatorhue", -5), "0")
@@ -259,21 +259,21 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
         self.assertEqual(relevant, [("set", 0xD0B3), ("get", 0xD0B3)])
 
     def test_invalid_types_and_readonly_blocked_without_usb_writes(self):
-        cam, fake = _make_usb_cam(_modded_rows())
+        cam, fake = _make_usb_cam(_ring_rows())
         for prop in ("colorcreatorhue", "colorcreatorsat", "colorphase"):
             for bad in (True, False, "banana", "1.5", float("nan"), float("inf")):
                 with self.assertRaises(CameraError):
                     cam.set_prop(prop, bad)
         self.assertEqual([op for op in fake.ops if op[0] == "set"], [])
 
-        ro_cam, ro_fake = _make_usb_cam(_modded_rows(), allow_write=False)
+        ro_cam, ro_fake = _make_usb_cam(_ring_rows(), allow_write=False)
         for prop, val in (("colorcreatorhue", 5), ("colorcreatorsat", 1), ("colorphase", "step3")):
             with self.assertRaises(WriteBlocked):
                 ro_cam.set_prop(prop, val)
         self.assertEqual(ro_fake.ops, [])
 
         # Disconnected camera (self.gone) surfaces "USB: camera not found", not "Not available on this camera"
-        gone_cam, gone_fake = _make_usb_cam(_modded_rows())
+        gone_cam, gone_fake = _make_usb_cam(_ring_rows())
         gone_cam.gone = True
         for prop, val in (("colorcreatorhue", 5), ("colorcreatorsat", 1), ("colorphase", "step3")):
             with self.assertRaisesRegex(CameraError, "camera not found"):
@@ -326,7 +326,7 @@ class UsbColorRingsDetectionAndSafety(unittest.TestCase):
 
     def test_server_set_returns_readback_and_blocks_wifi_color_creator(self):
         h = server.Handler.__new__(server.Handler)
-        cam, _ = _make_usb_cam(_modded_rows())
+        cam, _ = _make_usb_cam(_ring_rows())
         old = (server.cam, server.conn_type, server.state["props_rev"])
         try:
             server.cam, server.conn_type, server.state["props_rev"] = cam, "usb", 0
@@ -492,7 +492,7 @@ class WebColorRingLogic(unittest.TestCase):
 
 
 class McpColorRings(unittest.TestCase):
-    MODDED_PROPS = {
+    RING_PROPS = {
         "takemode": {"value": "P", "writable": False, "enum": []},
         "colortone": {"value": "34049", "writable": True, "enum": ["2", "34049", "34318"],
                       "names": {"2": "Natural", "34049": "Color Creator", "34318": "Partial Color"}},
@@ -516,15 +516,15 @@ class McpColorRings(unittest.TestCase):
         self.assertIs(mcp_server.DEFAULT_NAMES["colorcreatorhue"], usb_camera.CC_HUE_NAMES)
         self.assertIs(mcp_server.DEFAULT_NAMES["colorcreatorsat"], usb_camera.CC_SAT_NAMES)
 
-        # Modded USB in Color Creator (34049): Color Creator offered, removed from body_only; Partial Color hidden
-        _, _, cc = self._call({"/api/props": self.MODDED_PROPS}, "camera_settings", {"choices": True}, allow_write=False)
+        # Ring-capable USB in Color Creator (34049): Color Creator offered, removed from body_only; Partial Color hidden
+        _, _, cc = self._call({"/api/props": self.RING_PROPS}, "camera_settings", {"choices": True}, allow_write=False)
         self.assertIn("colorcreatorhue", cc["selectable"])
         self.assertIn("colorcreatorsat", cc["selectable"])
         self.assertNotIn("colorphase", cc["selectable"])
         self.assertNotIn("Color Creator hue and saturation", cc["body_only"])
 
-        # Modded USB in Partial Color (34318): Partial Color offered; Color Creator hidden
-        pc_props = {**self.MODDED_PROPS, "colortone": {**self.MODDED_PROPS["colortone"], "value": "34318"}}
+        # Ring-capable USB in Partial Color (34318): Partial Color offered; Color Creator hidden
+        pc_props = {**self.RING_PROPS, "colortone": {**self.RING_PROPS["colortone"], "value": "34318"}}
         _, _, pc = self._call({"/api/props": pc_props}, "camera_settings", {"choices": True}, allow_write=False)
         self.assertIn("colorphase", pc["selectable"])
         self.assertEqual(pc["selectable"]["colorphase"]["names"]["step6"], "Magenta")
@@ -532,18 +532,18 @@ class McpColorRings(unittest.TestCase):
         self.assertNotIn("colorcreatorsat", pc["selectable"])
 
         # Stock USB (no d0b3..d0b5 in /api/props): none offered, Color Creator remains in body_only
-        stock_props = {k: v for k, v in self.MODDED_PROPS.items()
+        stock_props = {k: v for k, v in self.RING_PROPS.items()
                        if k not in ("colorcreatorhue", "colorcreatorsat", "colorphase")}
         _, _, st = self._call({"/api/props": stock_props}, "camera_settings", {"choices": True}, allow_write=False)
         self.assertNotIn("colorcreatorhue", st["selectable"])
         self.assertNotIn("colorphase", st["selectable"])
         self.assertIn("Color Creator hue and saturation", st["body_only"])
 
-    def test_configure_dry_run_and_apply_for_modded_and_stock(self):
+    def test_configure_dry_run_and_apply_for_ring_and_stock(self):
         usb_status = {"type": "usb", "allow_write": True}
         # Dry-run in Color Creator resolves human labels ("Hue 10", "+2") without posting
         client, res, plan = self._call(
-            {"/api/status": usb_status, "/api/props": self.MODDED_PROPS},
+            {"/api/status": usb_status, "/api/props": self.RING_PROPS},
             "camera_configure",
             {"settings": {"colorcreatorhue": "Hue 10", "colorcreatorsat": "+2"}},
         )
@@ -554,7 +554,7 @@ class McpColorRings(unittest.TestCase):
                          {"colorcreatorhue": "10", "colorcreatorsat": "2"})
 
         # Switching Picture Mode to Color Creator and setting hue/sat in one apply=true call orders colortone first
-        nat_props = {**self.MODDED_PROPS, "colortone": {**self.MODDED_PROPS["colortone"], "value": "2"}}
+        nat_props = {**self.RING_PROPS, "colortone": {**self.RING_PROPS["colortone"], "value": "2"}}
         client, res, applied = self._call(
             {"/api/status": usb_status, "/api/props": nat_props},
             "camera_configure",
@@ -569,7 +569,7 @@ class McpColorRings(unittest.TestCase):
         ])
 
         # Partial Color over USB accepts colour name ("Magenta") or step number (6)
-        pc_props = {**self.MODDED_PROPS, "colortone": {**self.MODDED_PROPS["colortone"], "value": "34318"}}
+        pc_props = {**self.RING_PROPS, "colortone": {**self.RING_PROPS["colortone"], "value": "34318"}}
         client, res, pc_app = self._call(
             {"/api/status": usb_status, "/api/props": pc_props},
             "camera_configure",
@@ -588,7 +588,7 @@ class McpColorRings(unittest.TestCase):
         self.assertEqual(client.posts, [])
 
         # Refused on stock body (props absent)
-        stock_props = {k: v for k, v in self.MODDED_PROPS.items()
+        stock_props = {k: v for k, v in self.RING_PROPS.items()
                        if k not in ("colorcreatorhue", "colorcreatorsat", "colorphase")}
         client, res, _ = self._call(
             {"/api/status": usb_status, "/api/props": stock_props},
