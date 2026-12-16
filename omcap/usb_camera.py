@@ -1247,6 +1247,7 @@ class UsbCamera:
         (no stepwise read there: warm_index reads it in one go)."""
         if not hasattr(self._c, "index_step"):
             return None
+        no_card = 0  # "no card" answers in a row: a card just woken up also answers so for 1-2 s
         while not (stop is not None and stop.is_set()):
             if self.gone:
                 return False
@@ -1258,9 +1259,15 @@ class UsbCamera:
             try:
                 done, read, total = self._call(self._c.index_step, self.INDEX_STEP)
             except CameraError as e:
-                if _no_card_error(e):
+                if not _no_card_error(e):
+                    raise
+                no_card += 1
+                if no_card > len(self.CARD_SETTLE):
+                    self.card = False  # really no card: nothing to read
                     return True
-                raise
+                time.sleep(self.CARD_SETTLE[no_card - 1])
+                continue
+            no_card = 0
             if progress is not None:
                 progress(read, total)
             if done:

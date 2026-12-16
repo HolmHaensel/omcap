@@ -536,7 +536,9 @@ def start_index(c):
             if done is None:  # libgphoto2: the old way, shown as "indexing" (shooting waits)
                 state.update(indexing=True, card_index=None)
                 done = True
-            if done:
+            if done and getattr(c, "card", None) is False:
+                print("USB card index: no card", flush=True)
+            elif done:
                 newest = c.warm_index()  # own layer: the index is complete, this only finds the newest JPG
                 print("USB card index: %.1f s, newest JPG %s" % (time.monotonic() - t0, newest), flush=True)
             else:

@@ -164,6 +164,33 @@ class UsbCameraRead(unittest.TestCase):
         self.assertTrue(u.read_card_index())
         self.assertEqual(u._c._index.started, False)
 
+    def test_a_card_that_is_still_waking_up_is_read_after_all(self):
+        c = camera(BigCard(n=3))
+        real = c.index_step
+        answers = [pg.GPhoto2Error("PTP 0x1007 answered 0x2013")] * 2
+
+        def step(budget):
+            if answers:
+                raise answers.pop(0)
+            return real(budget)
+        c.index_step = step
+        u = self.cam(c)
+        with mock.patch.object(usb_camera.time, "sleep"):
+            self.assertTrue(u.read_card_index())
+        self.assertTrue(c._index.loaded)
+        self.assertTrue(u.card)
+
+    def test_no_card_answers_in_a_row_mean_no_card(self):
+        c = camera(BigCard(n=3))
+
+        def step(budget):
+            raise pg.GPhoto2Error("PTP 0x1007 answered 0x2013")
+        c.index_step = step
+        u = self.cam(c)
+        with mock.patch.object(usb_camera.time, "sleep"):
+            self.assertTrue(u.read_card_index())
+        self.assertIs(u.card, False)
+
     def test_libgphoto2_has_no_stepwise_read(self):
         self.assertIsNone(self.cam(object()).read_card_index())
 
@@ -218,6 +245,23 @@ class Server(unittest.TestCase):
         server.start_index(server.cam)
         self.wait(lambda: not server.state["card_index"]["running"])
         self.assertTrue(server.state["card_index"]["done"])
+
+    def test_no_card_skips_the_newest_jpg(self):
+        class Fake:
+            card = None
+
+            def read_card_index(self, stop, progress):
+                self.card = False
+                return True
+
+            def warm_index(self):
+                raise AssertionError("not without a card")
+
+        server.cam = Fake()
+        with mock.patch("builtins.print") as out:
+            server.start_index(server.cam)
+            self.wait(lambda: not server.state["card_index"]["running"])
+        self.assertIn(mock.call("USB card index: no card", flush=True), out.call_args_list)
 
     def test_libgphoto2_keeps_the_old_way(self):
         gate = threading.Event()
