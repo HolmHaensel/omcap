@@ -32,6 +32,7 @@ cameras taking pictures for many years.
 - **Looks & HSL color wheel and RAW AI Denoise** – 100 % on your computer, no cloud, no account.
 - **Phone, second monitor and webcam for OBS**, Zoom and Teams.
 - **AI Photo Coach:** Claude and other assistants look at the live view and your last shot and suggest settings.
+- **Optional firmware patches** ([em1-fwmod](https://github.com/HolmHaensel/em1-fwmod)): battery in percent over USB, higher 1080p bitrate, Focus Stacking with any lens and more.
 
 ## Quick start
 
@@ -62,6 +63,7 @@ python3 -m venv .venv
 | Phone view, second monitor, webcam (OBS) | ✅ | ✅ |
 | Looks & HSL, AI Denoise & Upscale (on the computer) | ✅ | ✅ |
 | AI Photo Coach (read-only) · camera control by MCP | ✅ · 🟡 | ✅ · 🟡 |
+| Battery icon · percent and voltage (with the firmware patch) | – (camera reports none) | ✅ · ✅ |
 
 Every feature, what the camera cannot do over each connection, and the test notes: **[FEATURES.md](FEATURES.md)**.
 Built and tested on the E-M1 Mark I; a user runs it with a **PEN-F**. Tell us about your body in
@@ -94,6 +96,18 @@ All measurements: [docs/speed.md](docs/speed.md).
 - It starts **read only**. Taking pictures and changing settings needs `--allow-write` (the double-click launchers start with it).
 - It only listens on `127.0.0.1` (with `--lan` also in the home network, with a key) and refuses requests from other web pages.
 - It works **offline** and loads nothing from the internet (internet is needed once for the installation).
+
+## Optional firmware patches
+
+The app works with the stock firmware 4.6. If you want more, the companion project
+**[em1-fwmod](https://github.com/HolmHaensel/em1-fwmod)** patches **your own copy** of the original E-M1 Mark I 4.6
+firmware file. Nine patches, each tested on two bodies: battery voltage over USB (the app then shows percent),
+1080p bitrate up to 75 Mbps, Focus Stacking with any lens, Color Creator and Partial Color over USB, Sleep 15 sec,
+LCD Backlight 5 sec, freely assignable → and ▼ buttons, video without the 29:59 timer.
+
+**Flashing firmware is at your own risk.** The tool only writes a file; it checks the input byte by byte and refuses
+anything but the exact original. You flash it yourself from the card, and the way back to the original is tested.
+Steps: [INSTALL.md](https://github.com/HolmHaensel/em1-fwmod/blob/main/INSTALL.md).
 
 ## Documentation
 
