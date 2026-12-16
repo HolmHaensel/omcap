@@ -108,6 +108,17 @@ class NewShotWhileReading(unittest.TestCase):
         self.assertEqual((data.folder, data.name), ("/store_00010001/DCIM/100OLYMP", "P9999999.JPG"))
         self.assertLessEqual(card.info_calls, 3)  # the file and its two folders
 
+    def test_new_file_can_be_read_before_the_index_is_complete(self):
+        card = BigCard(n=300)
+        c = camera(card)
+        card.objects[999] = info("P9999999.JPG", 2, size=4321)
+        card.queue = [(0xC002, (999,))]
+        c.wait_for_event(100)
+        calls = card.info_calls
+        self.assertEqual(c.file_get_info("/store_00010001/DCIM/100OLYMP", "P9999999.JPG").file.size, 4321)
+        self.assertEqual(card.info_calls, calls)  # the other 300 files are not read for it
+        self.assertFalse(c._index.loaded)
+
     def test_new_file_is_saved_only_when_the_session_ends(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "idx.json")

@@ -597,8 +597,12 @@ class Camera:
         self._index.load(self._cam())
 
     def _handle(self, folder, name):
+        path = folder.rstrip("/") + "/" + name
+        h = self._index.find(path)  # a file already known (e.g. a new shot during the read): no need to wait
+        if h:
+            return h
         self._ensure_index()
-        h = self._index.find(folder.rstrip("/") + "/" + name)
+        h = self._index.find(path)
         if not h:
             raise GPhoto2Error("file not found: %s/%s" % (folder, name))
         return h
