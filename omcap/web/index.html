@@ -1955,8 +1955,8 @@ function renderModeBox(p){
   }
   box.append(seg);
 }
-/* Partial Color (18 steps, Wi-Fi colorphase + modded USB d0b3, manual p.45, REQ-F42/REQ-F74) and Color Creator hue
-   (30 steps, modded USB d0b4, manual p.60, REQ-F74): yellow at the top, red right, blue at the bottom, green left. */
+/* Partial Color (18 steps, Wi-Fi colorphase + USB d0b3 where offered, manual p.45, REQ-F42/REQ-F74) and Color Creator hue
+   (30 steps, USB d0b4 where offered, manual p.60, REQ-F74): yellow at the top, red right, blue at the bottom, green left. */
 let ringDrag=false; // a finger or the mouse is on a colour ring or saturation slider: no tile rebuild meanwhile
 function colorSatRange(value,opts,sel){
   const nums=opts.map(Number).filter(Number.isFinite), lo=Math.min(...nums), hi=Math.max(...nums);
