@@ -3,7 +3,7 @@
 What changed for you in each version. ✅ tested on the camera · 🟡 not tested on the camera yet (offline or browser only).
 Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-log.md).
 
-## 0.11.0 – release candidate (date set on release day)
+## 0.11.0 – 2026-12-16
 
 ### Added
 - **USB battery icon & percent:** compact battery icon in the top bar (fill level; neutral ≥ 20 %, orange 10–20 %, red < 10 %), with smoothed % and voltage in the tooltip on bodies that expose voltage over USB (2S Li-ion curve, median-5 + EMA + 1 % hysteresis after `fenykl` `main_batt.c`, MIT licence); stock firmware shows coarse icon only; over Wi-Fi the camera reports no battery, so no icon. Percent needs the optional [em1-fwmod](https://github.com/HolmHaensel/em1-fwmod) patch `usb-d0de-vbat`. ✅ on two E-M1 Mark I bodies, patched and stock, including a shot without a card (REQ-F19)
