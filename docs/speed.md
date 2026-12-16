@@ -17,6 +17,10 @@ Measured with the E-M1 Mark I (firmware 4.6), a Mac and about 2950 pictures on t
 | Shot without a card | – | 2.7 s, straight to the computer (2026-11-22) |
 | Shot with card, copy to computer | – | 11.7 s (ORF + JPG, 2026-11-22) |
 
+- **A card in the camera and the maker's OM Capture:** OM Capture took about 3 to 4 minutes until it could be used,
+  with only 30 pictures (RAW+JPG) on the card, on both E-M1 bodies tested. E-M1 Capture read the same card in
+  under 2 s on both. The camera is not the slow part. For tethering with OM Capture, an empty card helps
+  (2026-12-16).
 - 30 fps is the camera's own live view rate; at 1280×960 it sends half of that.
 - Of the 5 s for a USB connect, about 4.7 s is the camera itself switching to computer control.
 - With the libgphoto2 fallback USB is slower: 14–21 fps at 1024×768, focus 1.3–1.5 s, connect about 9 s
