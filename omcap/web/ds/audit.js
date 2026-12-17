@@ -109,7 +109,8 @@ export function auditLayout(root, opts = {}) {
     const r = rectOf(c);
     if (c.closest("[inert]")) continue;
     // fully scrolled out of its scroller: not on screen
-    const sc = c.closest(".qp-ucp-body");
+    // (in the QCP the instrument area scrolls on its own above the parameter row, else the panel body does)
+    const sc = [c.closest(".qp-ucp-instrument"), c.closest(".qp-ucp-body")].find((e) => e && /(auto|scroll)/.test(getComputedStyle(e).overflowY)) || c.closest(".qp-ucp-body");
     if (sc) { const sr = rectOf(sc); if (r.bottom <= sr.top || r.top >= sr.bottom) continue; }
     if (Math.min(r.width, r.height) < MIN_TOUCH - 0.5) f.push({ kind: "touch", where: name(c), detail: `${Math.round(r.width)}x${Math.round(r.height)}` });
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;

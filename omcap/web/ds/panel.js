@@ -6,7 +6,7 @@
 // layout change send nothing.
 
 import {
-  el, icon, stateClass, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort, mountColorRing,
+  el, icon, stateClass, hintFor, mountHint, setValue, formatValue, UNKNOWN, mountScale, mountSelector, mountWbSelector, wbShort, mountColorRing,
   connectionBadge, actionButton, QCP_PARAMS, ValueState,
 } from "./precision.js";
 import { WHEELS, WHEEL_FOR_TILE, WHEEL_NOTE, wheelForLabel, wheelAvailable, ringSpec, wishFor, wheelPhase } from "./controls.js";
@@ -102,21 +102,27 @@ function timerView(timer) {
 }
 
 /**
- * Adaptive Component Sizing V1.0: density from the panel's available width AND height (not the device type, and not
- * the open instrument: the density must not jump when another instrument opens, tall ones scroll in their area).
- *   watch    width <= 240 px (own minimal sizes)
- *   compact  width <= 340 px, or a height-constrained panel lower than the level's desktop need
- *   desktop  otherwise (full instrument density)
+ * Adaptive Component Sizing (Gallery 1.1, decisions 05 / 06): four density profiles, the modes of the shared role
+ * table (density.json). A frame that knows its layout names the profile (opts.density / setDensity, see
+ * views.js frameDensity): short landscape can only come from there, a panel's own size cannot tell a phone on its side
+ * from a phone held upright. Without a frame the panel picks from its available width AND height (not the device type,
+ * and not the open instrument: the density must not jump when another instrument opens, tall ones scroll in their area):
+ *   watch      width <= 240 px (own minimal sizes)
+ *   portrait   width <= 340 px, or a height-constrained panel lower than the level's desktop need
+ *   desktop    otherwise (full instrument density)
  * `height` is the panel's allocated height (null for a panel that is not height constrained). The desktop need is the
  * measured natural height of the level at desktop density with its default instrument (QCP: dominant value, scale,
- * four positions, rail: 541 px; SCP overview with tiles: about 800 px). Return to desktop needs 16 px to spare.
+ * four positions, rail: 541 px; SCP overview with tiles: about 800 px). Leaving a smaller profile needs 16 px to spare.
  */
+/** One-line labels of the closed overview's summary row (the tile keeps the manual's full name). */
+const SUMMARY_LABEL = { afmode: "AF mode", drive: "Drive", aspect: "Aspect", record: "Record", metering: "Metering", is: "IS" };
 export const DENSITY_NEED = { qcp: 560, scp: 800 };
+export const DENSITIES = ["desktop", "portrait", "landscape", "watch"];
 export function densityFor(width, height, level = "qcp", prev = null) {
   if (width <= 240) return "watch";
-  if (width <= 340) return "compact";
+  if (width <= 340) return "portrait";
   if (height == null) return "desktop";
-  return height >= (DENSITY_NEED[level] ?? DENSITY_NEED.qcp) + (prev === "compact" ? 16 : 0) ? "desktop" : "compact";
+  return height >= (DENSITY_NEED[level] ?? DENSITY_NEED.qcp) + (prev === "portrait" ? 16 : 0) ? "desktop" : "portrait";
 }
 
 const PRIMARY = ["aperture", "shutter", "ev"]; // order of the mode-dependent positions 1 and 2
@@ -173,10 +179,16 @@ const ROLE_NOTE = {
  *   timer:   createAppTimer(...) shared with the Full View controls (app countdown, no camera write)
  *   modes:   [{value, label, short}] the camera's shooting modes (Shooting Mode Selector V1.0); onModeApply(value)
  *            over Wi-Fi after the user confirmed; USB: read only
- *   voiceLabel ("Voice" | "Coach"), onRequest(key, value, source), onAction("capture"|"voice"), feedback, detent
+ *   coach:   {available, reason?}: the Photo Coach service and its permission (never a camera write)
+ *   captions: short captions under the icon options of the selectors (decision 07); icons alone when false
+ *   summary: keys of the tiles named in the closed QCP overview (default AF mode, drive, aspect, quality)
+ *   onRequest(key, value, source), onRetry(key), onCheck(key), onAction("capture"|"coach"), feedback, detent
+ * Return to the overview (decision 02): the open field (its value becomes a downward chevron), a tap on the large
+ * value, or Escape. None of them sends anything; a pending command keeps running and focus goes back to the field.
  */
 export function mountControlPanel(host, opts) {
-  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, chrome: true, writable: true, settable: [], tiles: [], wheels: {}, ...opts };
+  const o = { title: "OMCAP", panel: "qcp", tabs: true, labels: false, captions: false, chrome: true, writable: true, settable: [], tiles: [], wheels: {},
+    summary: ["af", "drive", "aspect", "quality"], ...opts };
   o.wb = { options: [], ...o.wb };
   const root = el("section", "qp-panel qp-ucp");
   root.setAttribute("aria-label", "Control panel");
@@ -226,9 +238,9 @@ export function mountControlPanel(host, opts) {
   const over = el("div", "qp-ucp-overview");
   body.append(inst, over);
 
-  // Capture Rail V1.4 (Figma 89:3539): Timer | Capture | Voice across the panel's full width at its bottom edge, outside the
+  // Capture Rail V1.4 (Figma 89:3539): Timer | Capture | Coach across the panel's full width at its bottom edge, outside the
   // scrolling instrument area; the capture button is centred in the panel and follows its width when it resizes.
-  const rail = mountCaptureRail(null, { timer: o.timer, voiceLabel: o.voiceLabel, feedback: o.feedback, onAction: (a) => o.onAction?.(a) });
+  const rail = mountCaptureRail(null, { timer: o.timer, coach: o.coach, feedback: o.feedback, onAction: (a) => o.onAction?.(a) });
   const bar = rail.el;
   const syncWrite = () => {
     rail.setWritable(o.writable);
@@ -250,11 +262,58 @@ export function mountControlPanel(host, opts) {
   const footLeft = el("span");
   const footRight = el("span", "qp-num");
   foot.append(recBtn, footLeft, footRight);
-  root.append(head, sub, body, foot, bar); // the capture bar is always last: same place on both levels
+  // One polite status region for the whole panel: a delayed or failed value is announced once, wherever it is shown
+  const live = el("div", "qp-sr-only");
+  live.setAttribute("role", "status");
+  live.setAttribute("aria-live", "polite");
+  root.append(head, sub, body, foot, bar, live); // the capture bar is the last visible part: same place on both levels
 
-  let active = null;     // key of the open instrument (QCP: always one; SCP: null = overview only)
+  let active = null;     // key of the open instrument (null = overview only)
   let shown = null;      // {key, readonly, api} of the mounted instrument
   let lastQcp = null;    // QCP position to return to
+  let collapsed = false; // QCP: the user returned to the overview (no position open)
+
+  // ---- per-value feedback: which state and readable name belong to a key ----
+  const stateOf = (k) => (k === "art" ? o.art?.state : k === "mode" ? modeState : k in o.values ? o.values[k]
+    : k === "record" ? o.footer?.record?.state : tile(k)?.state || tile(k)?.instrument?.state) || null;
+  const nameOf = (k) => (k === "wb" ? "White balance" : k === "art" ? "ART filter" : k === "mode" ? "Shooting mode" : k === "kelvin" ? "Custom WB"
+    : EXPO[k]?.label || tile(k)?.label || k);
+  function labelOf(k, v) {
+    if (k === "wb") return o.wb.options.find((x) => String(x.value) === String(v))?.label ?? v;
+    if (k === "art") return o.art?.options.find((x) => String(x.value) === String(v))?.label ?? v;
+    if (k === "mode") return o.modes?.find((x) => String(x.value) === String(v))?.label ?? v;
+    const st = stateOf(k);
+    const stop = st?.stops.find((x) => x.value === String(v));
+    if (EXPO[k] && stop) { const f = formatValue(EXPO[k].kind, stop); return `${f.prefix}${f.text}${f.unit ? ` ${f.unit}` : ""}`; }
+    const opts2 = tile(k)?.instrument?.options;
+    return opts2?.find((x) => String(x.value) === String(v))?.label ?? stop?.label ?? v;
+  }
+  /** Hint of a key; White Balance also speaks for its Kelvin value (one field, two camera values). */
+  function hintOf(k) {
+    const h = hintFor(stateOf(k), (v) => labelOf(k, v));
+    if (h || k !== "wb") return h ? { ...h, key: k } : null;
+    const hk = hintFor(o.values.kelvin, (v) => `${v} K`);
+    return hk ? { ...hk, key: "kelvin" } : null;
+  }
+  const said = new Map();
+  function announce() {
+    const keys = new Set([...Object.keys(o.values), "art", "mode", "record", ...o.tiles.map((t) => t.key)]);
+    for (const k of keys) {
+      const st = stateOf(k);
+      if (!st) continue;
+      const h = hintFor(st, (v) => labelOf(k, v));
+      const sig = h ? `${h.cue}:${st.requestId}:${h.text}` : "";
+      if (said.get(k) === sig) continue;
+      said.set(k, sig);
+      if (h) live.textContent = `${nameOf(k)}: ${h.text}`;
+    }
+  }
+  const instHint = mountHint(null, (action) => {
+    const k = instHint.key;
+    if (!k || !o.writable) return;
+    (action === "retry" ? o.onRetry : o.onCheck)?.(k);
+    render();
+  });
 
   const can = (k) => o.settable.includes(k);
   // An ART position without a validated mapping stays an empty slot (never guess values)
@@ -327,7 +386,8 @@ export function mountControlPanel(host, opts) {
       const p = EXPO[k];
       const st = o.values[k];
       const lab = el("div", "qp-active-label", p.label);
-      const big = el("output", "qp-big qp-num");
+      const big = el("output", "qp-big qp-num qp-value-return");
+      big.addEventListener("click", () => api.close()); // a tap on the large value returns; the scale never does
       instHost.append(lab, big);
       let scale = null;
       if (!readonly && st) {
@@ -337,7 +397,7 @@ export function mountControlPanel(host, opts) {
       const draw = () => {
         const s = st?.stops[st.shownIndex];
         if (s) setValue(big, formatValue(p.kind, s)); else big.textContent = UNKNOWN;
-        big.className = `qp-big qp-num ${st ? stateClass(st.phase) : ""}`;
+        big.className = `qp-big qp-num qp-value-return ${st ? stateClass(st.cue) : ""}`;
       };
       draw();
       return { render() { draw(); scale?.render(); }, crown: (d, n) => scale?.crown(d, n) ?? 0, destroy() { scale?.destroy(); } };
@@ -348,7 +408,7 @@ export function mountControlPanel(host, opts) {
         return { render() {}, crown: () => 0, destroy() {} };
       }
       return mountWbSelector(instHost, { state: o.values.wb, options: o.wb.options, kelvin: o.values.kelvin || null,
-        kelvinNote: o.wb.kelvinNote, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent, onActiveTap: () => api.close(),
+        kelvinNote: o.wb.kelvinNote, label: "WHITE BALANCE", feedback: o.feedback, detent: o.detent, captions: o.captions, onValueTap: () => api.close(),
         onRequest: (key, v, src) => { o.onRequest?.(key, v, src); render(); } });
     }
     if (k === "mode") return mountModeInstrument();
@@ -361,7 +421,7 @@ export function mountControlPanel(host, opts) {
     const ch = choiceOf(k);
     if (ch) {
       const sel = mountSelector(instHost, { state: ch.state, options: ch.options, label: ch.label, feedback: o.feedback, detent: o.detent, display: ch.display,
-        centerLock: true, onActiveTap: () => api.close(), onRequest: (v, src) => { o.onRequest?.(k, v, src); render(); } });
+        centerLock: true, captions: o.captions, onValueTap: () => api.close(), onRequest: (v, src) => { o.onRequest?.(k, v, src); render(); } });
       const slot = el("div", "qp-wheel-slot");
       instHost.appendChild(slot);
       let cur = null;
@@ -380,7 +440,7 @@ export function mountControlPanel(host, opts) {
     const t = tile(k);
     const ins = t?.instrument;
     if (ins?.kind === "selector" && t.available) {
-      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, groups: ins.groups, columns: ins.columns, label: t.label.toUpperCase(), onActiveTap: () => api.close(),
+      const sel = mountSelector(instHost, { state: ins.state, options: ins.options, groups: ins.groups, columns: ins.columns, label: t.label.toUpperCase(), captions: o.captions, onValueTap: () => api.close(),
         feedback: o.feedback, detent: o.detent, display: ins.display || ((op) => ({ big: op.short || op.label, sub: "" })),
         onRequest: req(k) });
       if (ins.note) instHost.appendChild(el("p", "qp-ucp-note", ins.note));
@@ -408,7 +468,8 @@ export function mountControlPanel(host, opts) {
       if (!modeState) modeState = new ValueState(o.modes.map((m) => m.value), curMode());
       return mountSelector(instHost, { state: modeState, options: o.modes.map((m) => ({ value: m.value, label: m.label, short: m.label })),
         groups: [o.modes.map((m) => m.value)], label: "SHOOTING MODE", feedback: o.feedback, detent: o.detent,
-        display: (op) => ({ big: op.label, sub: "" }), onRequest: (v) => { if (modeState.send() !== null) o.onModeApply?.(v); render(); api.close(); } }); // one tap applies and closes
+        captions: o.captions, onValueTap: () => api.close(),
+        display: (op) => ({ big: op.label, sub: "" }), onRequest: (v) => { if (modeState.send() !== null) o.onModeApply?.(v); render(); } }); // one tap applies; the selector stays open
     }
     const big = el("output", "qp-big qp-num qp-readonly", o.mode || UNKNOWN);
     instHost.append(el("div", "qp-active-label", "SHOOTING MODE"), big,
@@ -425,33 +486,67 @@ export function mountControlPanel(host, opts) {
     instHost.textContent = "";
     if (active) shown = { id: want, api: mountInstrument(active) };
     if (hadFocus) instHost.querySelector(".qp-color, .qp-option[aria-checked=true], .qp-option")?.focus(); // keep the keyboard where it was
-    // SCP: a visible Back (Codex decision 1, also Esc); the QCP has no back, one position is always open
-    if (active && o.panel === "scp" && root.dataset.density !== "watch") {
-      const back = el("button", "qp-ucp-back", "\u00d7");
-      back.type = "button";
-      back.setAttribute("aria-label", "Back to the overview");
-      back.addEventListener("click", () => api.close());
-      instHost.prepend(back);
-    }
+    // The hint line sits directly under the large value (or the instrument's title where there is none)
+    if (active) (instHost.querySelector(".qp-selector-head, .qp-big") || instHost.firstElementChild)?.after(instHint.el);
+  }
+  function drawHint() {
+    const h = active ? hintOf(active) : null;
+    instHint.key = h?.key || null;
+    instHint.set(h);
   }
 
   // ---- overview: QCP positions ----
+  /** A parameter field: label (with the collapse chevron while open), value, hint, selection bar. One button. */
+  function field(cls, k, label, valueCls) {
+    const b = el("button", cls);
+    b.type = "button";
+    b.dataset.key = k;
+    const lab = el("span", "qp-param-label", label);
+    const chev = icon("chevron-down", "qp-icon qp-param-chevron");
+    b.append(lab, chev, el("span", valueCls), el("span", "qp-param-hint"), el("span", "qp-param-bar"));
+    b.addEventListener("click", () => api.open(k));
+    return b;
+  }
+  /** Open state, accessible name and small hint of a field. `name` is the parameter, `text` its value. */
+  function syncField(b, k, name, text, extra = "") {
+    const open = k === active;
+    b.classList.toggle("selected", open);
+    b.setAttribute("aria-expanded", String(open));
+    const h = hintOf(k);
+    const hint = b.querySelector(".qp-param-hint");
+    if (hint) { hint.textContent = h && !open ? h.short : ""; hint.dataset.cue = h?.cue || ""; }
+    b.setAttribute("aria-label", open ? `Collapse ${name}` : `${name}: ${text}${h ? `, ${h.text.toLowerCase()}` : ""}${extra}`);
+  }
+
   function drawQcp() {
     over.textContent = "";
     const row = el("div", "qp-params");
-    row.setAttribute("role", "tablist");
+    row.setAttribute("role", "group");
     row.setAttribute("aria-label", "Exposure and white balance");
     for (const k of slots()) {
       if (!k) { const free = el("div", "qp-param qp-param-free"); free.setAttribute("aria-hidden", "true"); row.appendChild(free); continue; }
-      const b = el("button", "qp-param");
-      b.type = "button";
-      b.setAttribute("role", "tab");
-      b.dataset.key = k;
-      b.append(el("span", "qp-param-label", k === "wb" ? "WB" : k === "art" ? "ART" : EXPO[k].label), el("span", "qp-param-value qp-num"), el("span", "qp-param-bar"));
-      b.addEventListener("click", () => api.open(k));
-      row.appendChild(b);
+      row.appendChild(field("qp-param", k, k === "wb" ? "WB" : k === "art" ? "ART" : EXPO[k].label, "qp-param-value qp-num"));
     }
-    over.appendChild(row);
+    // Closed overview: the settings beside the exposure, read only here (they are set in the SCP)
+    const sum = el("dl", "qp-summary");
+    for (const k of o.summary) {
+      const t = tile(k);
+      if (!t || t.unsupported || (!t.state && t.value == null)) continue; // nothing reported: no label without a value
+      const item = el("div", "qp-summary-item");
+      item.dataset.key = k;
+      const dt = el("dt", "qp-param-label", (SUMMARY_LABEL[k] || t.short || t.label).toUpperCase());
+      dt.title = t.label; // the manual's full name; the overview row has room for one short word
+      item.append(dt, el("dd", "qp-summary-value"));
+      sum.appendChild(item);
+    }
+    over.append(sum, row);
+  }
+  function tileText(t) {
+    if (!t.available) return UNKNOWN; // disabled: a non-informative placeholder, never a stale value
+    if (t.key === "wb" && o.values.wb) return wbShort(o.wb.options.find((x) => String(x.value) === String(o.values.wb.shown)), o.values.kelvin);
+    if (t.key === "art" && o.art) return o.art.options.find((x) => x.value === o.art.state.shown)?.label ?? UNKNOWN;
+    if (t.state) { const s = t.state.stops[t.state.shownIndex]; return s ? (t.fmt ? t.fmt(s) : s.label) : UNKNOWN; }
+    return t.value ?? UNKNOWN;
   }
 
   // ---- overview: SCP ----
@@ -459,12 +554,7 @@ export function mountControlPanel(host, opts) {
     over.textContent = "";
     const expo = el("div", "qp-scp-expo");
     for (const [k, label] of [["mode", "MODE"], ["shutter", "SHUTTER"], ["aperture", "APERTURE"], ["iso", "ISO"], ["ev", "EV"]]) {
-      const b = el("button", "qp-scp-expo-item");
-      b.type = "button";
-      b.dataset.key = k;
-      b.append(el("span", "qp-param-label", label), el("span", "qp-scp-expo-value qp-num"), el("span", "qp-param-bar"));
-      b.addEventListener("click", () => api.open(k));
-      expo.appendChild(b);
+      expo.appendChild(field("qp-scp-expo-item", k, label, "qp-scp-expo-value qp-num"));
     }
     const grid = el("div", "qp-scp-grid");
     for (const t of o.tiles.filter((x) => !x.unsupported)) { // unsupported on this body/connection: not shown
@@ -482,7 +572,7 @@ export function mountControlPanel(host, opts) {
 
   let drawn = "";
   function render() {
-    const key = JSON.stringify([o.panel, o.labels, slots(), o.tiles.map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant, !!t.unsupported])]);
+    const key = JSON.stringify([o.panel, o.labels, slots(), o.summary, o.tiles.map((t) => [t.key, t.icon, t.label, t.short, !!t.redundant, !!t.unsupported])]);
     if (key !== drawn) {
       // Redrawing the overview keeps keyboard focus on the same position or tile
       const had = over.contains(document.activeElement) ? document.activeElement.dataset.key : null;
@@ -492,10 +582,14 @@ export function mountControlPanel(host, opts) {
     }
     if (active === "record" && !o.footer?.record) active = null;   // record mode left (Wi-Fi, iAUTO/ART/movie)
     root.dataset.panel = o.panel;
+    for (const [p, b] of Object.entries(tabBtn)) { b.classList.toggle("selected", p === o.panel); b.setAttribute("aria-selected", String(p === o.panel)); }
     syncWrite();
     root.dataset.instrument = active ? "open" : "closed";
+    root.dataset.captions = o.captions ? "on" : "off";
     root.dataset.tileOpen = String(o.panel === "scp" && !!active && o.tiles.some((t) => t.key === active));
     showInstrument();
+    drawHint();
+    announce();
     // QCP positions
     for (const b of over.querySelectorAll(".qp-param[data-key]")) {
       const k = b.dataset.key;
@@ -507,16 +601,18 @@ export function mountControlPanel(host, opts) {
       } else if (k === "wb") {
         const op = o.wb.options.find((x) => String(x.value) === String(st?.shown));
         const t = wbShort(op, o.values.kelvin);
-        if (t.length > 6) setValue(v, { prefix: "", text: t, unit: "", word: true }); // a long camera word (Underwater) in the word size
+        if (t.length > 8) setValue(v, { prefix: "", text: t, unit: "", word: true }); // a long camera word (Underwater) in the word size
         else v.textContent = t;
       } else {
         const s = st?.stops[st.shownIndex];
         if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = UNKNOWN;
       }
-      v.className = `qp-param-value qp-num ${st ? stateClass(st.phase) : ""}`;
-      b.classList.toggle("selected", k === active);
-      b.setAttribute("aria-selected", String(k === active));
+      v.className = `qp-param-value qp-num ${st ? stateClass(hintOf(k)?.cue || st.cue) : ""}`;
+      syncField(b, k, nameOf(k), v.textContent);
     }
+    for (const item of over.querySelectorAll(".qp-summary-item")) item.querySelector(".qp-summary-value").textContent = tileText(tile(item.dataset.key));
+    const sumEl = over.querySelector(".qp-summary");
+    if (sumEl) sumEl.hidden = !!active || !sumEl.children.length;
     // SCP exposure row with roles
     for (const b of over.querySelectorAll(".qp-scp-expo-item")) {
       const k = b.dataset.key;
@@ -528,44 +624,34 @@ export function mountControlPanel(host, opts) {
         role = valueRole(k, o.settable, st);
         const s = st?.stops[st.shownIndex];
         if (s) setValue(v, formatValue(EXPO[k].kind, s)); else v.textContent = UNKNOWN;
-        v.className = `qp-scp-expo-value qp-num ${st ? stateClass(st.phase) : ""}`;
+        v.className = `qp-scp-expo-value qp-num ${st ? stateClass(st.cue) : ""}`;
       }
       b.dataset.role = role;
       b.disabled = role === "unavailable";
       b.title = role === "settable" ? "" : (k === "mode" ? modeNote() : ROLE_NOTE[role]);
       if (k === "mode" && role === "settable") b.title = "Choose and apply a shooting mode";
-      b.setAttribute("aria-label", `${k === "mode" ? "Mode" : EXPO[k].label}: ${v.textContent}${role === "settable" ? "" : ` (${b.title.toLowerCase()})`}`);
-      b.classList.toggle("selected", k === active);
+      syncField(b, k, k === "mode" ? "Mode" : EXPO[k].label, v.textContent, role === "settable" ? "" : ` (${b.title.toLowerCase()})`);
     }
     // SCP tiles
     for (const b of over.querySelectorAll(".qp-scp-tile")) {
       const t = tile(b.dataset.key);
-      let text = t.value ?? UNKNOWN;
-      let phase = "confirmed";
-      if (t.key === "wb" && o.values.wb) {
-        const op = o.wb.options.find((x) => String(x.value) === String(o.values.wb.shown));
-        text = wbShort(op, o.values.kelvin);
-        phase = o.values.wb.phase;
-      } else if (t.key === "art" && o.art) {
+      const text = tileText(t);
+      const st = t.key === "wb" ? o.values.wb : t.key === "art" ? o.art?.state : t.state;
+      const h = t.available ? hintOf(t.key) : null;
+      if (t.key === "art" && o.art) {
         const op = o.art.options.find((x) => x.value === o.art.state.shown);
-        text = op?.label ?? UNKNOWN;
-        phase = o.art.state.phase;
         const u = b.querySelector(".qp-icon use");
         if (op?.icon && u && !u.getAttribute("href").endsWith(`#i-${op.icon}`)) u.setAttribute("href", u.getAttribute("href").replace(/#i-.*$/, `#i-${op.icon}`));
-      } else if (t.state) {
-        const s = t.state.stops[t.state.shownIndex];
-        text = s ? (t.fmt ? t.fmt(s) : s.label) : UNKNOWN;
-        phase = t.state.phase;
       }
-      if (!t.available) text = UNKNOWN; // disabled: a non-informative placeholder, never a stale value
       const v = b.querySelector(".qp-scp-tile-value");
-      v.textContent = text;
-      v.className = `qp-scp-tile-value ${stateClass(phase)}`;
+      v.textContent = h && h.cue !== "pending" ? h.short : text; // a refused or unknown value says so in words
+      v.className = `qp-scp-tile-value ${stateClass(h?.cue || st?.cue || "confirmed")}`;
       b.classList.toggle("unavailable", !t.available);
       b.classList.toggle("selected", t.key === active);
       if (t.available) { b.removeAttribute("aria-disabled"); b.title = t.label; }
       else { b.setAttribute("aria-disabled", "true"); b.title = `${t.label}: ${t.reason || "Not available"}`; }
-      b.setAttribute("aria-label", `${t.label}: ${text}${t.available ? "" : " (not available)"}`);
+      b.setAttribute("aria-expanded", String(t.key === active));
+      b.setAttribute("aria-label", t.key === active ? `Collapse ${t.label}` : `${t.label}: ${text}${h ? `, ${h.text.toLowerCase()}` : ""}${t.available ? "" : " (not available)"}`);
     }
     foot.hidden = o.panel !== "scp";
     const rec = o.footer?.record;
@@ -577,7 +663,7 @@ export function mountControlPanel(host, opts) {
       const text = rec.readonly ? "\u2014" : rec.fmt ? rec.fmt(rec.state) : rec.state?.shown ?? UNKNOWN;
       recBtn.disabled = !!rec.readonly;
       recBtn.textContent = text;
-      recBtn.className = `qp-scp-foot-record qp-num ${rec.state ? stateClass(rec.state.phase) : ""}${active === "record" ? " selected" : ""}${rec.readonly ? " readonly" : ""}`;
+      recBtn.className = `qp-scp-foot-record qp-num ${rec.state ? stateClass(rec.state.cue) : ""}${active === "record" ? " selected" : ""}${rec.readonly ? " readonly" : ""}`;
       recBtn.setAttribute("aria-label", `${rec.label}: ${text}`);
       recBtn.title = rec.readonly ? `${rec.label}: not reported over Wi-Fi` : rec.label;
       recBtn.setAttribute("aria-pressed", String(active === "record"));
@@ -585,8 +671,10 @@ export function mountControlPanel(host, opts) {
     syncDensity();
   }
 
-  // In the QCP one position is always open; it follows the mode (a position that left the QCP falls back).
+  // In the QCP one position is open until the user returns to the overview; it follows the mode (a position that left
+  // the QCP falls back).
   function qcpActive() {
+    if (collapsed) return null;
     const s = slots().filter(Boolean);
     if (active && s.includes(active)) return active;
     if (lastQcp && s.includes(lastQcp)) return lastQcp;
@@ -601,7 +689,7 @@ export function mountControlPanel(host, opts) {
     if (!w) return;
     // Coupling: a panel inside the app frame's side area (.qp-side, views.js) has a given height; elsewhere it grows
     const constrained = !!root.closest(".qp-side");
-    const d = densityFor(w, constrained ? root.clientHeight : null, o.panel, root.dataset.density);
+    const d = o.density || densityFor(w, constrained ? root.clientHeight : null, o.panel, root.dataset.density);
     if (root.dataset.density !== d) root.dataset.density = d;
   }
   const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { root.dataset.wide = String(root.clientWidth >= WIDE); syncDensity(); }) : null;
@@ -619,11 +707,12 @@ export function mountControlPanel(host, opts) {
       if (p === "qcp") active = qcpActive();
       render();
     },
-    /** Open the instrument of a position or tile (same instrument on both levels). In the SCP a second tap on the
-     *  open item closes it again (the overview stays). */
+    /** Open the instrument of a position or tile (same instrument on both levels). A tap on the open field returns to
+     *  the overview; another field switches directly. Nothing is sent either way. */
     open(k) {
-      if (o.panel === "qcp") { if (!slots().includes(k)) return; lastQcp = k; }
-      else if (active === k) { api.close(); return; }
+      if (o.panel === "qcp" && !slots().includes(k)) return;
+      if (active === k) { api.close(); return; }
+      if (o.panel === "qcp") { lastQcp = k; collapsed = false; }
       active = k;
       render();
     },
@@ -631,14 +720,22 @@ export function mountControlPanel(host, opts) {
     setWheels(w) { o.wheels = w; shown?.api.destroy(); shown = null; render(); },
     /** The open instrument is rebuilt (its value list changed, e.g. the shutter list after a mode change). */
     refreshInstrument() { shown?.api.destroy(); shown = null; render(); },
-    /** SCP: close the instrument, the overview stays. QCP: nothing to close (one position is always open). */
+    /** Return to the overview: the instrument closes, nothing is sent, a pending command keeps running and keyboard
+     *  focus goes back to the field that opened it. */
     close() {
-      if (o.panel === "qcp") return;
       const k = active;
+      if (!k) return;
+      if (o.panel === "qcp") collapsed = true;
       active = null;
       render();
-      over.querySelector(`[data-key="${k}"]`)?.focus();
+      (over.querySelector(`[data-key="${k}"]`) || (k === "record" ? recBtn : null))?.focus();
     },
+    /** Captions under the icon options (decision 07). The selection and the open instrument stay. */
+    setCaptions(on) { o.captions = !!on; shown?.api.setCaptions?.(o.captions); render(); },
+    /** A fixed density profile (gallery specimens); null follows the panel's own size again. */
+    setDensity(d) { o.density = d || null; syncDensity(); },
+    /** Photo Coach availability (its service and permission; never a camera write). */
+    setCoach(c) { o.coach = c; rail.setCoach(c); },
     /** New shooting mode / capabilities (the body's mode dial changed, or another connection). */
     setMode(mode, settable, tiles) {
       o.mode = mode;
@@ -664,8 +761,6 @@ export function mountControlPanel(host, opts) {
     setFooter(f) { o.footer = f; render(); },
     /** The camera did not take the requested mode: the instrument shows the current mode again. */
     modeFailed() { modeState?.fail("refused"); render(); },
-    /** Rail label of the Voice button ("Voice", "Coach" in portrait). */
-    setVoiceLabel(t) { o.voiceLabel = t; rail.setVoiceLabel(t); },
     /** Write permission (server started with --allow-write): without it values are read only, AF and Capture off. */
     setWritable(on) { o.writable = !!on; render(); },
     /** Watch: no SCP miniature, so no tabs (the reduced instruments only). */
@@ -681,7 +776,7 @@ export function mountControlPanel(host, opts) {
   };
 
   root.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && o.panel === "scp" && active) { e.preventDefault(); api.close(); }
+    if (e.key === "Escape" && active) { e.preventDefault(); api.close(); } // QCP and SCP alike; no write
   });
 
   if (o.panel === "qcp") active = qcpActive();
@@ -690,10 +785,13 @@ export function mountControlPanel(host, opts) {
 }
 
 /**
- * Capture Rail (Figma 89:3539, V1.4): Timer | Capture | Voice (labelled "Coach" in portrait). Camera actions only go to
- * onAction("capture" | "voice" | "timer-start" | "timer-cancel"); the timer is the app countdown (createAppTimer).
+ * Capture Rail (Figma 89:3539, Gallery 1.1 decision 04): Timer | centred shutter | Coach on every layout. Camera actions
+ * only go to onAction("capture" | "timer-start" | "timer-cancel"); "coach" opens the Photo Coach, which has its own
+ * approval contract and never grants a camera write. The timer is the app countdown (createAppTimer).
+ *   coach: {available, reason?}: the Coach follows its own service and permission, not the camera's write permission
  */
-export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, onAction } = {}) {
+export const COACH_LABEL = "Coach";
+export function mountCaptureRail(host, { timer, coach = { available: true }, feedback, onAction } = {}) {
   const bar = el("div", "qp-rail");
   const mk = (cls, ic, text) => {
     const b = el("button", `qp-rail-btn ${cls}`);
@@ -708,8 +806,8 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
   cap.type = "button";
   cap.setAttribute("aria-label", "Capture");
   cap.dataset.action = "capture";
-  const vBtn = mk("qp-rail-voice", "voice", voiceLabel);
-  vBtn.dataset.action = "voice";
+  const vBtn = mk("qp-rail-coach", "voice", COACH_LABEL);
+  vBtn.dataset.action = "coach";
   // Timer feedback under the shutter (Figma 111:4578): Tap shutter to start / to cancel, cancelled with the duration still armed,
   // App timer locked by a camera timer; empty when the timer is off. Announced politely.
   const capCol = el("div", "qp-rail-cap");
@@ -720,10 +818,11 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
   bar.append(tBtn, capCol, vBtn);
   host?.appendChild(bar);
   let writable = true;
+  let coachState = coach || { available: true };
   tBtn.addEventListener("click", () => { if (writable && timer) { feedback?.pulse("tap"); timer.cycle(); } });
   cap.addEventListener("click", () => { if (writable) captureTap(timer, onAction, () => writable); });
   const unsub = timer?.subscribe(() => render());
-  vBtn.addEventListener("click", () => onAction?.("voice")); // Photo Coach has its own approval contract; not a camera write
+  vBtn.addEventListener("click", () => { if (coachState.available) onAction?.("coach"); }); // not a camera write
   function render() {
     const tv = timerView(timer);
     tBtn.className = `qp-rail-btn qp-rail-timer${tv.on ? " on" : ""}`;
@@ -740,27 +839,35 @@ export function mountCaptureRail(host, { timer, voiceLabel = "Voice", feedback, 
     if (writable && timer?.locked()) { tBtn.disabled = true; tBtn.title = TIMER_LOCKED; }
     if (writable && timer?.running) tBtn.disabled = true;
     tBtn.style.visibility = timer?.gated ? "hidden" : ""; // hidden, not removed: the capture button stays centred
+    coachView(vBtn, coachState);
   }
   render();
   return {
     el: bar, render,
-    /** Without write permission the timer and capture are disabled; Voice stays (it is not a camera write). */
+    /** Without write permission the timer and capture are disabled; the Coach stays (it is not a camera write). */
     setWritable(on) { writable = !!on; if (!writable) timer?.cancel(); render(); },
-    setVoiceLabel(t) { vBtn.querySelector(".qp-rail-label").textContent = t; },
+    setCoach(c) { coachState = c || { available: true }; render(); },
     destroy() { unsub?.(); bar.remove(); },
   };
 }
 
+/** The Coach button's state: same accessible name with or without a visible label; unavailable says why. */
+function coachView(btn, c) {
+  btn.disabled = !c.available;
+  btn.setAttribute("aria-label", c.available ? COACH_LABEL : `${COACH_LABEL} (${(c.reason || "not available").toLowerCase()})`);
+  if (c.available) btn.removeAttribute("title"); else btn.title = c.reason || "Coach is not available";
+}
+
 /**
  * Full View V1.5 (Figma 89:3539, "Live View is King"): exactly five permanent controls over the image: the mode
- * indicator top left, the Full View toggle top right (the shell's), and Self-timer | Shutter | Voice as single round
+ * indicator top left, the Full View toggle top right (the shell's), and Self-timer | Shutter | Coach as single round
  * overlays at the bottom centre. No rail, header, connection or transport display, no zoom display, no labels.
  * Zoom works by gesture (wheel, pinch) and shows its value only while interacting.
  *   mode:   {label, short, state: "settable" | "readonly"}; tapping it (Wi-Fi + write) calls onModePick()
  *   zoom:   ValueState of the camera zoom (USB: Zoom frame AF x3-x14, manual p.56, a camera write)
  *   screenZoom: ValueState of the app's own screen zoom (Wi-Fi: 1x/2x/4x, a view, no write)
  */
-export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = "usb", feedback, onRequest, onAction, onModePick }) {
+export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = "usb", coach = { available: true }, feedback, onRequest, onAction, onModePick }) {
   const root = el("div", "qp-overlay qp-fullctl");
   const mBtn = el("button", "qp-round qp-fullctl-mode qp-num");
   mBtn.type = "button";
@@ -771,10 +878,11 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
   const cap = el("button", "qp-capture");
   cap.type = "button";
   cap.setAttribute("aria-label", "Shutter");
-  const vBtn = el("button", "qp-round qp-fullctl-voice");
+  const vBtn = el("button", "qp-round qp-fullctl-coach");
   vBtn.type = "button";
-  vBtn.setAttribute("aria-label", "Voice");
+  vBtn.dataset.action = "coach";
   vBtn.appendChild(icon("voice"));
+  let coachState = coach || { available: true };
   row.append(tBtn, cap, vBtn);
   const chip = el("div", "qp-fullctl-zoomchip qp-num");
   chip.setAttribute("role", "status");
@@ -839,7 +947,7 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
   const unsub = timer?.subscribe(() => render());
   const tNum = el("span", "qp-fullctl-timer-s qp-num");
   tBtn.appendChild(tNum);
-  vBtn.addEventListener("click", () => onAction?.("voice"));
+  vBtn.addEventListener("click", () => { if (coachState.available) onAction?.("coach"); });
   mBtn.addEventListener("click", () => { if (modeInfo?.state === "settable" && writable) onModePick?.(); });
 
   function render() {
@@ -857,7 +965,11 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
     if (writable && timer?.running) tBtn.disabled = true;
     tBtn.style.visibility = timer?.gated ? "hidden" : "";
     const settable = modeInfo?.state === "settable" && writable;
-    mBtn.textContent = modeInfo?.short ?? modeInfo?.label ?? "";
+    coachView(vBtn, coachState);
+    const short = modeInfo?.short ?? modeInfo?.label ?? "";
+    mBtn.textContent = "";
+    mBtn.appendChild(el("span", "qp-fullctl-mode-text", short)); // its own box: the glyph is centred in the circle (Figma 356:20709)
+    mBtn.dataset.len = String(short.length);
     mBtn.disabled = !settable;
     mBtn.classList.toggle("readonly", !settable);
     mBtn.setAttribute("aria-label", settable ? `Shooting mode ${modeInfo.label}: choose` : `Shooting mode ${modeInfo?.label ?? ""} (read only)`);
@@ -869,6 +981,7 @@ export function mountFullControls(host, { timer, mode, zoom, screenZoom, kind = 
     setWritable(on) { writable = !!on; if (!writable) timer?.cancel(); render(); },
     setConnection(k) { conn = k; render(); },
     setMode(m) { modeInfo = m; render(); },
+    setCoach(c) { coachState = c || { available: true }; render(); },
     destroy() { clearTimeout(chipTimer); unsub?.(); ac.abort(); root.remove(); },
   };
 }

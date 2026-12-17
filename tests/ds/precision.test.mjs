@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, normStops, indexOfValue, clampIndex, centerLockOffset, dragToX, fitLayout, scaleLayout, nearestStop,
   stopsFor, isMainValue, shutterSeconds, stopIsMajor, ringLabels, formatValue, valueText,
-  allowedVariant, splitModes, pickLabels, fixedRangeFits, wbDisplay, wbShort, isCustomWb, signed, UNKNOWN,
+  allowedVariant, splitModes, pickLabels, fixedRangeFits, wbDisplay, wbShort, isCustomWb, signed, UNKNOWN, hintFor, stateClass,
   angleToSegment, segmentAngle, radiusToValue, valueToRadius } from "../../omcap/web/ds/precision.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
@@ -276,10 +276,10 @@ test("Fixed Range only while the whole valid list fits; otherwise Center Lock", 
   for (const k of ["shutter", "kelvin"]) assert.equal(allowedVariant(k, "fixed"), "center", k);
 });
 
-test("WB display V2.0: nothing said twice; Kelvin only where known; CWB shows the camera's value", () => {
+test("WB display (Gallery 1.1): a preset reads its name; Kelvin only for Custom WB; CWB shows the camera's value", () => {
   const opts = FX.wb.presets;
   const by = (k) => opts.find((o) => o.key === k);
-  assert.deepEqual(wbDisplay(by("sunny")), { icon: true, big: { text: "5300", unit: "K" }, sub: "" }); // icon + Kelvin (p.58)
+  assert.deepEqual(wbDisplay(by("sunny")), { icon: true, big: { text: "Sunny", word: false }, sub: "" }); // icon + the manual's name (p.58)
   assert.deepEqual(wbDisplay(by("auto")), { icon: false, big: "AUTO", sub: "" });                     // no AUTO glyph above AUTO
   assert.deepEqual(wbDisplay(by("wb1")), { icon: false, big: { prefix: "WB", text: "1" }, sub: "" });   // WB + slot number
   assert.deepEqual(wbDisplay(by("underwater")).big, { text: "Underwater", word: true });              // picture glyph + name
@@ -289,17 +289,18 @@ test("WB display V2.0: nothing said twice; Kelvin only where known; CWB shows th
   const k = new ValueState(stopsFor("kelvin", FX.wb.custom_kelvin.values.map(String)), "5600");
   const d = wbDisplay(by("cwb"), k);
   assert.deepEqual(d.big, { text: "5600", unit: "K" });
-  assert.equal(d.phase, "confirmed");
+  assert.equal(d.cue, "confirmed");
   k.request("5800");
-  assert.equal(wbDisplay(by("cwb"), k).phase, "requested");                    // Kelvin wish shown as requested
+  assert.equal(wbDisplay(by("cwb"), k).big.text, "5800");                      // the Kelvin wish shows at once
+  assert.equal(wbDisplay(by("cwb"), k).cue, "confirmed");                      // and stays quiet (no Requested cue)
   k.confirm("5800");
-  assert.equal(wbDisplay(by("cwb"), k, null, "pending").phase, "pending");      // open WB mode request wins
+  assert.equal(wbDisplay(by("cwb"), k, null, "pending").cue, "pending");        // an open, slow WB mode request wins
   const wifi = wbDisplay(by("cwb"), null, "Kelvin over USB only");             // no Kelvin property on Wi-Fi
   assert.equal(wifi.big, "");                                                   // no number pretended
   assert.match(wifi.sub, /USB only/);
   assert.equal(wbShort(by("cwb"), k), "5800 K");
   assert.equal(wbShort(by("cwb"), null), "CWB");
-  assert.equal(wbShort(by("shade")), "7500 K");
+  assert.equal(wbShort(by("shade")), "Shade");                                  // closed field: the name, not the Kelvin
   assert.equal(wbShort(by("wb2")), "WB2");
 });
 
@@ -311,4 +312,29 @@ test("Precision Value Formatting V1.0: minus reduces, plus increases, 0 is neutr
   assert.equal(signed(0.3, 1), "+0.3");
   assert.equal(signed(NaN), UNKNOWN);
   assert.equal(UNKNOWN, "\u2014");
+});
+
+test("immediate response (Gallery 1.1, decision 01): the visible value and the camera's value are two things", () => {
+  const st = new ValueState(["auto", "sunny", "shade"], "auto");
+  const name = (v) => ({ auto: "AUTO", sunny: "Sunny", shade: "Shade" })[v];
+  st.request("sunny");
+  assert.deepEqual([st.shown, st.confirmed, st.cue], ["sunny", "auto", "confirmed"]); // shown at once, nothing announced
+  assert.equal(hintFor(st, name), null);
+  st.send();
+  assert.equal(st.cue, "confirmed");                       // in flight and quick: still quiet
+  st.delayed = true;                                       // the gate's hint delay passed
+  assert.deepEqual(hintFor(st, name), { cue: "pending", text: "Pending", short: "Pending" });
+  st.fail("refused");
+  assert.deepEqual([st.shown, st.confirmed, st.cue, st.failedValue], ["auto", "auto", "failed", "sunny"]); // camera value restored
+  assert.deepEqual(hintFor(st, name), { cue: "failed", text: "Sunny failed", short: "Failed", action: "retry", actionLabel: "Retry" });
+  assert.equal(st.retry(), true);                          // Retry asks for the failed choice again (the caller sends it)
+  assert.deepEqual([st.shown, st.cue], ["sunny", "confirmed"]);
+  st.send(); st.confirm("sunny");
+  assert.deepEqual([st.confirmed, st.cue, st.failedValue, hintFor(st, name)], ["sunny", "confirmed", null, null]);
+  st.request("shade"); st.send(); st.lose();               // connection lost or no answer: nobody knows
+  assert.equal(st.cue, "unknown");
+  assert.deepEqual(hintFor(st, name), { cue: "unknown", text: "Check camera", short: "Check", action: "check", actionLabel: "Read again" });
+  st.confirm("shade");                                     // a readback settles it
+  assert.deepEqual([st.confirmed, st.cue, st.uncertain], ["shade", "confirmed", false]);
+  assert.equal(stateClass("pending"), "qp-state-pending");
 });

@@ -9,7 +9,11 @@
 <style>
   /* Gallery page only; the components use tokens.css + components.css */
   body { margin: 0; }
-  .g { min-height: 100vh; padding: 24px 16px 64px; max-width: 1320px; margin: 0 auto; box-sizing: border-box; }
+  .g { min-height: 100vh; padding: 24px var(--qp-gallery-inset) 64px; max-width: 1320px; margin: 0 auto; box-sizing: border-box; }
+  @media (max-width: 480px) { .g { --qp-gallery-inset: 8px; } }
+  /* Narrower than a phone, or a very short window: the page bar scrolls away, wide documentation specimens are clipped */
+  @media (max-width: 360px), (max-height: 480px) { .g .g-bar { position: static; } }
+  @media (max-width: 360px) { .g { overflow-x: clip; } } /* 390 px phone: 8 px insets, 374 px specimens */
   .g-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
     padding: 12px 0; background: var(--qp-ground); border-bottom: 1px solid var(--qp-surface); }
   .g h1 { font: var(--qp-display-m); margin: 8px 0 4px; }
@@ -38,8 +42,9 @@
   .g-sim input[type="checkbox"]:checked { background: var(--qp-accent); border-color: var(--qp-accent); }
   .g-sim input[type="checkbox"]:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
   .g-shell { height: 460px; border: 1px solid var(--qp-surface); border-radius: 12px; overflow: hidden; }
-  .g-frame { background: linear-gradient(160deg, #7f958f 0 58%, #4d635d 58% 74%, #2f423d 74%); }
-  .g-frame::after { content: "4:3 test frame (no camera)"; position: absolute; left: 8px; bottom: 6px; font: 11px var(--qp-font); color: #fff; opacity: .7; }
+  .g-frame { background: #000; cursor: crosshair; }
+  .g-frame canvas { display: block; width: 100%; height: 100%; }
+  .g-af { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 1.5px solid var(--qp-focus); border-radius: 4px; pointer-events: none; }
   .g-scales > div { margin-bottom: 14px; }
   .g-scales .qp-param-label { display: block; margin-bottom: 2px; }
   .g-color { display: flex; flex-wrap: wrap; gap: 32px; }
@@ -47,7 +52,33 @@
   .g-color figcaption { font: var(--qp-body); text-align: center; max-width: 280px; }
   .g-color figcaption small { display: block; font: var(--qp-status); color: var(--qp-muted); margin-top: 4px; }
   .g-badge { font: var(--qp-label-s); letter-spacing: var(--qp-track-label); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--qp-surface); color: var(--qp-muted); }
-  .g-states span { margin-right: 18px; font: var(--qp-value-s); }
+  /* Documentation samples only (decision 03): four states together, two by two on a phone, one row where it fits */
+  .g-states { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-width: 760px; }
+  @media (max-width: 640px) { .g-states { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .g-state { display: grid; gap: 4px; justify-items: center; min-width: 0; padding: 10px 6px 8px; border: 1px solid var(--qp-surface); border-radius: 8px; }
+  .g-state b { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); }
+  .g-state .v { font: var(--qp-value-s); }
+  .g-state .qp-hint { min-height: 20px; flex-wrap: wrap; text-align: center; }
+  .g-state .qp-hint u { color: var(--qp-text); text-underline-offset: 3px; }
+  .g-specimens { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(374px, 100%), 1fr)); gap: 16px; align-items: start; }
+  .g-specimens > figure { margin: 0; min-width: 0; }
+  .g-specimens figcaption { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); margin: 0 0 6px; }
+  .g-rail-box { border: 1px solid var(--qp-surface); border-radius: 12px; padding: 0 24px; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+  .g-rail-box .qp-rail { border-top: 0; }
+  .g-rail-box[data-density="watch"] { width: 208px; padding: 0 8px; }
+  .g-rail-box[data-density="watch"] .qp-rail { margin: 0; padding-inline: 0; }
+  .g-icongroups { width: 374px; max-width: 100%; display: grid; gap: var(--qp-group-gap); }
+  .g-icongroups .qp-selector { gap: 0; }
+  .g-icongroups .qp-selector-head { display: none; }
+  .g-density { width: 100%; border-collapse: collapse; font: var(--qp-status); }
+  .g-density th, .g-density td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--qp-surface); white-space: nowrap; }
+  .g-density th:first-child, .g-density td:first-child { text-align: left; }
+  .g-density thead th { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); }
+  .g-density td code, .g-legacy code { font: 12px/1.4 ui-monospace, Menlo, monospace; color: var(--qp-muted); }
+  .g-density td.bad { color: var(--qp-recording); text-decoration: underline wavy; }
+  .g-scroll { overflow-x: auto; max-width: 100%; }
+  .g-legacy { font: var(--qp-status); color: var(--qp-muted); margin: 8px 0 0; padding-left: 18px; }
+  .g-range-note { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-accent); }
   .g-stress { display: grid; gap: 4px; overflow-x: auto; }
   .g-stress div { display: flex; align-items: baseline; gap: 28px; border-bottom: 1px solid var(--qp-surface); padding: 4px 0; min-width: max-content; }
   .g-stress div > span:first-child { width: 120px; flex: none; font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); }
@@ -57,9 +88,11 @@
   .g-themeqa { display: grid; gap: 32px; }
   .g-themeqa > section { background: var(--qp-ground); color: var(--qp-text); border-radius: 12px; padding: 16px; }
   .g-themeqa h3 { font: var(--qp-section); margin: 0 0 12px; }
-  .g-themeqa .g-qa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; align-items: start; }
+  .g-themeqa .g-qa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: 16px; align-items: start; }
+  .g-themeqa .g-qa-grid > div { min-width: 0; overflow-x: clip; }
+  @media (max-width: 480px) { .g-themeqa > section { padding: 8px 0; } }
   .g-themeqa .g-qa-cap { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); margin: 0 0 6px; }
-  .g-shell-ucp { height: 760px; margin: 0 auto; }
+  .g-shell-ucp { height: 760px; margin: 0 auto; max-width: 100%; box-sizing: border-box; }
   .g-shell-ucp[data-dev="portrait"] { width: 390px; height: 800px; }
   .g-shell-ucp[data-dev="landscape"] { width: 844px; height: 390px; }
   .g-shell-ucp[data-dev="watch"] { width: 208px; height: 248px; border-radius: 44px; }
@@ -69,10 +102,14 @@
 <body>
 <div class="g qp-theme-root" id="g" data-qp-theme="dark">
   <div class="g-bar">
-    <strong style="font:var(--qp-nav)">Quiet Precision V4.2 · Control Panel V1.1</strong>
+    <strong style="font:var(--qp-nav)">Quiet Precision · Gallery 1.1 · pass 1 candidate</strong>
     <span class="g-seg" id="themeSeg" role="group" aria-label="Theme">
       <button data-v="dark" aria-pressed="true">Dark</button><button data-v="daylight">Daylight</button><button data-v="astro">Astro Red</button>
     </span>
+    <span class="g-seg" id="rangeSeg" role="group" aria-label="Display range comparison">
+      <button data-v="" aria-pressed="true">SDR</button><button data-v="sdr-sim">SDR reference (sim)</button><button data-v="hdr-sim">HDR (sim)</button>
+    </span>
+    <output class="g-range-note" id="rangeNote" aria-live="polite"></output>
     <span class="g-badge">Component gallery · design QA · no camera connection</span>
   </div>
 
@@ -94,10 +131,36 @@
     one EV sign rule, Kelvin unit set smaller. Tabular figures on all changing values.</p>
   <div id="stress" class="g-stress"></div>
 
-  <h2>Value states</h2>
-  <p class="note">Requested, pending, confirmed and failed stay distinguishable without colour alone. The cue per state is an
-    implementation proposal awaiting a design decision.</p>
-  <div class="g-states qp-num"><span class="qp-state-requested">ƒ4.0 requested</span><span class="qp-state-pending" aria-busy="true">ƒ4.0 pending</span><span class="qp-state-confirmed">ƒ4.0 confirmed</span><span class="qp-state-failed">ƒ4.0 failed</span></div>
+  <h2>Value states · documentation samples</h2>
+  <p class="note">Gallery 1.1, decisions 01 and 03. A choice shows at once and a quick answer from the camera says nothing; only a
+    reply slower than the hint delay (300 ms, provisional) reads Pending, a refusal names the failed choice with Retry while the
+    camera's value stays. The four samples sit together here as documentation only: the live instrument shows just the
+    feedback of the setting concerned.</p>
+  <div class="g-states qp-num" id="stateSamples">
+    <div class="g-state"><b>REQUESTED</b><span class="v">ƒ4.0</span><span class="qp-hint"></span></div>
+    <div class="g-state"><b>PENDING</b><span class="v qp-state-pending" aria-busy="true">ƒ4.0</span><span class="qp-hint" data-cue="pending">Pending</span></div>
+    <div class="g-state"><b>CONFIRMED</b><span class="v">ƒ4.0</span><span class="qp-hint"></span></div>
+    <div class="g-state"><b>FAILED</b><span class="v">ƒ5.6</span><span class="qp-hint" data-cue="failed"><span class="qp-hint-text">ƒ4.0 failed</span> <u>Retry</u></span></div>
+  </div>
+
+  <h2>Density profiles · 17 roles × 4 modes</h2>
+  <p class="note">Gallery 1.1, decisions 05 and 06. One role table (<code>ds/density.json</code>) for the web tokens and the native names;
+    the cells below are the values the browser computes for each profile, checked against the table (a mismatch is marked).
+    Desktop major tick stays 22 px pending the older 24 px reference. Native generation is not built yet.</p>
+  <div class="g-scroll"><table class="g-density" id="densityTable"></table></div>
+  <ul class="g-legacy" id="legacyList"></ul>
+
+  <h2>Capture rail · Timer / shutter / Coach</h2>
+  <p class="note">Decision 04: the same three controls on every layout, the shutter centred between equal side allocations. Read only
+    disables timer and shutter; the Coach follows its own service and permission and never grants a camera write.</p>
+  <div class="g-specimens" id="railSpecimens"></div>
+
+  <h2>Icon groups · captions</h2>
+  <p class="note">Decision 07: the labels switch below shows icons alone or adds short captions; names for assistive technology, the
+    selection and the 32 × 2 marker space stay. 374 px, four columns, 64 px rows, 16 px between groups. Center-weighted, Spot and
+    Spot HI have no glyph in the sprite yet (Figma 22:14, 22:21, 22:27): they show as text, the ESP glyph never stands in.</p>
+  <div class="g-sim"><label><input type="checkbox" id="capLabels"> Labels and captions</label></div>
+  <div class="g-icongroups" id="iconGroups"></div>
 
   <h2>Iconography V4.2</h2>
   <p class="note">66 glyphs exported from Figma (43 core, 4 V3.2 extensions used by the SCP, 13 V3.4 white balance, 5 Aspect Ratio variants). 1.5 px stroke, currentColor.</p>
@@ -108,9 +171,19 @@
     <span class="g-seg" id="variantSeg" role="group" aria-label="Scale variant">
       <button data-v="center" aria-pressed="true">Center Lock</button><button data-v="fixed">Fixed Range</button>
     </span>
-    <label><input type="checkbox" id="simRefuse"> Simulated camera refuses the next value</label>
-    <label><input type="checkbox" id="simSlow" checked> Slow readback (900 ms)</label>
+    <span class="g-seg" id="speedSeg" role="group" aria-label="Simulated camera response time">
+      <button data-v="120" aria-pressed="true">Quick 120 ms</button><button data-v="900">Slow 900 ms</button><button data-v="1800">1.8 s</button>
+    </span>
+    <label><input type="checkbox" id="simRefuse"> Refuses the next value</label>
+    <label><input type="checkbox" id="simUnknown"> No answer to the next value</label>
+    <button class="g-chip" id="simDisconnect" style="cursor:pointer;min-height:40px">Disconnect now</button>
+    <button class="g-chip" id="simMcp" style="cursor:pointer;min-height:40px">MCP: aperture delayed + ISO refused</button>
+    <button class="g-chip" id="simMcpAck" style="cursor:pointer;min-height:40px" disabled>Acknowledge aperture</button>
+    <output id="simCount" class="g-badge" aria-live="off">0 camera commands</output>
   </div>
+  <p class="note">Fixture timing only (120 ms, 900 ms, 1.8 s; hint after 300 ms): no production timeout is agreed. "No answer" and
+    "Disconnect" leave the outcome unknown: the value reads Check camera and the camera is read again before another write. A reply
+    that arrives after a disconnect is counted as stale and never changes what is shown. Nothing is ever sent twice on its own.</p>
   <p class="note">Fixed Range only for ISO, aperture and EV; shutter and Custom WB stay Center Lock. Labels thin out by
     measured width (8 px gap), every tick stays. Shutter modes BULB, LIVE TIME, LIVECOMP have their own access under the
     scale (placement provisional); choosing one never starts an exposure.</p>
@@ -124,7 +197,9 @@
     with the typographic tabs in the panel header, or drag the divider (wider: SCP, narrower: QCP, released below the
     close line: Full View). The QCP positions follow the shooting mode; in P the second position stays free. QCP → SCP:
     the four positions become the five exposure values plus the tiles; the open instrument stays on top (beside the
-    overview in a wide panel). Tap an SCP value or tile to open its instrument; tap it again or press Escape to close. Layout changes, tabs, themes and the sample controls below never send a camera command (log).</p>
+    overview in a wide panel). Tap a value or tile to open its instrument. The open field keeps its label and shows a downward chevron: tap it, tap the large
+    value or press Escape to return to the overview (QCP and SCP alike, nothing is sent, a pending command keeps running). Tapping the
+    option that is already chosen keeps the selector open. Layout changes, tabs, themes and the sample controls below never send a camera command (log).</p>
   <div class="g-sim" id="ucpCtl">
     <span class="g-seg" id="modeSeg" role="group" aria-label="Sample shooting mode">
       <button data-v="iAuto">iAUTO</button><button data-v="P">P</button><button data-v="A">A</button><button data-v="S">S</button><button data-v="M" aria-pressed="true">M</button><button data-v="ART">ART</button><button data-v="movie">Movie</button>
@@ -139,14 +214,29 @@
       <button data-v="desktop" aria-pressed="true">Desktop</button><button data-v="portrait">Phone portrait</button><button data-v="landscape">Phone landscape</button><button data-v="watch">Watch</button>
     </span>
     <label><input type="checkbox" id="writeOk" checked> Write permission (--allow-write)</label>
-    <label><input type="checkbox" id="scpLabels"> SCP labels</label>
+    <label><input type="checkbox" id="scpLabels"> Labels and captions</label>
+    <label><input type="checkbox" id="coachOk" checked> Coach available</label>
     <button class="g-chip" id="runAudit" style="cursor:pointer;min-height:40px">Run layout audit</button>
     <output id="auditOut" class="g-badge" aria-live="polite">audit: not run</output>
   </div>
   <div class="g-sim" id="viewCtl"></div>
+  <div class="g-sim" id="liveCtl">
+    <span class="g-seg" id="infoSeg" role="group" aria-label="Live View info">
+      <button data-v="info" aria-pressed="true">Info</button><button data-v="clean">Clean</button><button data-v="partial">Partial</button><button data-v="nofeed">Awaiting feed</button>
+    </span>
+    <span class="g-seg" id="sceneSeg" role="group" aria-label="Sample picture">
+      <button data-v="clear" aria-pressed="true">Clear</button><button data-v="dark">Dark · shadows</button><button data-v="bright">Bright · highlights</button><button data-v="both">Both</button>
+    </span>
+    <span class="g-seg" id="histSeg" role="group" aria-label="Histogram">
+      <button data-v="off">Off</button><button data-v="luma" aria-pressed="true">Luma</button><button data-v="rgb">Luma + RGB</button>
+    </span>
+  </div>
   <p class="note">QA tools of this page, not camera controls: the sample mode stands for the body's mode dial (what can be set
-    follows the body's capabilities, manual p.51), the connection switch for USB or Wi-Fi capabilities. Simulated refusals and
-    slow readback: switches under the scales above.</p>
+    follows the body's capabilities, manual p.51), the connection switch for USB or Wi-Fi capabilities. Simulated refusals, slow
+    answers, disconnect and the MCP example: switches under the scales above. The picture is a drawn sample (no camera): a White
+    Balance choice re-tints the picture layer only; the histogram reads the untinted sample pixels, never the overlays. Live View
+    info, sample picture and histogram are display choices of this page and send nothing. Clipping readings are preview warnings
+    under proposed thresholds (Luma bins 0 to 5 and 250 to 255); they say nothing certain about the RAW file.</p>
   <div class="g-shell g-shell-ucp" id="shellHost" data-dev="desktop"></div>
   <div class="g-row" style="margin-top:24px">
     <div class="g-col"><div class="qp-panel" id="wbAxes"><div class="qp-kicker" style="margin-top:0">WB CORRECTION (SEPARATE AXES)</div></div></div>
@@ -185,14 +275,15 @@
 </div>
 
 <script type="module">
-import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing,
+import { formatValue, setValue, ValueState, stopsFor, mountScale, mountAxis, mountRelative, mountColorRing, mountSelector,
   icon, connectionBadge, QCP_PARAMS } from "/ds/precision.js";
-import { mountControlPanel, mountFullControls, createAppTimer } from "/ds/panel.js";
+import { mountControlPanel, mountFullControls, mountCaptureRail, createAppTimer, DENSITIES } from "/ds/panel.js";
+import { mountHistogram } from "/ds/histogram.js";
 import { mountReviewStudy } from "/ds/review.js";
 import { settable as propsSettable, shutterStops, driveModel, pictureModel, artModel } from "/ds/adapter.js";
 import { auditLayout, summarize } from "/ds/audit.js";
-import { initialState, createViewStore, mountViewShell, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
-import { createFeedback, createCommandGate } from "/ds/detent.js";
+import { initialState, createViewStore, mountViewShell, frameDensity, crownTarget, VIEWS, SCALING, CAMERA_ORIENTATION } from "/ds/views.js";
+import { createFeedback, createCommandGate, HINT_MS } from "/ds/detent.js";
 
 const $ = (s) => document.querySelector(s);
 const g = $("#g");
@@ -210,7 +301,13 @@ function segButtons(host, onPick) {
 }
 
 // Theme: display only; logged so the log shows that no camera write follows
-segButtons($("#themeSeg"), (t) => { g.dataset.qpTheme = t; store.dispatch({ type: "theme", theme: t }); renderSwatches(); });
+segButtons($("#themeSeg"), (t) => { g.dataset.qpTheme = t; store.dispatch({ type: "theme", theme: t }); renderSwatches(); drawScene(); });
+// Display range comparison: a labelled simulation on this page; true SDR is the default; real HDR output is not enabled
+segButtons($("#rangeSeg"), (r) => {
+  if (r) g.dataset.qpRange = r; else delete g.dataset.qpRange;
+  $("#rangeNote").textContent = r ? `SIMULATION · ${r === "hdr-sim" ? "proposed HDR ceilings" : "SDR reference"} \u00f7 1.2 \u00b7 not HDR output` : "";
+  log(`display range ${r || "sdr"} (page only, no camera action, device brightness untouched)`);
+});
 
 function renderSwatches() {
   const cs = getComputedStyle(g);
@@ -220,7 +317,7 @@ function renderSwatches() {
 renderSwatches();
 
 $("#type").innerHTML = [
-  ["Display XL 80/300", "display-xl", "ƒ2.8"], ["Display M 48/300", "display-m", "1/250"], ["Value L 32/400", "value-l", "ISO 400"],
+  ["Display XL main/300", "display-xl", "ƒ2.8"], ["Display M 48/300", "display-m", "1/250"], ["Value L 32/400", "value-l", "ISO 400"],
   ["Value S 24/400", "value-s", "0.0"], ["Section 18/500", "section", "Section"], ["Body 16/400", "body", "Body text"],
   ["Navigation 15/500", "nav", "Navigation"], ["Label L 14/500", "label-l", "APERTURE"], ["Label S 12/500", "label-s", "AF MODE"],
   ["Status 13/400", "status", "Status line"],
@@ -248,7 +345,7 @@ const ICONS = ["aperture", "shutter", "ev", "tracking", "s-af", "c-af", "mf", "s
   "af-small", "af-group", "iso", "wb", "metering", "drive", "self-timer", "flash", "picture-mode", "histogram", "level",
   "metering-esp", "zoom-af", "peaking", "lock-focus", "focus-stacking", "ae-bracketing", "live-composite", "live-time", "time-lapse",
   "multiple-exposure", "color-profile", "color-creator", "monochrome", "super-control", "capture", "review",
-  "photo-coach", "voice", "fullscreen", "settings", "usb", "wifi", "stabilizer", "tone", "aspect", "face-af",
+  "photo-coach", "voice", "chevron-down", "fullscreen", "settings", "usb", "wifi", "stabilizer", "tone", "aspect", "face-af",
   "wb-auto", "wb-daylight", "wb-shade", "wb-cloudy", "wb-tungsten", "wb-fluorescent", "wb-underwater", "wb-flash",
   "wb-kelvin", "wb-custom-1", "wb-custom-2", "wb-custom-3", "wb-custom-4",
   "aspect-4-3", "aspect-16-9", "aspect-3-2", "aspect-1-1", "aspect-3-4"];
@@ -308,22 +405,60 @@ const fb = createFeedback({ env: {
 } });
 
 // Simulated camera behind one command gate per value: one command in flight, newer detents replace the waiting
-// wish, so fast turning never builds a queue of stale commands.
+// wish, so fast turning never builds a queue of stale commands. Fixture timing 120 / 900 / 1800 ms; the gate's hint
+// delay decides whether "Pending" is ever shown. `camera` is what the simulated body holds (the readback source).
+let simMs = 120;
+segButtons($("#speedSeg"), (v) => { simMs = +v; log(`simulated response time ${v} ms (fixture only)`); });
+const camera = {};            // key -> value the simulated camera has
+const plans = new Map();      // key -> "refuse" | "unknown" | "hold": the outcome of that key's next command
+const held = new Map();       // key -> release(): a command kept open until the page releases it (MCP example)
+function nextPlan(key) {
+  if (plans.has(key)) { const p = plans.get(key); plans.delete(key); return p; }
+  if ($("#simRefuse").checked) { $("#simRefuse").checked = false; return "refuse"; }
+  if ($("#simUnknown").checked) { $("#simUnknown").checked = false; return "unknown"; }
+  return null;
+}
 function fakeCamera(key) {
-  return (v) => new Promise((resolve, reject) => {
-    cameraWrites.push([key, v]);
-    log(`camera(sim) <- ${key} = ${v}  (pending)`);
+  return (v, { id, generation }) => new Promise((resolve, reject) => {
+    cameraWrites.push([key, v, id, generation]);
+    log(`camera(sim) <- ${key} = ${v}  (command #${id}, connection ${generation})`);
     refresh();
-    const refuse = $("#simRefuse").checked;
-    setTimeout(() => {
-      if (refuse) { $("#simRefuse").checked = false; log(`camera(sim) -> ${key}: refused, stays ${states[key].confirmed}`); reject(new Error("refused by camera (simulated)")); }
-      else { log(`camera(sim) -> ${key} = ${v}  (confirmed readback)`); resolve(v); }
-    }, $("#simSlow").checked ? 900 : 120);
+    const plan = nextPlan(key);
+    const answer = () => {
+      if (plan === "refuse") { log(`camera(sim) -> ${key}: refused, stays ${camera[key]}`); reject(new Error("refused by camera (simulated)")); return; }
+      camera[key] = v; // the simulated body took the value, also when its answer is lost
+      if (plan === "unknown") { log(`camera(sim) -> ${key}: no answer (outcome unknown)`); reject(Object.assign(new Error("no answer (simulated)"), { unknown: true })); return; }
+      log(`camera(sim) -> ${key} = ${v}  (readback #${id})`);
+      resolve(v);
+    };
+    if (plan === "hold") { held.set(key, answer); log(`camera(sim) .. ${key}: answer held (released by the page)`); return; }
+    setTimeout(answer, simMs);
   });
 }
-const gates = Object.fromEntries(Object.keys(states).filter((k) => k !== "screenzoom").map((k) => [k, createCommandGate(states[k], fakeCamera(k), { onReadback: refresh, onError: refresh })]));
+const fakeRead = (key) => new Promise((resolve) => { log(`camera(sim) <- read ${key}`); setTimeout(() => { log(`camera(sim) -> ${key} = ${camera[key]}  (read)`); resolve(camera[key]); }, 120); });
+for (const k of Object.keys(states)) camera[k] = states[k].confirmed;
+const gates = Object.fromEntries(Object.keys(states).filter((k) => k !== "screenzoom").map((k) => [k, createCommandGate(states[k], fakeCamera(k), {
+  onReadback: refresh, onError: refresh, onHint: refresh, onUnknown: refresh,
+  onStale: (back, sent) => { log(`stale reply for ${k} = ${sent} ignored (older connection)`); refresh(); },
+}, { hintMs: HINT_MS, read: () => fakeRead(k) })]));
 function simulateCamera(key) { gates[key].wish().then(refresh); refresh(); }
-window.__qp = { states, cameraWrites, fb, gates, refresh };
+window.__qp = { states, cameraWrites, fb, gates, refresh, camera, plans, held, get simMs() { return simMs; }, set simMs(v) { simMs = v; } };
+$("#simDisconnect").addEventListener("click", () => {
+  for (const k of Object.keys(gates)) gates[k].disconnect();
+  log("connection lost (simulated): commands in flight have an unknown outcome; a new connection generation starts");
+  refresh();
+});
+// MCP example: two settings change at once; aperture is slow, ISO is refused. Each setting keeps its own feedback and the
+// change shows on this page like any other (it goes through the same states and gates). Nothing is replayed.
+const stepOf = (st) => st.stops[st.shownIndex + 1 < st.stops.length ? st.shownIndex + 1 : st.shownIndex - 1].value;
+$("#simMcp").addEventListener("click", () => {
+  if (gates.aperture.busy || gates.iso.busy) return;
+  plans.set("aperture", "hold"); plans.set("iso", "refuse");
+  log("MCP(sim): set aperture and ISO together (aperture answer held, ISO refused)");
+  for (const k of ["aperture", "iso"]) { states[k].request(stepOf(states[k])); simulateCamera(k); }
+  $("#simMcpAck").disabled = false;
+});
+$("#simMcpAck").addEventListener("click", () => { held.get("aperture")?.(); held.delete("aperture"); $("#simMcpAck").disabled = true; });
 
 const scaleApis = [];
 let shutterScale = null;
@@ -445,7 +580,7 @@ const tilesFor = (c, m = "M") => [
 // Record mode (USB d00d, p.72): a selector in the footer, grid JPEG / JPEG + RAW / RAW x L F | L N | M N | S N
 const recVals = caps.record.groups.flatMap((g) => g.values);
 const recordTile = { key: "record", label: caps.record.label, state: states.record, available: true,
-  fmt: (st) => recVals.find((v) => v.value === st.shown)?.short ?? "\u2014",
+  fmt: (st) => recVals.find((v) => v.value === (st.shown ?? st.value))?.short ?? "\u2014", // the footer passes the state, a tile its stop
   instrument: { kind: "selector", state: states.record, options: recVals.map((v) => ({ value: v.value, label: v.label, short: v.short })),
     groups: caps.record.groups.map((g) => [...g.values.map((v) => v.value), ...Array(Math.max(0, 4 - g.values.length)).fill(null)]), columns: 4,
     display: (op) => ({ big: op.short, sub: op.label }) } };
@@ -460,7 +595,9 @@ const valuesFor = (c) => ({ ...states, kelvin: c === "usb" ? states.kelvin : nul
 const panelHost = document.createElement("div");
 const ucp = mountControlPanel(panelHost, {
   connection: { kind: conn, label: "E-M1 · USB" }, mode: caps.modes.labels[mode], settable: settableFor(conn, mode), values: valuesFor(conn),
-  timer: driveTimer, modes: MODES, art: { state: states.art, options: artOptions }, wheels: wheelsFor(conn), voiceLabel: store.get().display === "portrait" ? "Coach" : "Voice",
+  timer: driveTimer, modes: MODES, art: { state: states.art, options: artOptions }, wheels: wheelsFor(conn), coach: { available: true }, summary: ["afmode", "drive", "aspect", "record"],
+  onRetry: (k) => { log(`retry ${k} (the user's Retry, this setting only)`); gates[k]?.retry(); refresh(); },
+  onCheck: (k) => { gates[k]?.check().then(refresh); refresh(); },
   onModeApply: (v) => applyMode(v),
   wb: { options: wbOptions, kelvinNote: "Kelvin over USB only" }, tiles: tilesFor(conn, mode), panel: store.get().panel,
   tabs: store.get().device !== "watch", chrome: false, feedback: fb, footer: footerFor(conn, mode),
@@ -475,26 +612,111 @@ views.add(ucp.render);
 function applyMode(v) {
   cameraWrites.push(["takemode", v]);
   log(`camera(sim) <- takemode = ${v}  (pending)`);
-  const refuse = $("#simRefuse").checked;
+  const refuse = nextPlan("takemode") === "refuse";
   setTimeout(() => {
-    if (refuse) { $("#simRefuse").checked = false; log(`camera(sim) -> takemode: refused, stays ${mode}`); ucp.modeFailed(); return; }
+    if (refuse) { log(`camera(sim) -> takemode: refused, stays ${mode}`); ucp.modeFailed(); return; }
     mode = v;
     gateTimer();
     ucp.setMode(caps.modes.labels[v], settableFor(conn, v), tilesFor(conn, v));
     ucp.setFooter(footerFor(conn, v));
     fullCtl.setMode(modeInfo());
     log(`camera(sim) -> takemode = ${v}  (confirmed readback; positions recomputed)`);
-  }, $("#simSlow").checked ? 900 : 120);
+    syncInfo();
+  }, simMs);
 }
 segButtons($("#variantSeg"), (v) => { scaleApis.forEach((s) => s.setVariant(v)); ucp.setVariant(v); });
 
-// Live view stand-in and the view shell (Adaptive View Architecture + Adaptive Panel Switching)
+// Live view stand-in and the view shell (Adaptive View Architecture + Adaptive Panel Switching). The picture is a drawn
+// sample, 320 x 240 "preview pixels": the histogram reads these, the White Balance tint is applied to the picture layer only.
 const live = document.createElement("div");
 live.className = "g-frame";
+const liveCv = document.createElement("canvas");
+liveCv.width = 320; liveCv.height = 240;
+live.appendChild(liveCv);
+const srcCv = document.createElement("canvas");
+srcCv.width = 320; srcCv.height = 240;
+let scene = "clear";
+let feed = true;
+let infoMode = "info";
+// Rough channel gains of a WB preset on a daylight scene (demo only; not the camera's colour science)
+const WB_TINT = { auto: [1, 1, 1], sunny: [1.02, 1, 0.97], shade: [1.16, 1, 0.8], cloudy: [1.09, 1, 0.88], tungsten: [0.74, 0.92, 1.3], fluorescent: [0.9, 0.95, 1.14],
+  underwater: [1.2, 0.98, 0.86], flash: [1.05, 1, 0.94] };
+function drawSource() {
+  const c = srcCv.getContext("2d", { willReadFrequently: true });
+  const W = 320, H = 240;
+  const dark = scene === "dark", bright = scene === "bright";
+  const sky = c.createLinearGradient(0, 0, 0, H * 0.62);
+  sky.addColorStop(0, dark ? "#0a1220" : bright ? "#dfeaf2" : "#7fa6c4");
+  sky.addColorStop(1, dark ? "#1b2430" : bright ? "#f4f1e6" : "#c9d6d2");
+  c.fillStyle = sky; c.fillRect(0, 0, W, H);
+  c.fillStyle = dark ? "#11181a" : bright ? "#c9cfc4" : "#5d7a6c";      // far hills
+  c.beginPath(); c.moveTo(0, 150); c.quadraticCurveTo(80, 96, 170, 138); c.quadraticCurveTo(250, 104, 320, 142); c.lineTo(320, 240); c.lineTo(0, 240); c.fill();
+  c.fillStyle = dark ? "#0b0f0e" : bright ? "#a9b39c" : "#3f5a4a";      // near ground
+  c.beginPath(); c.moveTo(0, 190); c.quadraticCurveTo(120, 160, 320, 196); c.lineTo(320, 240); c.lineTo(0, 240); c.fill();
+  c.fillStyle = dark ? "#c9c2a4" : "#f6f2e2";                           // sun / moon disc
+  c.beginPath(); c.arc(236, 58, 17, 0, Math.PI * 2); c.fill();
+  c.fillStyle = dark ? "#3a2a22" : "#b5573f";                           // a hut for a colour reference
+  c.fillRect(70, 150, 44, 30);
+  c.fillStyle = dark ? "#241a16" : "#7d3a2c";
+  c.beginPath(); c.moveTo(64, 152); c.lineTo(92, 128); c.lineTo(120, 152); c.fill();
+  // clipped areas of the fixtures: pure black shadow, pure white highlight
+  if (scene === "dark" || scene === "both") { c.fillStyle = "#000"; c.fillRect(0, 214, 320, 26); c.fillRect(0, 0, 40, 60); }
+  if (scene === "bright" || scene === "both") { c.fillStyle = "#fff"; c.beginPath(); c.arc(236, 58, 30, 0, Math.PI * 2); c.fill(); c.fillRect(250, 0, 70, 22); }
+  // Texture (deterministic): flat fills would give a histogram of single spikes; the clipped fixture areas stay pure
+  const img = c.getImageData(0, 0, W, H);
+  const d = img.data;
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+    const clipped = (d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 0) || (d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255);
+    if (clipped && scene !== "clear") continue;
+    const h = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    const n = ((h - Math.floor(h)) - 0.5) * 26 + Math.sin(x / 23) * 9 + Math.cos(y / 17 + x / 41) * 11;
+    const lim = scene === "clear" ? [8, 246] : [6, 249]; // the clear sample never touches the clipping bins
+    for (let k = 0; k < 3; k++) d[i + k] = Math.max(lim[0], Math.min(lim[1], d[i + k] + n));
+  }
+  return img;
+}
+let hist = null;
+function drawScene() {
+  const out = liveCv.getContext("2d");
+  if (!feed) { out.fillStyle = "#000"; out.fillRect(0, 0, 320, 240); hist?.update(null); return; }
+  const src = drawSource();
+  hist?.update(src.data);                                               // untinted preview pixels, before any overlay
+  const [r, gg, b] = WB_TINT[states.wb.shown] || [1, 1, 1];             // the visible choice: shown at once, restored on refusal
+  const img = new ImageData(new Uint8ClampedArray(src.data), 320, 240);
+  if (r !== 1 || gg !== 1 || b !== 1) for (let i = 0; i < img.data.length; i += 4) { img.data[i] *= r; img.data[i + 1] *= gg; img.data[i + 2] *= b; }
+  out.putImageData(img, 0, 0);
+  live.dataset.wb = states.wb.shown;
+}
 // App header status: the connection badge (the panel header inside the frame carries only the tabs)
 const status = document.createElement("span");
 status.appendChild(connectionBadge({ kind: conn, label: "E-M1 · USB" }));
 const shell = mountViewShell($("#shellHost"), { store, live, panel: panelHost, frame: { w: 4, h: 3 }, status });
+hist = mountHistogram(shell.imageLayer, { mode: "luma", locale: navigator.language });
+// Live View info: bound to the current values the connection reports (a value it does not report drops out)
+function syncInfo() {
+  const afTile = tilesFor(conn, mode).find((t) => t.key === "afmode" && !t.unsupported);
+  const rec = conn === "usb" && ["P", "A", "S", "M"].includes(mode) ? recVals.find((v) => v.value === states.record.shown)?.label?.replace(" (inferred)", "") : null;
+  const full = { left: [caps.modes.labels[mode], afTile?.value], right: [states.aspect.shown, rec] };
+  shell.setLiveInfo({ show: infoMode !== "clean", feed, left: infoMode === "partial" ? [full.left[0]] : full.left, right: infoMode === "partial" ? [full.right[0]] : full.right });
+}
+let wbShown = null;
+views.add(() => { if (states.wb.shown !== wbShown) { wbShown = states.wb.shown; drawScene(); } syncInfo(); });
+segButtons($("#infoSeg"), (v) => { feed = v !== "nofeed"; if (feed) infoMode = v; else if (infoMode === "clean") infoMode = "info"; drawScene(); syncInfo(); log(`live view info: ${v} (display only, no camera command)`); });
+segButtons($("#sceneSeg"), (v) => { scene = v; drawScene(); log(`sample picture: ${v} (drawn, no camera)`); });
+segButtons($("#histSeg"), (v) => { hist.setMode(v); log(`histogram: ${v} (computed in the browser, no camera command)`); });
+// AF touch stand-in: the image layer never takes the tap; the point is logged, nothing is sent
+const afBox = document.createElement("div");
+afBox.className = "g-af qp-focus-cue";
+afBox.hidden = true;
+live.appendChild(afBox);
+live.addEventListener("click", (e) => {
+  const r = live.getBoundingClientRect();
+  afBox.style.left = `${e.clientX - r.left}px`; afBox.style.top = `${e.clientY - r.top}px`; afBox.hidden = false;
+  live.dataset.af = `${((e.clientX - r.left) / r.width).toFixed(2)},${((e.clientY - r.top) / r.height).toFixed(2)}`;
+  log(`AF point ${live.dataset.af} (gallery: logged only, no camera call)`);
+});
+drawScene();
+syncInfo();
 // Review state study (Review & Playback V0.3): sample shots, no camera. Protect marks show over USB only as a sample of the mark,
 // assuming the read-only USB ObjectInfo check passes (unverified on the E-M1); Wi-Fi has no Protect CGI, so never there
 const REVIEW_DATES = ["2026-09-06", "2026-09-06", "2026-09-14", "2026-09-21", "2026-09-21", "2026-10-03", "2026-10-03", "2026-10-03", "2026-10-11",
@@ -513,18 +735,19 @@ back.textContent = "Show controls";
 back.style.cssText = "left:12px;top:10px;cursor:pointer;min-height:44px";
 back.addEventListener("click", () => store.dispatch({ type: "view", view: "panel" }));
 shell.el.querySelector(".qp-stage").appendChild(back);
-// Full View V1.5: mode indicator, Full View toggle (the shell's) and round self-timer | shutter | voice over the image
+// Full View V1.5: mode indicator, Full View toggle (the shell's) and round self-timer | shutter | Coach over the image
 const fullCtl = mountFullControls(shell.el.querySelector(".qp-stage"), { timer: driveTimer, mode: modeInfo(), zoom: states.zoom, screenZoom: states.screenzoom, kind: conn, feedback: fb,
   onModePick: () => { store.dispatch({ type: "view", view: "panel" }); shell.setPanel("scp"); ucp.open("mode"); },
   // Screen zoom (Wi-Fi) is a view of the app: it is confirmed locally and never reaches the camera
   onRequest: (k, v) => { if (k === "screenzoom") { states.screenzoom.confirm(v); log(`screen zoom ${v}x (app view, no camera command)`); refresh(); } else simulateCamera(k); },
   onAction: (a) => log(`full view action "${a}" (gallery: logged only, no camera call)`) });
 views.add(fullCtl.render);
-store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); });
+store.subscribe((s) => { if (s.panel !== ucp.panel) ucp.setPanel(s.panel); ucp.setDensity(frameDensity(s)); });
+ucp.setDensity(frameDensity(store.get())); // the panel follows the frame's profile, not its own slot size
 ucp.el.addEventListener("pointerdown", () => { crownFocus = ucp; });
 
 // Sample controls (QA tools of the page): mode dial, connection, device, labels. None of them sends anything.
-segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], settableFor(conn, m), tilesFor(conn, m)); ucp.setFooter(footerFor(conn, m)); fullCtl.setMode(modeInfo()); log(`sample mode ${m}: settable ${settableFor(conn, m).join(", ") || "nothing"} (gallery only, no camera command)`); });
+segButtons($("#modeSeg"), (m) => { mode = m; gateTimer(); ucp.setMode(caps.modes.labels[m], settableFor(conn, m), tilesFor(conn, m)); ucp.setFooter(footerFor(conn, m)); fullCtl.setMode(modeInfo()); syncInfo(); log(`sample mode ${m}: settable ${settableFor(conn, m).join(", ") || "nothing"} (gallery only, no camera command)`); });
 segButtons($("#connSeg"), (c) => {
   conn = c;
   driveTimer.cancel();
@@ -535,6 +758,7 @@ segButtons($("#connSeg"), (c) => {
   status.replaceChildren(connectionBadge({ kind: c, label: `E-M1 · ${c === "usb" ? "USB" : "Wi-Fi"}` }));
   fullCtl.setConnection(c);
   fullCtl.setMode(modeInfo());
+  syncInfo();
   review.setConnection(c);
   log(`sample connection ${c} (gallery only)`);
 });
@@ -551,11 +775,25 @@ segButtons($("#devSeg"), (d) => {
   store.dispatch({ type: "display", display: DEV[d][1] });
   ucp.setTabs(d !== "watch");
   review.setCompact(d === "watch");
-  ucp.setVoiceLabel(d === "portrait" ? "Coach" : "Voice");
   shell.apply();
   if (store.get().view === "panel" && d !== "watch") shell.setPanel(store.get().panel); // content size of the level on this device
 });
-$("#scpLabels").addEventListener("change", (e) => ucp.setLabels(e.target.checked));
+// One labels switch: SCP tile labels and the captions under icon options (decision 07). The selection never changes.
+const iconGroupApis = [];
+function setLabels(on) {
+  $("#scpLabels").checked = $("#capLabels").checked = on;
+  ucp.setLabels(on); ucp.setCaptions(on);
+  iconGroupApis.forEach((a) => a.setCaptions(on));
+  log(`labels and captions ${on ? "on" : "off"} (display only, no camera command)`);
+}
+$("#scpLabels").addEventListener("change", (e) => setLabels(e.target.checked));
+$("#capLabels").addEventListener("change", (e) => setLabels(e.target.checked));
+$("#coachOk").addEventListener("change", (e) => {
+  const c = e.target.checked ? { available: true } : { available: false, reason: "Photo Coach is not connected" };
+  ucp.setCoach(c); fullCtl.setCoach(c);
+  log(`sample Coach ${e.target.checked ? "available" : "unavailable"} (gallery only; never a camera write)`);
+});
+window.__ucp = ucp; window.__shell = shell; window.__hist = hist;
 // Layout and collision audit (Adaptive Layout & Collision QA): DOM geometry of the framed panel, nothing is sent
 window.__store = store; // QA: continuous resize sweeps
 window.__sweep = async (devs = ["desktop", "landscape"]) => {
@@ -590,7 +828,8 @@ window.__runMatrix = async (devs, themes, modes = ["M", "P", "iAuto", "ART", "mo
   let contexts = 0;
   const click = (sel) => document.querySelector(sel)?.click();
   const record = (ctx, findings) => { contexts++; for (const f of findings) { const k = `${f.kind}: ${f.where}`; const e = res.get(k) || { f, ctxs: new Set() }; e.ctxs.add(ctx); res.set(k, e); } };
-  $("#simSlow").checked = false;
+  simMs = 120;
+  let overflow = 0;
   for (const th of themes) {
     click(`#themeSeg button[data-v="${th}"]`); await W(150);
     for (const d of devs) {
@@ -603,9 +842,13 @@ window.__runMatrix = async (devs, themes, modes = ["M", "P", "iAuto", "ART", "mo
           click(`#modeSeg button[data-v="${m}"]`); await W(100);
           if (d !== "watch") { u.querySelector('.qp-tab[data-panel="qcp"]').click(); await W(200); }
           for (const k of [...u.querySelectorAll(".qp-param[data-key]")].map((b) => b.dataset.key)) {
-            u.querySelector(`.qp-param[data-key="${k}"]`)?.click(); await W(100);
+            if (ucp.active !== k) u.querySelector(`.qp-param[data-key="${k}"]`)?.click(); // a tap on the open field would collapse it
+            await W(100);
             record(`${th}/${d}/${conn}/${m}/qcp:${k}/${u.dataset.density}`, window.__audit());
           }
+          // the closed QCP overview (return A) is its own context; then one position is opened again
+          if (ucp.active) { ucp.close(); await W(80); record(`${th}/${d}/${conn}/${m}/qcp:overview/${u.dataset.density}`, window.__audit()); u.querySelector(".qp-param[data-key]")?.click(); await W(40); }
+          if (document.documentElement.scrollWidth > document.documentElement.clientWidth) overflow++;
           if (d === "watch") continue;
           u.querySelector('.qp-tab[data-panel="scp"]').click(); await W(250);
           record(`${th}/${d}/${conn}/${m}/scp:overview/${u.dataset.density}`, window.__audit());
@@ -632,7 +875,8 @@ window.__runMatrix = async (devs, themes, modes = ["M", "P", "iAuto", "ART", "mo
       click('#viewCtl button[data-v="full"]'); await W(300); document.querySelector(".qp-app").scrollIntoView({ block: "center" }); record(`${th}/${d}/full`, window.__audit()); click('#viewCtl button[data-v="panel"]'); await W(100);
     }
   }
-  return { contexts, findings: [...res.entries()].map(([k, e]) => ({ k, n: e.ctxs.size, detail: e.f.detail, ex: [...e.ctxs][0] })) };
+  return { contexts, clean: contexts - new Set([...res.values()].flatMap((e) => [...e.ctxs])).size, pageOverflow: overflow,
+    findings: [...res.entries()].map(([k, e]) => ({ k, n: e.ctxs.size, detail: e.f.detail, ex: [...e.ctxs][0] })) };
 };
 $("#runAudit").addEventListener("click", () => {
   const f = window.__audit();
@@ -747,7 +991,56 @@ fbCtl.addEventListener("change", (e) => {
   log(`feedback: ${k} ${e.target.checked ? "on" : "off"} (no camera action)`);
 });
 const pulseOut = $("#pulseCount");
-setInterval(() => { pulseOut.textContent = `${fb.log.length} detent pulses · ${cameraWrites.length} camera commands`; }, 250);
+setInterval(() => { pulseOut.textContent = `${fb.log.length} detent pulses · ${cameraWrites.length} camera commands`; $("#simCount").textContent = `${cameraWrites.length} camera commands`; }, 250);
+
+// ---- Gallery 1.1 specimens (fixtures only) ----
+// Density: computed role values per profile against the shared table
+{
+  const spec = await (await fetch("/ds/density.json")).json();
+  const probes = Object.fromEntries(DENSITIES.map((d) => { const e = document.createElement("div"); e.dataset.density = d; e.hidden = true; g.appendChild(e); return [d, getComputedStyle(e)]; }));
+  const t = $("#densityTable");
+  t.innerHTML = `<thead><tr><th>Role</th><th>Web token</th>${DENSITIES.map((d) => `<th>${d}</th>`).join("")}<th>Native</th></tr></thead>`;
+  const tb = document.createElement("tbody");
+  let bad = 0;
+  for (const r of spec.roles) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${r.name}</td><td><code>${r.web}</code></td>` + DENSITIES.map((d) => {
+      const got = probes[d].getPropertyValue(r.web).trim();
+      const ok = got === `${r.values[d]}px`;
+      if (!ok) bad++;
+      return `<td class="qp-num${ok ? "" : " bad"}" data-role="${r.web}" data-mode="${d}" title="table: ${r.values[d]} px">${got || "missing"}</td>`;
+    }).join("") + `<td><code>${r.ios}</code></td>`;
+    tb.appendChild(tr);
+  }
+  t.appendChild(tb);
+  t.dataset.mismatch = bad;
+  $("#legacyList").innerHTML = spec.legacy.map((l) => `<li>${l.role}: <code>${l.web}</code> ${l.declared ? "is declared" : `was never declared \u2192 <code>${l.target}</code>`}</li>`).join("");
+}
+// Capture rail on every layout, enabled and read only, plus the Coach without its service
+for (const [d, writable, coach, cap] of [["desktop", true, true, "DESKTOP"], ["desktop", false, true, "DESKTOP \u00b7 READ ONLY"], ["portrait", true, true, "PORTRAIT"], ["portrait", false, true, "PORTRAIT \u00b7 READ ONLY"],
+  ["landscape", true, true, "SHORT LANDSCAPE"], ["landscape", false, true, "SHORT LANDSCAPE \u00b7 READ ONLY"], ["watch", true, true, "WATCH"], ["watch", false, true, "WATCH \u00b7 READ ONLY"], ["portrait", true, false, "PORTRAIT \u00b7 COACH UNAVAILABLE"]]) {
+  const fig = document.createElement("figure");
+  fig.innerHTML = `<figcaption>${cap}</figcaption><div class="g-rail-box qp-ucp" data-density="${d}"></div>`;
+  $("#railSpecimens").appendChild(fig);
+  const rail = mountCaptureRail(fig.querySelector(".g-rail-box"), { timer: createAppTimer(null), feedback: fb, coach: coach ? { available: true } : { available: false, reason: "Photo Coach is not connected" },
+    onAction: (a) => log(`rail specimen ${cap.toLowerCase()}: action "${a}" (logged only, no camera call)`) });
+  rail.setWritable(writable);
+}
+// Icon groups: WB, metering, drive; four columns, captions on or off
+{
+  const ig = $("#iconGroups");
+  const groups = [
+    ["White balance", wbOptions.slice(0, 4).map((o) => ({ ...o, caption: o.short || o.label }))],
+    ["Metering", caps.selectors.metering.values.slice(0, 4).map((v, i) => ({ value: v.value, label: v.label, short: v.short, ...(i === 0 ? { icon: "metering-esp", caption: v.short } : {}) }))],
+    ["Sequential shooting/Self-timer", driveOptions.filter((o) => o.icon).filter((o, i, a) => a.findIndex((x) => x.icon === o.icon) === i).slice(0, 4)],
+  ];
+  for (const [label, options] of groups) {
+    const st = new ValueState(options.map((o) => o.value), options[0].value);
+    const api = mountSelector(ig, { state: st, options, groups: [options.map((o) => o.value)], columns: 4, label, captions: false, feedback: fb,
+      onRequest: (v) => { st.confirm(v); api.render(); log(`icon group ${label}: ${v} (specimen, not sent)`); } });
+    iconGroupApis.push(api);
+  }
+}
 
 // Digital Crown simulator: rotary input to the instrument last touched or focused (or the QCP)
 const crownPad = $("#crownPad");

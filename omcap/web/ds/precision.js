@@ -38,11 +38,15 @@ export function clampIndex(stops, i) {
 }
 
 /**
- * State of one camera value.
- *   confirmed: last value the camera read back (null until the first readback)
- *   requested: the user's wish, not yet sent
- *   pending:   sent to the camera, no readback yet
- *   failed:    the camera refused or did not answer; confirmed stays what the camera said
+ * State of one camera value. The confirmed value (what the camera read back) is tracked apart from the visible
+ * selection, so a choice shows at once and the camera's answer is reconciled later (Gallery 1.1, decision 01).
+ *   confirmed:   last value the camera read back (null until the first readback)
+ *   requested:   the user's newest choice, not yet sent
+ *   pending:     sent to the camera, no readback yet
+ *   error:       the camera refused; confirmed stays what the camera said and failedValue names the refused choice
+ *   uncertain:   the outcome is unknown (no answer, disconnected): the camera must be read before another write
+ *   delayed:     the command in flight has taken longer than the hint delay (set by the command gate)
+ *   requestId:   id of the newest command sent for this value (set by the command gate)
  * One ValueState per camera value; QCP, SCP and any other view share the same object (one value source).
  */
 export class ValueState {
@@ -52,13 +56,30 @@ export class ValueState {
     this.requested = null;
     this.pending = null;
     this.error = null;
+    this.failedValue = null;
+    this.uncertain = false;
+    this.delayed = false;
+    this.requestId = 0;
   }
 
+  /** Where the value is in its life: requested, pending, failed, unknown or confirmed (logic and tests). */
   get phase() {
     if (this.requested !== null) return "requested"; // newest local selection, not sent yet (an older one may be in flight)
+    if (this.uncertain) return "unknown";
     if (this.error) return "failed";
     if (this.pending !== null) return "pending";
     return "confirmed";
+  }
+
+  /**
+   * What the user is told: "confirmed" (nothing: a selection and a quick acknowledgement are silent), "pending" (the
+   * camera takes longer than the hint delay), "failed" (refused) or "unknown" (check the camera).
+   */
+  get cue() {
+    if (this.uncertain) return "unknown";
+    if (this.pending !== null) return this.delayed ? "pending" : "confirmed";
+    if (this.requested !== null) return "confirmed";
+    return this.error ? "failed" : "confirmed";
   }
 
   /** The value to show: the newest local selection, else the one in flight, else the camera's value. */
@@ -75,10 +96,11 @@ export class ValueState {
   request(value) {
     const v = String(value);
     if (indexOfValue(this.stops, v) < 0) return false;
-    // Back to what the camera has (or to what is already on its way): nothing new to send.
-    if ((this.pending === null && v === this.confirmed) || v === this.pending) { this.requested = null; this.error = null; return true; }
-    this.requested = v;
     this.error = null;
+    this.failedValue = null;
+    // Back to what the camera has (or to what is already on its way): nothing new to send.
+    if ((this.pending === null && v === this.confirmed && !this.uncertain) || v === this.pending) { this.requested = null; return true; }
+    this.requested = v;
     return true;
   }
 
@@ -87,6 +109,7 @@ export class ValueState {
     if (this.requested === null) return null;
     this.pending = this.requested;
     this.requested = null;
+    this.delayed = false;
     return this.pending;
   }
 
@@ -96,20 +119,43 @@ export class ValueState {
     const asked = this.pending;
     this.confirmed = v;
     this.pending = null;
-    this.error = asked !== null && v !== asked ? `camera kept ${v}` : null;
+    this.delayed = false;
+    this.uncertain = false;
+    const kept = asked !== null && v !== asked;
+    this.error = kept ? `camera kept ${v}` : null;
+    this.failedValue = kept ? asked : null;
     return this.error === null;
   }
 
-  /** Sending failed (refused, timeout, disconnected). The confirmed value stays the camera's. */
+  /** The camera refused. The confirmed value stays the camera's; the refused choice is kept for Retry. */
   fail(message) {
+    this.failedValue = this.pending;
     this.pending = null;
+    this.delayed = false;
     this.error = String(message || "not confirmed");
+  }
+
+  /** No answer or the connection is gone: the outcome is unknown until the camera is read again (confirm()). */
+  lose(message) {
+    this.pending = null;
+    this.delayed = false;
+    this.error = null;
+    this.failedValue = null;
+    this.uncertain = true;
+    this.lostReason = String(message || "no answer");
+  }
+
+  /** Ask again for the refused choice (the user's Retry). False when there is none or it is no longer a valid stop. */
+  retry() {
+    const v = this.failedValue;
+    if (v === null || this.pending !== null) return false;
+    return this.request(v) && this.requested !== null;
   }
 
   /** Swap in a new list of supported stops (lens, mode or step-size change). Drops wishes that are no longer valid. */
   setStops(stops) {
     this.stops = normStops(stops);
-    for (const k of ["requested", "pending"]) {
+    for (const k of ["requested", "pending", "failedValue"]) {
       if (this[k] !== null && indexOfValue(this.stops, this[k]) < 0) this[k] = null;
     }
   }
@@ -292,8 +338,49 @@ export function el(tag, cls, text) {
   return e;
 }
 
-export function stateClass(phase) {
-  return `qp-state-${phase}`;
+export function stateClass(cue) {
+  return `qp-state-${cue}`;
+}
+
+/**
+ * What a value's hint line says (Gallery 1.1, decision 01). A selection and a quick acknowledgement say nothing.
+ *   pending -> "Pending" (only after the hint delay), failed -> "<refused choice> failed" with Retry,
+ *   unknown -> "Check camera" (the camera is read before another write).
+ * labelOf(value) gives the readable name of a camera value. Returns null when there is nothing to say.
+ */
+export function hintFor(state, labelOf = (v) => v) {
+  if (!state) return null;
+  const cue = state.cue;
+  if (cue === "pending") return { cue, text: "Pending", short: "Pending" };
+  if (cue === "failed") {
+    const v = state.failedValue;
+    return { cue, text: v === null ? "Not confirmed" : `${labelOf(v)} failed`, short: "Failed", action: v === null ? null : "retry", actionLabel: "Retry" };
+  }
+  if (cue === "unknown") return { cue, text: "Check camera", short: "Check", action: "check", actionLabel: "Read again" };
+  return null;
+}
+
+/** A hint line element: text plus, where the user can act, one small button. onAction(action) is the user's tap. */
+export function mountHint(host, onAction) {
+  const root = el("div", "qp-hint");
+  const text = el("span", "qp-hint-text");
+  const btn = el("button", "qp-hint-action");
+  btn.type = "button";
+  root.append(text, btn);
+  host?.appendChild(root);
+  let action = null;
+  btn.addEventListener("click", (e) => { e.stopPropagation(); if (action) onAction?.(action); });
+  return {
+    el: root,
+    set(h) {
+      root.dataset.cue = h?.cue || "";
+      text.textContent = h?.text || "";
+      action = h?.action || null;
+      btn.hidden = !action;
+      btn.textContent = h?.actionLabel || "";
+      if (action) btn.setAttribute("aria-label", `${h.actionLabel}: ${h.text}`);
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -535,14 +622,15 @@ export function mountScale(host, opts) {
     const fi = fullIndex();
     const vi = viewIndexOf(fi);
     if (vi >= 0 && vi !== engine.index) engine.set(vi); // readback or list change: no pulse
-    root.className = `qp-scale ${o.ends ? "qp-axis-scale " : ""}${stateClass(o.state.phase)}${pointer?.moved ? " dragging" : ""}`;
+    root.className = `qp-scale ${o.ends ? "qp-axis-scale " : ""}${stateClass(o.state.cue)}${pointer?.moved ? " dragging" : ""}`;
     root.dataset.phase = o.state.phase;
     root.setAttribute("aria-valuemin", 0);
     root.setAttribute("aria-valuemax", split.numeric.length - 1);
     root.setAttribute("aria-valuenow", Math.max(0, engine.index));
     const s = o.state.stops[fi];
-    root.setAttribute("aria-valuetext", s ? `${s.special ? s.label : o.format(s)}, ${o.state.phase}` : "unknown");
-    root.setAttribute("aria-busy", o.state.phase === "pending" ? "true" : "false");
+    const cue = o.state.cue;
+    root.setAttribute("aria-valuetext", s ? `${s.special ? s.label : o.format(s)}${cue === "confirmed" ? "" : `, ${cue}`}` : "unknown");
+    root.setAttribute("aria-busy", cue === "pending" ? "true" : "false");
     layout(engine.index);
   }
 
@@ -651,13 +739,15 @@ export function mountAxis(host, opts) {
 /**
  * mountSelector(host, {state, options, label, display, onRequest})
  *   options: [{value, label, short?, icon?}] in camera order; state.stops must hold the same values
- *   display(option) -> {big, sub, phase?, icon?}: the large value (string, or {prefix, text, unit, word} parts),
- *               the name under it, optionally the phase of a value shown instead of the selector's own (CWB Kelvin),
+ *   display(option) -> {big, sub, cue?, icon?}: the large value (string, or {prefix, text, unit, word} parts),
+ *               the name under it, optionally the cue of a value shown instead of the selector's own (CWB Kelvin),
  *               and icon:false where the large value already says what the glyph would (WB AUTO)
  *   groups:     optional [[value, ...], ...]: semantic groups shown as separate rows (WB presets / custom WB);
  *               the detent order stays the camera order
- *   onActiveTap: called when the already confirmed option is tapped (or Enter / Space on it): the caller closes the
- *               selector without another write (Codex decision 2026-11-29). Not called while a wish is pending.
+ *   onValueTap: called when the large value is tapped: the caller returns to the overview without a write. A tap, Enter
+ *               or Space on the option that is already chosen does nothing: the selector stays open (Gallery 1.1, 02).
+ *   captions:   true shows a short caption under every icon option (op.caption, else short or label); false shows the
+ *               icons alone. The accessible names, the selected state and the 32 x 2 marker space stay either way.
  *   columns:    optional fixed column count for every group; groups are then laid out cell by cell and null in a
  *               group is an empty cell (drive: Normal | Anti-Shock | Silent, a missing variant stays a gap)
  *   centerLock: one horizontal row (no groups) whose chosen option sits in the middle with its neighbours visible, as on the
@@ -699,10 +789,11 @@ export function mountSelector(host, opts) {
     b.dataset.i = i;
     b.dataset.value = s.value;
     b.setAttribute("aria-label", op.label);
-    b.title = op.label;
+    b.title = op.title || op.label;
     if (op.icon) b.appendChild(icon(op.icon, "qp-icon qp-option-icon"));
     else b.appendChild(el("span", "qp-option-text", op.short || op.label));
-    if ("caption" in op) b.appendChild(el("span", "qp-option-caption qp-num", op.caption || ""));
+    // The caption line exists for every option (an icon's short name; empty under a text option) so a row keeps one baseline
+    b.appendChild(el("span", "qp-option-caption", op.icon ? (op.caption ?? op.short ?? op.label) : ""));
     b.appendChild(el("span", "qp-option-mark"));
     const gr = groupRows.find((g) => g.values.has(String(s.value)));
     if (gr && o.columns) b.style.order = gr.at.get(String(s.value));
@@ -717,14 +808,15 @@ export function mountSelector(host, opts) {
     const d = op ? o.display(op) : { big: UNKNOWN, sub: "" };
     // A long word in the dominant slot takes the word size (never wider than the panel); numbers keep the full size
     if (typeof d.big === "object") setValue(big, { prefix: "", unit: "", ...d.big });
-    else if (typeof d.big === "string" && d.big.length > 6) setValue(big, { prefix: "", text: d.big, unit: "", word: true });
+    else if (typeof d.big === "string" && d.big.length > 8) setValue(big, { prefix: "", text: d.big, unit: "", word: true });
     else big.textContent = d.big;
     big.hidden = !d.big;
     sub.textContent = d.sub || "";
     ic.textContent = "";
     if (op?.icon && d.icon !== false) ic.appendChild(icon(op.icon, "qp-icon qp-icon-primary"));
     ic.hidden = !ic.firstChild;
-    root.className = `qp-selector ${stateClass(d.phase || o.state.phase)}`;
+    root.className = `qp-selector ${stateClass(d.cue || o.state.cue)}`;
+    root.dataset.captions = o.captions || o.centerLock ? "on" : "off"; // a Center Lock row always names its options
     btns.forEach((b, k) => {
       b.setAttribute("aria-checked", k === i ? "true" : "false");
       b.tabIndex = k === Math.max(0, i) ? 0 : -1;
@@ -801,8 +893,7 @@ export function mountSelector(host, opts) {
     if (d.moved) return;
     const b = d.target.closest?.(".qp-option");
     if (!b) return;
-    if (+b.dataset.i === o.state.shownIndex && o.state.phase === "confirmed" && o.onActiveTap) { o.onActiveTap(); return; }
-    engine.jump(+b.dataset.i, "tap");
+    engine.jump(+b.dataset.i, "tap"); // the option already chosen: no detent, no command, the selector stays open
   });
   row.addEventListener("pointercancel", () => { drag = null; });
   row.addEventListener("wheel", (e) => {
@@ -811,8 +902,12 @@ export function mountSelector(host, opts) {
     engine.wheel(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY, "wheel");
   }, { passive: false });
   row.addEventListener("keydown", (e) => {
-    if ((e.key === "Enter" || e.key === " ") && o.onActiveTap && e.target.closest?.(".qp-option")
-      && +e.target.closest(".qp-option").dataset.i === o.state.shownIndex && o.state.phase === "confirmed") { e.preventDefault(); o.onActiveTap(); return; }
+    // Enter / Space on an option choose it; on the one already chosen nothing happens and the selector stays open
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest?.(".qp-option")) {
+      e.preventDefault();
+      engine.jump(+e.target.closest(".qp-option").dataset.i, "key");
+      return;
+    }
     // A fixed grid (columns): Up / Down go to the option above / below in the same column, gaps skipped
     if (o.columns && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
@@ -837,10 +932,16 @@ export function mountSelector(host, opts) {
     btns[engine.index].focus();
   });
 
+  if (o.onValueTap) {
+    big.classList.add("qp-value-return");
+    big.addEventListener("click", () => o.onValueTap());
+  }
   render();
   fitMode();
   return {
     el: root, render, engine,
+    /** Captions under the icon options on or off; the selection does not change. */
+    setCaptions(on) { o.captions = !!on; render(); },
     crown(delta, native = false) { return engine.crown(delta, native ? "crown-native" : "crown"); },
     destroy() { ro?.disconnect(); clearTimeout(settle); root.remove(); },
   };
@@ -859,33 +960,31 @@ export const isCustomWb = (op) => op?.kelvin === "custom";
 /**
  * Adaptive Value Display (WB Selector V2.0): what the WB head shows, without repeating what another element says.
  *   AUTO                  -> "AUTO" large, no icon above (the glyph would say AUTO a second time)
- *   preset, Kelvin known  -> icon + large Kelvin (unit subordinate)
- *   preset, Kelvin unknown-> icon + mode name (the glyph is a picture, not the word)
+ *   preset                -> icon + the preset's name (Gallery 1.1, 11.14: the closed field and the head read the same
+ *                            word); its Kelvin, where the manual gives one, stays in the option's title
  *   WB 1-4                -> "WB" + large slot number, no icon (the glyph reads "WB 1")
  *   CWB                   -> CWB icon + large Kelvin (+ Center Lock scale); without a Kelvin property (Wi-Fi) the
  *                            icon and the reason, never an invented number
  * The full name stays the accessible name of every option.
  */
-export function wbDisplay(op, kelvin, kelvinNote, wbPhase = "confirmed") {
+export function wbDisplay(op, kelvin, kelvinNote, wbCue = "confirmed") {
   if (isCustomWb(op)) {
     const k = kelvin?.stops[kelvin.shownIndex];
     // An open WB mode request wins over the Kelvin value's own state
-    if (k) return { icon: true, big: { text: k.label, unit: "K" }, sub: "", phase: wbPhase !== "confirmed" ? wbPhase : kelvin.phase };
+    if (k) return { icon: true, big: { text: k.label, unit: "K" }, sub: "", cue: wbCue !== "confirmed" ? wbCue : kelvin.cue };
     return { icon: true, big: "", sub: kelvinNote || "" };
   }
-  if (typeof op.kelvin === "number") return { icon: true, big: { text: String(op.kelvin), unit: "K" }, sub: "" };
   const slot = /^WB\s*(\d)$/i.exec(op.short || "");
   if (slot) return { icon: false, big: { prefix: "WB", text: slot[1] }, sub: "" };
   if ((op.short || "").toUpperCase() === "AUTO") return { icon: false, big: "AUTO", sub: "" };
-  return { icon: true, big: { text: op.label, word: true }, sub: "" };
+  return { icon: true, big: { text: op.label, word: op.label.length > 8 }, sub: "" };
 }
 
-/** Short text of a WB option for a compact place (QCP position, SCP tile): Kelvin where known, else the short name. */
+/** Short text of a WB option for a compact place (QCP position, SCP tile): the name; Custom WB reads its Kelvin. */
 export function wbShort(op, kelvin) {
   if (!op) return UNKNOWN;
   const d = wbDisplay(op, kelvin);
   if (isCustomWb(op)) return typeof d.big === "object" ? `${d.big.text} K` : "CWB";
-  if (typeof op.kelvin === "number") return `${op.kelvin} K`;
   return op.short || op.label;
 }
 
@@ -907,14 +1006,16 @@ export function mountWbSelector(host, opts) {
   // the one-touch slots WB1-4 are measured by the body and report no Kelvin: nothing is invented.
   // CWB without a Kelvin property (Wi-Fi: the mode is selectable and readable, wbvalue 512, the Kelvin is not) stays
   // a normal option with no caption, like WB 1-4; no placeholder (Holm 2026-11-28). The head says why.
-  const caption = (op) => (typeof op.kelvin === "number" ? `${op.kelvin} K`
+  const kelvinOf = (op) => (typeof op.kelvin === "number" ? `${op.kelvin} K`
     : isCustomWb(op) && o.kelvin ? `${o.kelvin.shown} K` : "");
+  const caption = (op) => op.short || op.label;
+  const title = (op) => (kelvinOf(op) ? `${op.label} \u00b7 ${kelvinOf(op)}` : op.label);
   // Two semantic groups: presets, then the custom ones (stored slots WB 1-4 and CWB), each its own row
   const custom = (op) => op.group === "custom" || isCustomWb(op);
   const groups = [o.options.filter((op) => !custom(op)), o.options.filter(custom)].filter((g) => g.length).map((g) => g.map((op) => op.value));
   const sel = mountSelector(root, {
-    state: o.state, options: o.options.map((op) => ({ ...op, caption: caption(op) })), groups, label: o.label, feedback: o.feedback, detent: o.detent,
-    display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote, o.state.phase), onActiveTap: o.onActiveTap,
+    state: o.state, options: o.options.map((op) => ({ ...op, caption: caption(op), title: title(op) })), groups, label: o.label, feedback: o.feedback, detent: o.detent,
+    captions: o.captions, display: (op) => wbDisplay(op, o.kelvin, o.kelvinNote, o.state.cue), onValueTap: o.onValueTap,
     onRequest: (v, src) => { o.onRequest?.("wb", v, src); sync(); },
   });
   // The Kelvin scale belongs to the value: directly under the large Kelvin figure, above the WB choices (same order
@@ -923,10 +1024,7 @@ export function mountWbSelector(host, opts) {
   sel.el.querySelector(".qp-selector-head").after(kBox);
   let kScale = null;
   function sync() {
-    for (const b of root.querySelectorAll(".qp-option")) {
-      const c = b.querySelector(".qp-option-caption");
-      if (c) c.textContent = caption(byValue.get(b.dataset.value));
-    }
+    for (const b of root.querySelectorAll(".qp-option")) b.title = title(byValue.get(b.dataset.value)); // CWB: the current Kelvin
     const want = isCustomWb(current()) && !!o.kelvin;
     if (want && !kScale) {
       kScale = mountScale(kBox, { state: o.kelvin, label: "Custom WB", kind: "kelvin", variant: "center",
@@ -940,6 +1038,7 @@ export function mountWbSelector(host, opts) {
     el: root,
     render() { sel.render(); sync(); kScale?.render(); },
     get kelvinScale() { return kScale; },
+    setCaptions(on) { sel.setCaptions(on); },
     /** Rotary input turns the Kelvin scale while CWB is active, otherwise it steps through the presets. */
     crown(delta, native = false) { return kScale ? kScale.crown(delta, native) : sel.crown(delta, native); },
     destroy() { kScale?.destroy(); sel.destroy(); root.remove(); },

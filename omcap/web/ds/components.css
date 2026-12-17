@@ -22,14 +22,43 @@
 .qp-big { display: block; text-align: center; font: var(--qp-display-xl); letter-spacing: var(--qp-track-display);
   margin-top: calc(var(--qp-gap-i) * 1.5); min-height: calc(1.2em); }
 .qp-params { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--qp-target-gap); margin-top: 19px; }
-.qp-param { display: flex; flex-direction: column; align-items: center; gap: 7px; min-height: var(--qp-touch); padding: 4px 0 8px; }
+/* Parameter field (Gallery 1.1, decision 02, Figma 396:59): one button; closed it reads label, value and, only where
+   there is something to say, a short hint; open it keeps the label and shows one downward accent chevron in place of
+   the value and the underline (the underline belongs to the selected option only). */
+.qp-param, .qp-scp-expo-item { display: grid; grid-template-rows: 14px minmax(30px, auto) 14px 2px; justify-items: center; align-items: center; row-gap: 3px; }
+.qp-param { min-height: var(--qp-field-h); padding: 4px 0; }
+.qp-param-chevron { display: none; width: var(--qp-icon); height: var(--qp-icon); color: var(--qp-accent); }
+:is(.qp-param, .qp-scp-expo-item).selected > .qp-param-chevron { display: block; }
+:is(.qp-param, .qp-scp-expo-item).selected > :is(.qp-param-value, .qp-scp-expo-value) { display: none; }
+:is(.qp-param, .qp-scp-expo-item).selected > .qp-param-bar { visibility: hidden; }
+.qp-param-hint { font: 500 var(--qp-label-size)/14px var(--qp-font); letter-spacing: var(--qp-track-label-s); color: var(--qp-muted); white-space: nowrap; }
+.qp-param-hint[data-cue="pending"] { color: var(--qp-accent); }
+.qp-param-hint[data-cue="failed"], .qp-param-hint[data-cue="unknown"] { color: var(--qp-recording); }
+/* Hint line under the large value: Pending (only after the hint delay), "<choice> failed" + Retry, Check camera */
+.qp-hint { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 20px; font: var(--qp-status); color: var(--qp-muted); }
+.qp-hint[data-cue="pending"] { color: var(--qp-accent); }
+.qp-hint[data-cue="failed"] .qp-hint-text, .qp-hint[data-cue="unknown"] .qp-hint-text { color: var(--qp-recording); }
+/* the word is small, its target is 44 px (negative margins keep the line's height) */
+.qp-hint-action { border: 0; background: none; min-width: var(--qp-touch-min); min-height: var(--qp-touch-min); margin: -12px 0; padding: 0 8px; color: var(--qp-text); font: inherit;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.qp-hint-action[hidden] { display: none; }
+.qp-hint-action:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 3px; }
+.qp-value-return { cursor: pointer; }
+.qp-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Closed overview of the QCP: the settings beside the exposure, as read-only text */
+.qp-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 0 var(--qp-group-gap); }
+.qp-summary[hidden] { display: none; }
+.qp-summary-item { display: grid; justify-items: center; gap: 6px; min-width: 0; }
+.qp-summary-item dt { white-space: nowrap; }
+/* The watch overview has no room for a second row: its four positions are the overview */
+.qp-ucp[data-density="watch"] .qp-summary { display: none; }
+.qp-summary-value { margin: 0; font: var(--qp-status); color: var(--qp-text); text-align: center; overflow-wrap: anywhere; }
 .qp-param-value { font: var(--qp-value-s); letter-spacing: var(--qp-track-value); }
-.qp-param-bar { width: 24px; height: 2px; background: var(--qp-surface); margin-top: 4px; }
-.qp-param.selected .qp-param-label, .qp-param.selected .qp-param-value { color: var(--qp-accent); }
-.qp-param.selected .qp-param-bar { background: var(--qp-accent); }
+.qp-param-bar { width: 24px; height: 2px; background: var(--qp-surface); }
+.qp-param.selected .qp-param-label { color: var(--qp-accent); }
 .qp-param:disabled { cursor: default; }
 .qp-param:disabled .qp-param-value { color: var(--qp-muted); }
-/* Capture Rail V1.4 (Figma 89:3539): across the panel's full width, bottom edge, capture centred, labels under Timer / Voice */
+/* Capture Rail V1.4 (Figma 89:3539): across the panel's full width, bottom edge, capture centred, labels under Timer / Coach; equal side allocations keep the shutter centred */
 .qp-rail { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; gap: 12px;
   border-top: 1px solid var(--qp-panel-line); padding: 10px 0 2px; margin: 0 -24px; padding-inline: 24px; min-height: var(--qp-rail-h); }
 .qp-rail-btn { display: grid; justify-items: center; gap: 4px; min-width: var(--qp-touch); min-height: var(--qp-touch); }
@@ -37,10 +66,14 @@
 .qp-rail-btn.on, .qp-rail-btn.on .qp-rail-label { color: var(--qp-accent); }
 .qp-rail-btn:disabled, .qp-rail-btn:disabled .qp-rail-label { color: var(--qp-disabled); cursor: default; }
 .qp-icon-btn { width: var(--qp-touch); height: var(--qp-touch); flex: none; display: inline-grid; place-items: center; border-radius: 50%; }
-.qp-capture { width: var(--qp-capture-slot); height: var(--qp-capture-slot); border-radius: 50%; position: relative; flex: none; }
-.qp-capture::before { content: ""; position: absolute; inset: calc((var(--qp-capture-slot) - var(--qp-capture-ring-d)) / 2);
+/* The shutter's target (width capture-slot, height capture-target-h), its visual ring and its disc are three
+   independent sizes of the density profile; ring and disc stay centred circles inside the target */
+.qp-capture { width: var(--qp-capture-slot); height: var(--qp-capture-target-h); border-radius: 50%; position: relative; flex: none; }
+.qp-capture::before { content: ""; position: absolute; box-sizing: border-box; width: var(--qp-capture-ring-d); height: var(--qp-capture-ring-d);
+  left: calc((100% - var(--qp-capture-ring-d)) / 2); top: calc((100% - var(--qp-capture-ring-d)) / 2);
   border: 1.5px solid var(--qp-capture-ring); border-radius: 50%; }
-.qp-capture::after { content: ""; position: absolute; inset: calc((var(--qp-capture-slot) - var(--qp-capture-disk-d)) / 2);
+.qp-capture::after { content: ""; position: absolute; box-sizing: border-box; width: var(--qp-capture-disk-d); height: var(--qp-capture-disk-d);
+  left: calc((100% - var(--qp-capture-disk-d)) / 2); top: calc((100% - var(--qp-capture-disk-d)) / 2);
   background: var(--qp-capture-fill); border: 1px solid var(--qp-capture-ring); border-radius: 50%;
   transition: transform var(--qp-t-fast); }
 .qp-capture:active::after { transform: scale(.94); }
@@ -211,21 +244,23 @@
   padding-inline: calc(50% - 44px); -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
 .qp-selector-center .qp-option { scroll-snap-align: center; align-content: start; padding-inline: 3px; }
 /* Name under the icon for every option; long names wrap inside the cell (two lines, never over the neighbour) */
-.qp-selector-center .qp-option-caption { display: flex; align-items: flex-start; justify-content: center; min-height: 2.4em; max-width: 100%;
-  line-height: 1.15; text-align: center; white-space: normal; overflow-wrap: break-word; }
-.qp-option { display: grid; justify-items: center; align-content: end; gap: 10px; min-height: var(--qp-touch); padding: 4px 0;
-  color: var(--qp-text); }
+.qp-selector-center .qp-option-caption { display: flex; align-items: flex-start; justify-content: center; height: auto; min-height: 2.4em; max-width: 100%;
+  line-height: 1.15; text-align: center; white-space: normal; overflow-wrap: break-word; text-overflow: clip; overflow: visible; }
+/* Option geometry (Gallery 1.1, 11.14): icon (or text), 4 px, one 16 px caption line, 8 px clear space, 32 x 2 marker.
+   The marker space is reserved for every option; with captions off the caption line is gone and the rest holds. */
+.qp-option { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; align-items: end; gap: 0; min-height: var(--qp-option-h); padding: 0;
+  color: var(--qp-text); min-width: 0; }
 .qp-option-icon { width: 28px; height: 28px; }
 .qp-option-text { font: var(--qp-label-s); letter-spacing: var(--qp-track-label-s); }
 /* Categorical choice: no scale ticks; the active option is amber with a short underline (no frame) */
-.qp-option-mark { width: 16px; height: 2px; border-radius: 1px; background: transparent; }
+.qp-option-mark { width: var(--qp-option-mark-w); max-width: 100%; height: var(--qp-option-mark-h); margin-top: var(--qp-caption-mark-gap); border-radius: 1px; background: transparent; }
 .qp-option.active .qp-option-mark { background: var(--qp-accent); }
 .qp-option.active, .qp-option.hover { color: var(--qp-accent); }
 .qp-selector.qp-state-pending .qp-option.active .qp-option-mark { opacity: .55; }
-.qp-selector.qp-state-failed .qp-option.active .qp-option-mark { background: var(--qp-recording); }
+/* Return A: the parameter row stays in view under a tall instrument, so the open field (the way back) is always reachable */
 .qp-selector-big[hidden], .qp-selector-icon[hidden] { display: none; }
 /* Grouped selector (WB presets / custom WB): each group one row while it fits, then a deliberate grid */
-.qp-selector-groups { display: grid; gap: 18px; container-type: inline-size; touch-action: pan-y; }
+.qp-selector-groups { display: grid; gap: var(--qp-group-gap); container-type: inline-size; touch-action: pan-y; }
 /* Groups: as many columns as keep every option a 44 px+ target (56 px wide cells); the WB groups (8 presets, 5 custom)
    keep their deliberate 8 / 4 x 2 and 5 / 3 + 2 arrangement */
 .qp-selector-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); gap: var(--qp-gap-i) 2px; }
@@ -234,7 +269,7 @@
 .qp-selector-group[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .qp-selector-group[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @container (max-width: 300px) { .qp-selector-group[data-count="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.qp-selector-group .qp-option-caption { white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.qp-selector-group .qp-option-caption { text-align: center; }
 /* Fixed columns (mountSelector columns): every group the same grid, gaps keep their cell. Drive 3 (Normal | Anti-Shock |
    Silent), record mode 4 (L F | L N | M N | S N), ART filters 5 x 3 (3 columns when narrow) */
 .qp-selector-group[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -252,14 +287,22 @@
 @container (max-width: 320px) { .qp-selector-group[data-count="7"] { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (max-width: 190px) { .qp-wb-selector .qp-selector-group[data-count="8"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .qp-selector.qp-state-requested, .qp-selector.qp-state-pending, .qp-selector.qp-state-failed { text-decoration: none; }
-.qp-selector.qp-state-requested .qp-selector-big { text-decoration: underline dashed var(--qp-muted) 1px; text-underline-offset: 8px; }
-.qp-selector.qp-state-pending .qp-selector-big { text-decoration: underline dotted var(--qp-accent) 2px; text-underline-offset: 8px; }
+/* Decision 01: a selection and a quick acknowledgement carry no decoration; the hint line speaks after the delay */
+.qp-selector.qp-state-pending { color: inherit; }
+.qp-selector.qp-state-pending .qp-selector-big { color: var(--qp-accent); }
+/* The colour wheel keeps its own state marks (unchanged in this pass) */
+.qp-color.qp-state-requested { text-decoration: underline dashed var(--qp-muted) 1px; text-underline-offset: 6px; }
+.qp-color.qp-state-pending { color: inherit; text-decoration: underline dotted var(--qp-accent) 2px; text-underline-offset: 6px; }
+.qp-color.qp-state-failed { text-decoration: underline wavy var(--qp-recording) 1px; text-underline-offset: 6px; }
+.qp-scale.qp-state-pending { color: inherit; }
 
 /* White Balance Precision Selector (Figma 60:1324): WB glyphs at their 40 px master size, Kelvin unit subordinate,
    the Custom WB scale only under CWB */
 .qp-wb-selector { display: grid; gap: var(--qp-gap-i); }
 .qp-wb-selector .qp-option-icon, .qp-wb-selector .qp-icon-primary { width: var(--qp-selector-icon); height: var(--qp-selector-icon); }
-.qp-option-caption { font: var(--qp-label-s); color: var(--qp-muted); min-height: 1.2em; white-space: nowrap; }
+.qp-option-caption { font: 500 var(--qp-label-size)/var(--qp-caption-line) var(--qp-font); color: var(--qp-muted); height: var(--qp-caption-line); margin-top: var(--qp-icon-caption-gap);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qp-selector[data-captions="off"] .qp-option-caption { display: none; }
 .qp-option.active .qp-option-caption { color: var(--qp-accent); }
 /* A value the connection cannot read (CWB Kelvin over Wi-Fi): faded, also when its option is active */
 .qp-wb-selector .qp-selector-big .qp-unit { color: var(--qp-muted); }
@@ -288,7 +331,7 @@
 /* Compact values follow the panel width so the longest camera value (1/8000, 25600) fits its slot; capped at the
    Figma size (SCP Value L 32 px, QCP Value S 24 px). cqi = 1 % of the panel's inline size. */
 .qp-scp-expo-value { font-size: clamp(15px, 4.9cqi, 32px); }
-.qp-param-value { font-size: clamp(15px, 5.6cqi, 24px); }
+.qp-param-value { font-size: clamp(15px, 5.6cqi, var(--qp-parameter-size)); }
 /* Very narrow panels (watch-size): fewer columns instead of values below 15 px */
 @container (max-width: 300px) {
   .qp-scp-expo, .qp-scp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: var(--qp-s3); }
@@ -337,7 +380,6 @@
 .qp-ucp-note { font: var(--qp-status); color: var(--qp-muted); text-align: center; margin: 12px 0 0; }
 .qp-param-free { visibility: hidden; }
 .qp-scp-expo-item .qp-param-bar { background: transparent; }
-.qp-scp-expo-item.selected .qp-param-bar { background: var(--qp-accent); }
 /* Read only (set by the body in this mode), unknown (no value yet), unavailable: three distinct quiet states */
 .qp-scp-expo-item[data-role="readonly"] .qp-scp-expo-value { color: var(--qp-readonly); }
 .qp-scp-expo-item[data-role="unknown"] .qp-scp-expo-value,
@@ -392,17 +434,28 @@
 .qp-full-exit { right: 12px; top: 10px; }
 .qp-shell:not([data-view="full"]) .qp-fullctl, .qp-shell:not([data-view="full"]) .qp-full-exit { display: none; }
 /* Watch (Holm 2026-11-29): no Full View toggle (the watch switches its states by its own gesture, Codex task); the timer
-   left of the shutter shows its seconds instead of the glyph while set or counting; timer and voice sit close to it */
+   left of the shutter shows its seconds instead of the glyph while set or counting; timer and Coach sit close to it */
 .qp-app[data-device="watch"] .qp-view-toggle, .qp-shell[data-device="watch"] .qp-full-exit { display: none; }
 .qp-shell[data-device="watch"] .qp-fullctl-row { gap: 6px; bottom: 10px; }
+/* Watch mode indicator (Figma 356:20709): the 44 x 44 circle holds a centred 44 x 29 text box, Inter Regular 24, no
+   tracking (tracking adds space after the glyph and pushes it off centre). Longer names step down; the button stays. */
+.qp-fullctl-mode { padding: 0; }
+.qp-fullctl-mode-text { display: block; text-align: center; }
+.qp-shell[data-device="watch"] .qp-fullctl-mode { font: 400 24px/29px var(--qp-font); letter-spacing: 0; }
+.qp-shell[data-device="watch"] .qp-fullctl-mode-text { width: 44px; height: 29px; }
+.qp-shell[data-device="watch"] .qp-fullctl-mode[data-len="3"] { font-size: 16px; }
+.qp-shell[data-device="watch"] .qp-fullctl-mode:not([data-len="1"], [data-len="2"], [data-len="3"]) { font-size: 12px; }
 /* Watch setting screen (Holm 2026-11-29): frameless and full screen so the scale shows at once with as little scrolling as
    possible: no app header (brand and connection), no side padding, no panel frame or radius */
 .qp-app[data-device="watch"] .qp-apphead { display: none; }
 .qp-shell[data-device="watch"] .qp-side { padding: 0; }
 .qp-shell[data-device="watch"] .qp-ucp { border: 0; border-radius: 0; padding: 4px 8px 0; }
-/* Watch panel rail: Timer | Capture | Voice grouped at the centre (not spread), no labels; a set timer shows "2 s" /
-   "12 s" (or the countdown) in place of its glyph, left of the shutter */
-.qp-ucp[data-density="watch"] .qp-rail { grid-template-columns: repeat(3, auto); justify-content: center; gap: 6px; }
+/* Watch panel rail: Timer | Capture | Coach close to the centre with equal side allocations (the shutter stays in the
+   middle even when a side control is hidden or disabled), no labels; a set timer shows "2 s" / "12 s" (or the
+   countdown) in place of its glyph, left of the shutter */
+.qp-ucp[data-density="watch"] .qp-rail { grid-template-columns: 1fr auto 1fr; gap: 6px; }
+.qp-ucp[data-density="watch"] .qp-rail-timer { justify-self: end; }
+.qp-ucp[data-density="watch"] .qp-rail-coach { justify-self: start; }
 .qp-ucp[data-density="watch"] .qp-rail-label { display: none; }
 /* The capture bar never moves (Holm 2026-11-28): pinned to the bottom edge of the panel in every layout (desktop
    and phone landscape: bottom of the side panel; phone portrait: bottom of the screen). Only the content above it
@@ -411,6 +464,11 @@
 .qp-side > * { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .qp-side .qp-ucp { flex: 1; min-height: 0; }
 .qp-ucp > .qp-ucp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* Return A: in the QCP a tall instrument scrolls in its own area and the parameter row stays below it, so the open
+   field (the way back) is always in view. The watch keeps one scrolling body: its row is as tall as the body itself. */
+.qp-ucp:not([data-density="watch"])[data-panel="qcp"] > .qp-ucp-body { display: flex; flex-direction: column; align-items: stretch; overflow: hidden; }
+.qp-ucp:not([data-density="watch"])[data-panel="qcp"] > .qp-ucp-body > .qp-ucp-instrument { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.qp-ucp:not([data-density="watch"])[data-panel="qcp"] > .qp-ucp-body > .qp-ucp-overview { flex: none; }
 .qp-ucp > .qp-rail, .qp-ucp > .qp-scp-foot, .qp-ucp > .qp-panel-head { flex: none; }
 .qp-ucp > .qp-rail { margin-top: 12px; }
 .qp-ucp-readonly { font: var(--qp-label-m); letter-spacing: var(--qp-track-label-m); color: var(--qp-readonly); }
@@ -420,29 +478,28 @@
    based container steps above, which stay as the fallback for components outside a panel) */
 .qp-ucp[data-density] .qp-big { font: var(--qp-display-xl); letter-spacing: var(--qp-track-display); min-height: 0; }
 .qp-ucp[data-density] .qp-scp-expo-value { font: var(--qp-value-l); letter-spacing: var(--qp-track-value); }
-.qp-ucp[data-density="compact"] .qp-param-value, .qp-ucp[data-density="watch"] .qp-param-value { font-size: 24px; }
+.qp-ucp[data-density] .qp-param-value { font-size: clamp(15px, 5.6cqi, var(--qp-parameter-size)); }
 /* Hit areas (Collision QA): typographic tabs and the narrow exposure items keep a 44 px wide target; the text stays small */
 .qp-panel .qp-tab { min-width: var(--qp-touch-min); }
 .qp-scp-expo-item { min-width: var(--qp-touch-min); }
-/* Compact and Watch density: spacing and redundant labels give way before anything else (Adaptive Component Sizing).
+/* Portrait, landscape and Watch density: spacing and redundant labels give way before anything else (Adaptive Component Sizing).
    The QCP's instrument label repeats the selected position's label, so it goes; panel padding and gaps tighten. */
-.qp-ucp[data-density="compact"], .qp-ucp[data-density="watch"] { padding: 10px 14px; }
-.qp-ucp[data-density="compact"] .qp-rail, .qp-ucp[data-density="watch"] .qp-rail { margin-inline: -14px; padding: 4px 14px 0; }
-.qp-ucp[data-density="compact"] .qp-ucp-subhead, .qp-ucp[data-density="watch"] .qp-ucp-subhead { margin-top: 4px; }
-.qp-ucp[data-density="compact"] > .qp-rail, .qp-ucp[data-density="watch"] > .qp-rail { margin-top: 4px; }
-.qp-ucp[data-density="compact"][data-panel="qcp"] .qp-ucp-insthost > .qp-active-label,
+.qp-ucp:is([data-density="portrait"], [data-density="landscape"]), .qp-ucp[data-density="watch"] { padding: 10px 14px; }
+.qp-ucp:is([data-density="portrait"], [data-density="landscape"]) .qp-rail, .qp-ucp[data-density="watch"] .qp-rail { margin-inline: -14px; padding: 4px 14px 0; }
+.qp-ucp:is([data-density="portrait"], [data-density="landscape"]) .qp-ucp-subhead, .qp-ucp[data-density="watch"] .qp-ucp-subhead { margin-top: 4px; }
+.qp-ucp:is([data-density="portrait"], [data-density="landscape"]) > .qp-rail, .qp-ucp[data-density="watch"] > .qp-rail { margin-top: 4px; }
+.qp-ucp:is([data-density="portrait"], [data-density="landscape"])[data-panel="qcp"] .qp-ucp-insthost > .qp-active-label,
 .qp-ucp[data-density="watch"][data-panel="qcp"] .qp-ucp-insthost > .qp-active-label { display: none; }
-.qp-ucp[data-density="compact"] .qp-scale-host, .qp-ucp[data-density="compact"] .qp-params { margin-top: var(--qp-gap-i); }
-.qp-ucp[data-density="compact"] .qp-param, .qp-ucp[data-density="watch"] .qp-param { min-height: var(--qp-touch-min); padding-block: 0 4px; }
+.qp-ucp:is([data-density="portrait"], [data-density="landscape"]) .qp-scale-host, .qp-ucp:is([data-density="portrait"], [data-density="landscape"]) .qp-params { margin-top: var(--qp-gap-i); }
+/* Portrait: four equal fields with no gap, each a quarter of the row and 72 px high (93.5 x 72 on a 374 px row) */
+.qp-ucp[data-density="portrait"] .qp-params { column-gap: 0; }
+.qp-ucp[data-density="portrait"] .qp-param { padding-block: 0 3px; }
+.qp-ucp[data-density="landscape"] .qp-param, .qp-ucp[data-density="watch"] .qp-param { min-height: var(--qp-touch-min); padding-block: 0 4px; grid-template-rows: auto minmax(24px, auto) auto 2px; row-gap: 2px; }
+.qp-ucp:is([data-density="landscape"], [data-density="watch"]) .qp-param-hint:empty { display: none; }
 /* The connection status never wraps (a stacked "E-M1 / · / USB" in a watch-width header is a collision in waiting) */
 .qp-conn, .qp-conn span, .qp-brand { white-space: nowrap; }
 
-/* Back out of an SCP instrument (Codex decision 2026-11-29): a 44 px target top left of the instrument, no undo */
 .qp-ucp-insthost { position: relative; }
-.qp-ucp-back { position: absolute; left: 0; top: 0; width: var(--qp-touch); height: var(--qp-touch); display: grid; place-items: center;
-  border: 0; background: none; color: var(--qp-muted); font: 400 28px/1 var(--qp-font); cursor: pointer; border-radius: 50%; }
-.qp-ucp-back:hover { color: var(--qp-text); }
-.qp-ucp-back:focus-visible { outline: 2px solid var(--qp-accent); outline-offset: 2px; }
 
 /* Watch pager (Codex 2026-11-29): a swipe zone along the top with two dots; the instrument page closes with an x */
 .qp-pager, .qp-watch-exit { display: none; }
@@ -464,8 +521,6 @@
 /* Partial Color: one angular control, no value, the colour name in the centre */
 .qp-wheel-partcolor .qp-color-name { font: 300 22px/1.2 var(--qp-font); letter-spacing: 0; color: var(--qp-text); text-transform: none; }
 .qp-wheel-partcolor .qp-color-value, .qp-wheel-partcolor .qp-color-axis { display: none; }
-.qp-ucp-insthost:has(> .qp-ucp-back) > .qp-active-label, .qp-ucp-insthost:has(> .qp-ucp-back) .qp-selector-head > .qp-active-label { padding-inline: var(--qp-touch-min); }
-.qp-ucp-insthost:has(> .qp-ucp-back) > .qp-ucp-note { padding-inline: var(--qp-touch-min); }
 
 /* Shutter column of the rail: the capture button and one status line in the label row (Timer feedback, Figma 111:4578) */
 .qp-rail-cap { display: grid; justify-items: center; gap: 4px; }
@@ -573,3 +628,50 @@
    in the DOM as invisible, keyboard-only tabs (focus ring shows), so keyboard users keep the page navigation. */
 .qp-pager-dot { pointer-events: none; }
 .qp-pager-dot::before { display: none; }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Live image layer (Gallery 1.1, Figma 396:435): sized to the visible picture after letterboxing, never interactive
+   (AF touches pass through), never part of the sampled pixels. Info in the bottom corners, histogram top left.
+   --------------------------------------------------------------------------------------------------------------- */
+.qp-imagelayer { position: absolute; pointer-events: none; container-type: inline-size; overflow: hidden; z-index: 1; }
+.qp-shell[data-view="clean"] .qp-imagelayer { display: none; } /* Clean View: the image alone */
+.qp-liveinfo { position: absolute; left: 0; right: 0; bottom: 0; min-height: 54px; box-sizing: border-box; padding: 0 16px 14px; display: flex; justify-content: space-between;
+  align-items: flex-end; gap: 4px 12px; font: 500 13px/1.25 var(--qp-font); color: var(--qp-on-image);
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, #000 74%, transparent)); }
+.qp-liveinfo[hidden], .qp-liveinfo-note[hidden] { display: none; }
+.qp-liveinfo > span { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.qp-liveinfo-right { margin-left: auto; text-align: right; }
+.qp-liveinfo-note { position: absolute; inset: 0; display: grid; place-items: center; font: 500 13px/1.25 var(--qp-font); color: var(--qp-on-image); }
+/* Narrow picture: the two labels stack on the left instead of covering the AF area */
+@container (max-width: 300px) {
+  .qp-liveinfo { flex-direction: column; align-items: flex-start; justify-content: flex-end; }
+  .qp-liveinfo-right { margin-left: 0; text-align: left; }
+}
+/* Full View: the info sits above the three round controls where the picture is too narrow for both */
+@container (max-width: 520px) { .qp-shell[data-view="full"] .qp-liveinfo { padding-bottom: calc(var(--qp-capture-target-h) + 28px); } }
+.qp-shell[data-device="watch"] :is(.qp-liveinfo, .qp-hist) { display: none; } /* the watch image stays clear */
+
+/* Compact histogram (Figma 408:3080): 136 px wide, 65 px plot, 12 px inset; the backing alone is 88 % opaque, curves and
+   readings keep full contrast. The 24 px strip exists only while a Luma reading is active. */
+.qp-hist { position: absolute; left: 12px; top: 12px; width: 136px; border-radius: 7px; overflow: hidden;
+  background: color-mix(in srgb, var(--qp-hist-base) 88%, transparent); }
+.qp-hist[hidden], .qp-hist-strip[hidden], .qp-hist-strip > [hidden] { display: none; }
+.qp-shell[data-view="full"] .qp-hist { top: 64px; } /* below the mode indicator */
+.qp-hist-strip { display: flex; align-items: center; height: 24px; box-sizing: border-box; padding: 0 6px; background: var(--qp-hist-base);
+  font: 500 12px/1 var(--qp-font); font-variant-numeric: tabular-nums; }
+.qp-hist-strip > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.qp-hist-shadows { color: var(--qp-clip-shadow); margin-right: auto; }
+.qp-hist-highlights { color: var(--qp-clip-highlight); margin-left: auto; }
+.qp-hist-plot { display: block; }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Display range comparison (Gallery 1.1, 01.07 / 01.08): a labelled SIMULATION only. True SDR is the default and has
+   no rule here. Under a simulation the eligible cues (never text, surfaces, disabled states, the picture, histogram
+   data or masks) are scaled by their role's ceiling divided by the comparison's common divisor, once per cue: the
+   selectors below never nest. Real HDR output is not enabled anywhere.
+   --------------------------------------------------------------------------------------------------------------- */
+[data-qp-range$="-sim"] :is(.qp-tab.selected, .qp-pager-dot.on) { filter: brightness(calc(var(--qp-peak-navigation) / var(--qp-peak-div, 1))); }
+[data-qp-range$="-sim"] :is(.qp-capture:not(:disabled), .qp-rail-btn.on > :not(.qp-rail-label), .qp-round.on) { filter: brightness(calc(var(--qp-peak-capture) / var(--qp-peak-div, 1))); }
+[data-qp-range$="-sim"] :is(.qp-scale-marker, .qp-option.active, .qp-param-chevron, .qp-color-grip) { filter: brightness(calc(var(--qp-peak-instrument) / var(--qp-peak-div, 1))); }
+[data-qp-range$="-sim"] :is(.qp-focus-cue) { filter: brightness(calc(var(--qp-peak-focus) / var(--qp-peak-div, 1))); }
+[data-qp-range$="-sim"] :is(.qp-hist-strip > span, .qp-hint[data-cue="failed"] .qp-hint-text, .qp-param-hint[data-cue="failed"]) { filter: brightness(calc(var(--qp-peak-warning) / var(--qp-peak-div, 1))); }

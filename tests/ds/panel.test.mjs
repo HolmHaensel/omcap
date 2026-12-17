@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ValueState, stopsFor } from "../../omcap/web/ds/precision.js";
-import { qcpSlots, valueRole, createAppTimer, driveGridFor, densityFor } from "../../omcap/web/ds/panel.js";
+import { qcpSlots, valueRole, createAppTimer, driveGridFor, densityFor, DENSITIES } from "../../omcap/web/ds/panel.js";
 
 const FX = JSON.parse(readFileSync(new URL("../../omcap/web/ds/fixtures/em1-capabilities-sample.json", import.meta.url)));
 
@@ -85,19 +85,21 @@ test("app self-timer countdown fires once; cancel stops it", async (tt) => {
 });
 
 test("density follows the panel's width AND height, not the device type or the open instrument", () => {
+  assert.deepEqual(DENSITIES, ["desktop", "portrait", "landscape", "watch"]);
+  for (const [w, h] of [[364, 292], [700, 300], [364, 380]]) assert.notEqual(densityFor(w, h, "qcp"), "landscape"); // never guessed from size
   assert.equal(densityFor(182, 150, "qcp"), "watch");
   assert.equal(densityFor(240, null), "watch");
-  assert.equal(densityFor(300, 900, "qcp"), "compact");            // narrow desktop panel
+  assert.equal(densityFor(300, 900, "qcp"), "portrait");            // narrow desktop panel
   assert.equal(densityFor(364, null, "qcp"), "desktop");           // not height constrained (standalone panel)
   assert.equal(densityFor(364, 662, "qcp"), "desktop");            // desktop frame, QCP fits
-  assert.equal(densityFor(364, 380, "qcp"), "compact");            // phone portrait
-  assert.equal(densityFor(364, 292, "qcp"), "compact");            // phone landscape
-  assert.equal(densityFor(520, 662, "scp"), "compact");            // the SCP needs more height
+  assert.equal(densityFor(364, 380, "qcp"), "portrait");            // phone portrait
+  assert.equal(densityFor(364, 292, "qcp"), "portrait");            // a phone on its side looks the same from here: the frame names short landscape
+  assert.equal(densityFor(520, 662, "scp"), "portrait");            // the SCP needs more height
   assert.equal(densityFor(520, 900, "scp"), "desktop");
   // hysteresis: back to desktop only with 16 px to spare
-  assert.equal(densityFor(364, 565, "qcp", "compact"), "compact");
-  assert.equal(densityFor(364, 580, "qcp", "compact"), "desktop");
-  assert.equal(densityFor(364, 559, "qcp", "desktop"), "compact");
+  assert.equal(densityFor(364, 565, "qcp", "portrait"), "portrait");
+  assert.equal(densityFor(364, 580, "qcp", "portrait"), "desktop");
+  assert.equal(densityFor(364, 559, "qcp", "desktop"), "portrait");
 });
 
 test("shooting mode selector: a tap on the current mode sends nothing; send/confirm/fail like every value", () => {

@@ -1,7 +1,7 @@
 // Precision Detent Engine, feedback and command gate (no DOM). Run: node --test tests/ds
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDetent, createFeedback, createCommandGate, feedbackDefaults } from "../../omcap/web/ds/detent.js";
+import { createDetent, createFeedback, createCommandGate, feedbackDefaults, HINT_MS } from "../../omcap/web/ds/detent.js";
 import { ValueState } from "../../omcap/web/ds/precision.js";
 import { crownTarget, initialState, reduce } from "../../omcap/web/ds/views.js";
 
@@ -175,4 +175,95 @@ test("crown target by context: live zoom, instrument value, colour axes, timer, 
   assert.deepEqual(crownTarget(panel, { screen: "review", reviewZoomed: true }), { target: "zoom" });
   // theme does not change the target
   assert.deepEqual(crownTarget(reduce(panel, { type: "theme", theme: "astro" })), { target: "value" });
+});
+
+// ---- Gallery 1.1, decision 01: request identity, hint delay, unknown outcome, stale replies ----
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test("each command carries its own id and the connection generation", async () => {
+  const st = new ValueState(["1", "2", "3"], "1");
+  const metas = [];
+  const gate = createCommandGate(st, (v, meta) => { metas.push(meta); return Promise.resolve(v); });
+  st.request("2"); await gate.wish();
+  st.request("3"); await gate.wish();
+  assert.equal(metas.length, 2);
+  assert.notEqual(metas[0].id, metas[1].id);
+  assert.deepEqual(metas.map((m) => m.generation), [0, 0]);
+  assert.equal(HINT_MS, 300);
+});
+
+test("a quick answer stays quiet; only a reply slower than the hint delay reads Pending", async () => {
+  const st = new ValueState(["1", "2", "3"], "1");
+  const cam = deferredCamera();
+  let hints = 0;
+  const gate = createCommandGate(st, cam.send, { onHint: () => hints++ }, { hintMs: 20 });
+  st.request("2"); gate.wish();
+  assert.equal(st.cue, "confirmed");
+  cam.calls[0].resolve("2"); await tick(); await tick();
+  await wait(40);
+  assert.deepEqual([hints, st.cue, st.confirmed], [0, "confirmed", "2"]);   // answered before the delay: no hint ever
+  st.request("3"); gate.wish();
+  await wait(40);
+  assert.deepEqual([hints, st.cue, st.shown], [1, "pending", "3"]);
+  cam.calls[1].resolve("3"); await tick(); await tick();
+  assert.deepEqual([st.cue, st.confirmed, st.delayed], ["confirmed", "3", false]);
+});
+
+test("a refusal restores the camera's value and is never replayed; Retry sends that one choice once", async () => {
+  const st = new ValueState(["1", "2", "3"], "1");
+  const cam = deferredCamera();
+  const gate = createCommandGate(st, cam.send);
+  st.request("2"); gate.wish();
+  cam.calls[0].reject(new Error("refused")); await tick(); await tick();
+  assert.deepEqual([st.shown, st.cue, st.failedValue, cam.calls.length], ["1", "failed", "2", 1]);
+  gate.retry();
+  assert.deepEqual([cam.calls.length, cam.calls[1].v], [2, "2"]);
+  cam.calls[1].resolve("2"); await tick(); await tick();
+  assert.deepEqual([st.confirmed, st.cue], ["2", "confirmed"]);
+});
+
+test("unknown outcome: the camera is read back before the next write", async () => {
+  const st = new ValueState(["1", "2", "3"], "1");
+  const cam = deferredCamera();
+  const order = [];
+  const gate = createCommandGate(st, (v, m) => { order.push(`write ${v}`); return cam.send(v, m); }, {}, { read: async () => { order.push("read"); return "2"; } });
+  st.request("2"); gate.wish();
+  cam.calls[0].reject(Object.assign(new Error("no answer"), { unknown: true })); await tick(); await tick();
+  assert.equal(st.cue, "unknown");
+  st.request("3"); gate.wish();
+  await tick(); await tick(); await tick();
+  assert.deepEqual(order, ["write 2", "read", "write 3"]);
+  cam.calls[1].resolve("3"); await tick(); await tick();
+  assert.deepEqual([st.confirmed, st.cue], ["3", "confirmed"]);
+});
+
+test("disconnect: a late acknowledgement from the old connection never replaces a newer selection", async () => {
+  const st = new ValueState(["1", "2", "3"], "1");
+  const cam = deferredCamera();
+  let stale = 0;
+  const gate = createCommandGate(st, cam.send, { onStale: () => stale++ }, { read: async () => "1" });
+  st.request("2"); gate.wish();
+  gate.disconnect();
+  assert.deepEqual([st.cue, gate.generation, cam.calls.length], ["unknown", 1, 1]);   // nothing resent on its own
+  st.request("3"); gate.wish();
+  await tick(); await tick(); await tick();
+  cam.calls[0].resolve("2");                                // the old connection's answer arrives late
+  await tick(); await tick();
+  assert.deepEqual([st.shown, stale, gate.stats.stale], ["3", 1, 1]);
+  cam.calls[1].resolve("3"); await tick(); await tick();
+  assert.deepEqual([st.confirmed, st.cue, cam.calls.length], ["3", "confirmed", 2]);
+});
+
+test("two settings at once: each keeps its own outcome", async () => {
+  const ap = new ValueState(["4", "5.6"], "4"), iso = new ValueState(["200", "400"], "200");
+  const camA = deferredCamera(), camI = deferredCamera();
+  const gA = createCommandGate(ap, camA.send, {}, { hintMs: 10 }), gI = createCommandGate(iso, camI.send, {}, { hintMs: 10 });
+  ap.request("5.6"); gA.wish(); iso.request("400"); gI.wish();
+  camI.calls[0].reject(new Error("refused")); await tick(); await tick();
+  await wait(25);
+  assert.deepEqual([ap.cue, iso.cue, iso.shown], ["pending", "failed", "200"]);
+  camA.calls[0].resolve("5.6"); await tick(); await tick();
+  assert.deepEqual([ap.cue, ap.confirmed, iso.cue, iso.failedValue], ["confirmed", "5.6", "failed", "400"]);
+  gI.retry();
+  assert.deepEqual([camA.calls.length, camI.calls.length], [1, 2]);          // Retry targets ISO alone
 });

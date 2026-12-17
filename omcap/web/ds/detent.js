@@ -206,44 +206,97 @@ function makeClick() {
 // Fast detents never build a queue of stale commands.
 // ---------------------------------------------------------------------------------------------
 
+/** Hint delay (Gallery 1.1, decision 01): a reply faster than this stays silent. PROPOSAL, fixture value; no production timeout agreed. */
+export const HINT_MS = 300;
+
 /**
- * createCommandGate(state, send)
- *   state: ValueState (requested -> pending -> confirmed/failed)
- *   send(value) -> Promise<readback value>: the camera adapter; rejects on refusal or timeout
- * wish() after each detent: sends now if nothing is in flight, otherwise only the newest wish waits.
+ * createCommandGate(state, send, hooks, opts)
+ *   state: ValueState (the visible selection apart from the confirmed value)
+ *   send(value, {id, generation}) -> Promise<readback value>: the camera adapter. It rejects on a refusal; an error with
+ *         `unknown: true` means the outcome is not known (timeout, connection lost)
+ *   hooks: onSend(value, id), onHint(value), onReadback(back, sent), onError(error, sent), onUnknown(sent), onStale(back, sent)
+ *   opts:  hintMs (HINT_MS), read() -> Promise<camera value>: readback used after an unknown outcome
+ * wish() after each detent: sends now if nothing is in flight, otherwise only the newest wish waits. One command per
+ * committed selection; nothing is ever sent again on its own (retry() is the user's explicit Retry).
+ * Identity: every command carries a request id and the connection generation. disconnect() starts a new generation;
+ * a reply from an older one is counted as stale and never changes the visible value.
  */
-export function createCommandGate(state, send, hooks = {}) {
+export function createCommandGate(state, send, hooks = {}, opts = {}) {
+  const hintMs = opts.hintMs ?? HINT_MS;
   let inFlight = false;
   let waiting = null;
-  const stats = { sent: 0, superseded: 0 };
+  let seq = 0;
+  let generation = 0;
+  let hintTimer = null;
+  const stats = { sent: 0, superseded: 0, stale: 0, reads: 0 };
+  const endHint = () => { clearTimeout(hintTimer); hintTimer = null; state.delayed = false; };
   async function pump() {
     if (inFlight) return;
     waiting = null;
+    const gen = generation;
+    if (state.uncertain) {
+      // Unknown outcome: the camera is read before anything else is written
+      if (!opts.read) return;
+      inFlight = true;
+      stats.reads += 1;
+      try {
+        const back = await opts.read();
+        if (gen !== generation) return;
+        const newer = state.requested;
+        state.confirm(back);
+        if (newer !== null) state.request(newer);
+        hooks.onReadback?.(back, null);
+      } catch (e) {
+        if (gen === generation) hooks.onError?.(e, null);
+        return;
+      } finally {
+        if (gen === generation) inFlight = false;
+      }
+    }
     const v = state.send();
     if (v === null) return;
     inFlight = true;
+    const id = ++seq;
+    state.requestId = id;
     stats.sent += 1;
-    hooks.onSend?.(v);
+    hooks.onSend?.(v, id);
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {
+      if (!inFlight || id !== seq || gen !== generation) return;
+      state.delayed = true;
+      hooks.onHint?.(v, id);
+    }, hintMs);
     try {
-      const back = await send(v);
-      // A newer wish that arrived meanwhile stays requested; the readback only updates the camera value.
+      const back = await send(v, { id, generation: gen });
+      if (gen !== generation) { stats.stale += 1; hooks.onStale?.(back, v); return; }
+      // A newer wish that arrived meanwhile stays visible; the readback only updates the camera value.
       const newer = state.requested;
+      endHint();
       state.confirm(back);
       if (newer !== null) state.request(newer); // clears itself if it equals the camera value now
       hooks.onReadback?.(back, v);
     } catch (e) {
+      if (gen !== generation) { stats.stale += 1; hooks.onStale?.(null, v); return; }
       const newer = state.requested;
-      state.fail(e?.message || "not confirmed");
-      if (newer !== null) state.request(newer);
-      hooks.onError?.(e, v);
+      endHint();
+      if (e?.unknown) {
+        state.lose(e?.message || "no answer");
+        if (newer !== null) state.requested = newer;   // kept as a wish; it goes out only after the readback
+        hooks.onUnknown?.(v);
+      } else {
+        state.fail(e?.message || "not confirmed");
+        if (newer !== null) state.request(newer);
+        hooks.onError?.(e, v);
+      }
     } finally {
-      inFlight = false;
+      if (gen === generation) inFlight = false;
     }
-    if (state.requested !== null) pump();
+    if (state.requested !== null && !state.uncertain) pump();
   }
   return {
     stats,
     get busy() { return inFlight; },
+    get generation() { return generation; },
     /** Call after every local detent (state.request already done). */
     wish() {
       if (inFlight) {
@@ -252,6 +305,27 @@ export function createCommandGate(state, send, hooks = {}) {
         return Promise.resolve();
       }
       return pump();
+    },
+    /** The user's Retry of the refused choice: this value only, one command. False when there is nothing to retry. */
+    retry() {
+      if (inFlight || !state.retry()) return false;
+      pump();
+      return true;
+    },
+    /** Read the camera again after an unknown outcome (the user's "Check camera"); sends a waiting wish afterwards. */
+    check() { return state.uncertain ? pump() : Promise.resolve(); },
+    /**
+     * The connection is gone (or a new one starts): whatever was in flight has an unknown outcome, a wish that was not
+     * sent yet is dropped, and replies of the old generation are ignored from now on.
+     */
+    disconnect() {
+      generation += 1;
+      const lost = state.pending;
+      inFlight = false;
+      waiting = null;
+      endHint();
+      state.requested = null;
+      if (lost !== null) { state.lose("disconnected"); hooks.onUnknown?.(lost); }
     },
   };
 }

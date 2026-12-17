@@ -157,6 +157,26 @@ export function layoutFor(s) {
   return s.display === "portrait" ? { kind: "split-vertical" } : { kind: "split-horizontal", live: s.split };
 }
 
+/** Density profile of the app frame (Gallery 1.1, decision 05): the four modes of the shared role table. */
+export function frameDensity(s) {
+  if (s.device === "watch") return "watch";
+  if (s.device === "desktop") return "desktop";
+  return s.display === "landscape" ? "landscape" : "portrait";
+}
+
+/**
+ * Live View info (Gallery 1.1, Figma 396:435): what the two corners of the image say.
+ *   info: {show, feed, left: [mode, AF mode, ...], right: [aspect, quality, ...]}
+ * Missing values drop out together with their separator; without a feed nothing stale is shown, only the waiting
+ * line; show:false is the clean image. Returns {left, right, note} as plain text.
+ */
+export function liveInfoText(info) {
+  if (!info || info.show === false) return { left: "", right: "", note: "" };
+  if (info.feed === false) return { left: "", right: "", note: "Waiting for live view" };
+  const clean = (a) => (a || []).map((x) => (x == null ? "" : String(x).trim())).filter((x) => x && x !== "\u2014");
+  return { left: clean(info.left).join(" \u00b7 "), right: clean(info.right).join("\u2002\u2002"), note: "" };
+}
+
 /**
  * Preview geometry of the incoming camera frame inside the viewport.
  *   fit:  the whole frame, bars where the aspect ratios differ (default)
@@ -251,6 +271,32 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   const side = document.createElement("aside");
   side.className = "qp-side";
   stage.appendChild(live);
+  // Image layer: sized to the visible picture after letterboxing, never interactive (AF touches pass through) and never
+  // part of the pixels (histogram and saved image read the frame, not this layer). Live View info sits in its corners.
+  const imageLayer = document.createElement("div");
+  imageLayer.className = "qp-imagelayer";
+  const info = document.createElement("div");
+  info.className = "qp-liveinfo";
+  const infoLeft = document.createElement("span");
+  infoLeft.className = "qp-liveinfo-left";
+  const infoRight = document.createElement("span");
+  infoRight.className = "qp-liveinfo-right";
+  const infoNote = document.createElement("span");
+  infoNote.className = "qp-liveinfo-note";
+  info.append(infoLeft, infoRight);
+  imageLayer.append(info, infoNote);
+  stage.appendChild(imageLayer);
+  let liveInfo = null;
+  function drawInfo() {
+    const t = liveInfoText(liveInfo);
+    infoLeft.textContent = t.left;
+    infoRight.textContent = t.right;
+    infoNote.textContent = t.note;
+    info.hidden = !t.left && !t.right;
+    infoNote.hidden = !t.note;
+    imageLayer.dataset.feed = String(liveInfo?.feed !== false);
+  }
+  drawInfo();
   side.appendChild(panel);
   // Review surface (Review & Playback V0.3): replaces live view and panel while the mode is Review
   const review = document.createElement("section");
@@ -362,6 +408,7 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
     root.dataset.scaling = s.scaling;
     root.dataset.device = s.device;
     app.dataset.device = s.device;
+    app.dataset.density = frameDensity(s);
     root.dataset.display = s.display;
     root.dataset.qpTheme = s.theme;
     root.dataset.overlays = overlaysFor(s.view);
@@ -384,6 +431,9 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
         width: `${ew}px`, height: `${eh}px` });
       live.style.transform = s.cameraOrientation ? `rotate(${s.cameraOrientation}deg)` : "";
       live.dataset.cropped = g.cropped;
+      // the visible part of the picture (fill crops it to the stage)
+      const x0 = Math.max(0, g.x), y0 = Math.max(0, g.y);
+      Object.assign(imageLayer.style, { left: `${x0}px`, top: `${y0}px`, width: `${Math.min(r.width, g.x + g.w) - x0}px`, height: `${Math.min(r.height, g.y + g.h) - y0}px` });
     }
   }
 
@@ -441,6 +491,10 @@ export function mountViewShell(host, { store, live, panel, frame, title = "OMCAP
   }
   const api = {
     el: app, shell: root, apply, reviewHost: review,
+    /** Layer over the visible picture for non-interactive image aids (histogram). */
+    imageLayer,
+    /** Live View info in the image corners; a display choice only, nothing is sent to the camera. */
+    setLiveInfo(i) { liveInfo = i; drawInfo(); },
     /** Tabs: give the panel its content size for the level (QCP compact, SCP larger); keeps Panel View. */
     setPanel(p) {
       if (store.get().view !== "panel") store.dispatch({ type: "view", view: "panel" });

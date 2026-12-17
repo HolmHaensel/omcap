@@ -44,6 +44,15 @@
      Rated share one colour, kept apart from the UI accent (Daylight keeps the Dark amber); shape and fill carry the state too */
   --qp-review-mark: #D4AA62;
   --qp-review-check: #141414;
+  /* Live histogram and clipping warnings (Gallery 1.1, Figma 408:3080; variables 397:728-733). They sit on the image, so
+     Daylight keeps these values; Astro Red is monochrome (below). */
+  --qp-hist-base: #0C0F12;
+  --qp-hist-luma: #F1EFE8;
+  --qp-hist-r: #FF7379; --qp-hist-g: #6BE5A0; --qp-hist-b: #76B7FF;
+  --qp-hist-fill-r: #FF1635; --qp-hist-fill-g: #00EF64; --qp-hist-fill-b: #1870FF;
+  --qp-clip-shadow: #A5D1FF;
+  --qp-clip-highlight: #FFA0A4;
+  --qp-on-image: #F1EFE8; /* Live View info over the picture's own gradient, the same in Dark and Daylight */
 }
 
 [data-qp-theme="daylight"] {
@@ -91,6 +100,14 @@
      Rated share one colour, kept apart from the UI accent (Daylight keeps the Dark amber); shape and fill carry the state too */
   --qp-review-mark: #FF7777;
   --qp-review-check: #080000;
+  /* Histogram in Astro Red: one red for curves and warnings (Figma variable Night 397:733), the theme's ground as backing */
+  --qp-hist-base: var(--qp-ground);
+  --qp-hist-luma: #FF7979;
+  --qp-hist-r: #FF7979; --qp-hist-g: #FF7979; --qp-hist-b: #FF7979;
+  --qp-hist-fill-r: #FF7979; --qp-hist-fill-g: #FF7979; --qp-hist-fill-b: #FF7979;
+  --qp-clip-shadow: #FF7979;
+  --qp-clip-highlight: #FF7979;
+  --qp-on-image: #FF7979;
 }
 
 :root, [data-qp-theme] {
@@ -104,7 +121,6 @@
   /* Type (Typography and iconography V4.0): Inter, tabular numerals for changing values */
   --qp-font: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --qp-num: tabular-nums;
-  --qp-display-xl: 300 80px/1.2 var(--qp-font);
   --qp-display-l: 300 64px/1.2 var(--qp-font);
   --qp-display-m: 300 48px/1.2 var(--qp-font);
   --qp-value-l: 400 32px/1.2 var(--qp-font);
@@ -116,7 +132,6 @@
   --qp-nav: 500 15px/1.3 var(--qp-font);
   --qp-label-l: 500 14px/1.2 var(--qp-font);
   --qp-label-m: 500 13px/1.2 var(--qp-font);
-  --qp-label-s: 500 12px/1.2 var(--qp-font);
   --qp-status: 400 13px/1.2 var(--qp-font);
   /* Tracking, Typography Refinement V1.1 (variant C, Optical Spacing; Figma Typography Audit 52:1312) */
   --qp-track-label-l: 0.07em;  /* Label L 14 px */
@@ -135,12 +150,8 @@
   --qp-optical: 6px;          /* between value elements / icon and modifier */
   --qp-target-gap: 8px;       /* 8-12 px between touch targets */
 
-  /* Hit areas */
-  --qp-touch-min: 44px;       /* web minimum */
-  --qp-touch: 56px;           /* preferred mobile target */
-
-  /* Icons: 16 status, 24 standard, 28-32 primary; 1.5 px stroke at 24 px */
-  --qp-icon-status: 16px; --qp-icon: 24px; --qp-icon-primary: 32px;
+  /* Icons: 16 status, 28-32 primary; 1.5 px stroke at 24 px (the standard size is a density role below) */
+  --qp-icon-status: 16px; --qp-icon-primary: 32px;
 
   /* Shape */
   --qp-radius-panel: 12px;
@@ -149,20 +160,22 @@
   /* Precision Scale / Center Lock (Control / Precision Scale / Center Lock); Scale Layout V2.2 */
   --qp-label-gap: 8px;        /* minimum free space between two scale labels (measured text widths) */
   --qp-tick-step: 41px;       /* distance between neighbouring camera stops */
-  --qp-tick-minor: 12px;      /* 1 px wide, muted */
-  --qp-tick-major: 22px;      /* 1 px wide, muted, labelled */
-  --qp-tick-active-w: 2px;    /* active marker: 2 x 22 px, accent */
+  --qp-tick-active-w: 2px;    /* active marker: 2 px wide, major tick high, accent */
 
-  /* Capture button (76 px slot, 68 px ring at 1.5 px, 56 px disk) */
-  --qp-capture-slot: 76px; --qp-capture-ring-d: 68px; --qp-capture-disk-d: 56px;
+  /* Selection (Gallery 1.1, Figma 412:3167, approved): a field and a captioned option are 72 px high; icon, 4 px, 16 px caption
+     line, 8 px, 32 x 2 px marker. Without captions an option row is 64 px. Component sizes, the same in every density. */
+  --qp-field-h: 72px;
+  --qp-option-h: 64px;
+  --qp-caption-line: 16px;
+  --qp-icon-caption-gap: 4px;
+  --qp-caption-mark-gap: 8px;
+  --qp-option-mark-w: 32px; --qp-option-mark-h: 2px;
 
-  /* Adaptive Component Sizing V1.0 (Figma 106:4424): Desktop is the default density; Compact and Watch below remap
-     these semantic sizes and the existing type roles per component container (panel.js sets data-density from the
-     panel's width AND height). No global scale transform; hit areas never shrink below --qp-touch-min. */
-  --qp-selector-icon: 40px;   /* selector glyph frame */
-  --qp-rail-h: 88px;          /* capture rail height */
-  --qp-gap-i: 12px;           /* instrument spacing */
-  --qp-scale-h: 88px; --qp-tick-top: 12px; --qp-label-top: 46px;   /* scale height, tick and label position */
+  /* Display range (Gallery 1.1, Figma 409:3; PROPOSAL, peak limits pending display tests): relative linear ceiling per role.
+     SDR is the default and every role is 1. Only a labelled simulation in the gallery uses other values (below); real HDR
+     output needs verified rendering support and headroom and is not enabled here. */
+  --qp-peak-base: 1; --qp-peak-navigation: 1; --qp-peak-capture: 1; --qp-peak-instrument: 1; --qp-peak-focus: 1;
+  --qp-peak-warning: 1; --qp-peak-program: 1; --qp-peak-review: 1; --qp-peak-watch: 1; --qp-peak-image: 1;
 
   /* Motion (PROPOSAL: kept from the production tokens) */
   --qp-t-fast: 120ms; --qp-t-sheet: 200ms;
@@ -171,15 +184,14 @@
   --qp-detent-ms: 70ms;
 }
 
-/* Value states (Figma: "Distinguish requested, pending and confirmed").
-   The cue per state is a PROPOSAL until the design is confirmed:
-   requested = muted dashed underline (user intent, nothing sent yet),
-   pending   = accent dotted underline + aria-busy (sent, no readback yet),
-   confirmed = plain value (camera readback matches). Colour is never the only cue. */
-.qp-state-requested { text-decoration: underline dashed var(--qp-muted) 1px; text-underline-offset: 6px; }
-.qp-state-pending { text-decoration: underline dotted var(--qp-accent) 2px; text-underline-offset: 6px; }
-.qp-state-confirmed { text-decoration: none; }
-.qp-state-failed { text-decoration: underline wavy var(--qp-recording) 1px; text-underline-offset: 6px; }
+/* Value cues (Gallery 1.1, decision 01, Figma 396:32): a selection shows at once and a quick acknowledgement stays
+   silent, so there is no cue for "requested" or "confirmed". Only three states speak, each with a word next to the value
+   (never colour alone): pending = the camera takes longer than the hint delay (accent value + "Pending"),
+   failed = the camera refused (the confirmed value is back, the failed choice is named, Retry),
+   unknown = no answer or disconnected (read back before another write, "Check camera"). */
+.qp-state-requested, .qp-state-confirmed { text-decoration: none; }
+.qp-state-pending { color: var(--qp-accent); }
+.qp-state-failed, .qp-state-unknown { text-decoration: none; }
 
 .qp-theme-root { background: var(--qp-ground); color: var(--qp-text); font: var(--qp-body); }
 /* Astro brightness dims the instruments only, never the live view (that is a separate, optional filter). */
@@ -195,29 +207,78 @@
 /* App setting "motion off" (feedback settings) sets data-qp-motion="off" on any container */
 [data-qp-motion="off"] { --qp-detent-ms: 0ms; }
 
-/* Density Compact (phone portrait / landscape, narrow or short desktop panels): dominant value 48, compact values 24,
-   selector frame 32, major tick 16, shutter 60, rail 64, instrument spacing 8 */
-[data-density="compact"] {
-  --qp-display-xl: 300 48px/1.2 var(--qp-font);
-  --qp-value-l: 400 24px/1.2 var(--qp-font);
-  --qp-value-m: 400 24px/1.2 var(--qp-font);
-  --qp-selector-icon: 32px;
-  --qp-tick-major: 16px; --qp-tick-minor: 9px;
-  --qp-scale-h: 56px; --qp-tick-top: 6px; --qp-label-top: 30px;
-  --qp-capture-slot: 60px; --qp-capture-ring-d: 54px; --qp-capture-disk-d: 44px;
-  --qp-rail-h: 64px;
-  --qp-gap-i: 8px;
+/* Density profiles (Gallery 1.1, decisions 05 and 06; Figma collection 395:3, 17 roles x 4 modes; one reviewed source:
+   density.json, checked against this file by tests/ds/density.test.mjs). CSS px here, pt on iOS. Each block holds the 17
+   roles in the order of density.json, then sizes that follow the profile but are not roles (scale geometry).
+   panel.js sets data-density from the panel's own width AND height; views.js sets it on the app frame from device and
+   orientation. No global scale transform; hit areas never shrink below --qp-touch-min. Safe areas are reserved apart. */
+:root, [data-density="desktop"] {
+  --qp-main-size: 80px; --qp-parameter-size: 28px; --qp-label-size: 12px;
+  --qp-capture-slot: 76px; --qp-capture-target-h: 76px; --qp-capture-ring-d: 68px; --qp-capture-disk-d: 56px;
+  --qp-rail-h: 88px; --qp-gap-i: 12px;
+  --qp-icon: 24px; --qp-selector-icon: 40px;
+  --qp-tick-major: 22px;      /* open: an older reference says 24 px; the gallery keeps 22 px until that is decided */
+  --qp-header-h: 44px; --qp-touch-min: 44px; --qp-touch: 44px;
+  --qp-group-gap: 16px; --qp-gallery-inset: 16px;
+  --qp-tick-minor: 12px; --qp-scale-h: 88px; --qp-tick-top: 12px; --qp-label-top: 46px;
 }
-/* Density Watch (own minimal sizes): dominant value 32, selector frame 24, major tick 12, shutter 52 */
+[data-density="portrait"] {
+  --qp-main-size: 48px; --qp-parameter-size: 20px; --qp-label-size: 12px;
+  --qp-capture-slot: 60px; --qp-capture-target-h: 64px; --qp-capture-ring-d: 56px; --qp-capture-disk-d: 46px;
+  --qp-rail-h: 64px; --qp-gap-i: 8px;
+  --qp-icon: 24px; --qp-selector-icon: 32px;
+  --qp-tick-major: 16px;
+  --qp-header-h: 44px; --qp-touch-min: 44px; --qp-touch: 56px;
+  --qp-group-gap: 16px; --qp-gallery-inset: 8px;
+  --qp-tick-minor: 9px; --qp-scale-h: 56px; --qp-tick-top: 6px; --qp-label-top: 30px;
+}
+/* Short landscape: its own profile, chosen by the height the panel really has (not a copy of Portrait) */
+[data-density="landscape"] {
+  --qp-main-size: 40px; --qp-parameter-size: 18px; --qp-label-size: 12px;
+  --qp-capture-slot: 60px; --qp-capture-target-h: 60px; --qp-capture-ring-d: 52px; --qp-capture-disk-d: 42px;
+  --qp-rail-h: 60px; --qp-gap-i: 6px;
+  --qp-icon: 24px; --qp-selector-icon: 32px;
+  --qp-tick-major: 16px;
+  --qp-header-h: 44px; --qp-touch-min: 44px; --qp-touch: 56px;
+  --qp-group-gap: 16px; --qp-gallery-inset: 8px;
+  --qp-tick-minor: 9px; --qp-scale-h: 52px; --qp-tick-top: 5px; --qp-label-top: 27px;
+}
+/* Watch: the rail is an overlay allocation; a header height of 0 means the region is absent */
 [data-density="watch"] {
-  --qp-display-xl: 300 32px/1.2 var(--qp-font);
-  --qp-display-l: 300 32px/1.2 var(--qp-font);
+  --qp-main-size: 32px; --qp-parameter-size: 24px; --qp-label-size: 12px;
+  --qp-capture-slot: 52px; --qp-capture-target-h: 56px; --qp-capture-ring-d: 48px; --qp-capture-disk-d: 38px;
+  --qp-rail-h: 56px; --qp-gap-i: 6px;
+  --qp-icon: 18px; --qp-selector-icon: 24px;
+  --qp-tick-major: 12px;
+  --qp-header-h: 0px; --qp-touch-min: 44px; --qp-touch: 44px;
+  --qp-group-gap: 16px; --qp-gallery-inset: 0px;
+  --qp-tick-minor: 7px; --qp-scale-h: 50px; --qp-tick-top: 5px; --qp-label-top: 25px;
+}
+/* Font shorthands built from the numeric roles. Declared on every density container, so each resolves the sizes of its
+   own profile (a custom property that uses var() is computed where it is declared, not where it is used). */
+:root, [data-density] {
+  --qp-display-xl: 300 var(--qp-main-size)/1.2 var(--qp-font);
+  --qp-label-s: 500 var(--qp-label-size)/1.2 var(--qp-font);
+}
+[data-density="portrait"], [data-density="landscape"], [data-density="watch"] {
   --qp-value-l: 400 24px/1.2 var(--qp-font);
   --qp-value-m: 400 24px/1.2 var(--qp-font);
-  --qp-selector-icon: 24px;
-  --qp-tick-major: 12px; --qp-tick-minor: 7px;
-  --qp-scale-h: 50px; --qp-tick-top: 5px; --qp-label-top: 25px;
-  --qp-capture-slot: 52px; --qp-capture-ring-d: 46px; --qp-capture-disk-d: 38px;
-  --qp-rail-h: 56px;
-  --qp-gap-i: 6px;
+}
+[data-density="watch"] { --qp-display-l: 300 32px/1.2 var(--qp-font); }
+
+/* Display range, gallery simulation only (Figma 410:140): both sides are drawn inside SDR. Every eligible cue is dimmed by
+   1 / 1.20; the HDR side then gets its role's proposed ceiling, so the difference shows as a relative gain. Text, surfaces,
+   disabled states, the picture, histogram curves, masks and exports are never touched. Astro Red stays SDR; the watch is
+   capped at 1.08. One gain per element, never stacked. */
+[data-qp-range="sdr-sim"], [data-qp-range="hdr-sim"] { --qp-peak-div: 1.2; }
+[data-qp-range="hdr-sim"] {
+  --qp-peak-navigation: 1.08; --qp-peak-capture: 1.12; --qp-peak-instrument: 1.12; --qp-peak-focus: 1.15;
+  --qp-peak-warning: 1.2; --qp-peak-program: 1.1; --qp-peak-review: 1.08; --qp-peak-watch: 1.08;
+}
+[data-qp-range="hdr-sim"] [data-device="watch"] {
+  --qp-peak-capture: 1.08; --qp-peak-instrument: 1.08; --qp-peak-focus: 1.08; --qp-peak-warning: 1.08; --qp-peak-program: 1.08;
+}
+[data-qp-range="hdr-sim"][data-qp-theme="astro"], [data-qp-range="hdr-sim"] [data-qp-theme="astro"] {
+  --qp-peak-navigation: 1; --qp-peak-capture: 1; --qp-peak-instrument: 1; --qp-peak-focus: 1;
+  --qp-peak-warning: 1; --qp-peak-program: 1; --qp-peak-review: 1; --qp-peak-watch: 1;
 }

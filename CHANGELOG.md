@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Design system: Gallery 1.1 implementation pass 1 (fixtures only, no camera): immediate response with request id and connection generation (quiet quick reply, Pending after 300 ms, "<choice> failed" + Retry, Check camera with readback before the next write, stale replies ignored), return through the open field / large value / Escape in QCP and SCP, Timer / shutter / Coach on every layout, four density profiles from one role table (`ds/density.json`, 17 roles), captions under icon options, Live View info, compact histogram with conditional clipping readings, labelled display-range simulation, centred watch mode glyph; colour wheel unchanged (REQ-D06, REQ-D03, REQ-M01, REQ-M02, REQ-F35).
 - Design system: Review round 2 review fixes (peer-reviewer + qa-checker): no zoom on video shots, the watch ignores the filter, Rating chip says local, focus stays on filter chips and chevrons, stale swipe after a pinch, zoomed image re-clamped, criteria a connection cannot confirm dropped on switch, chevrons at the image sides, `--qp-radius-pill`, filter pruning tested (REQ-D06).
 - Design system: Review filter panel (Format RAW / JPEG / Video, Rated, Not downloaded, Protected and Share Order only where the connection can confirm them; selection never keeps hidden shots) (REQ-D06).
 - Design system: Review Single Frame zoom (pinch, double tap, +/-/0, pan by drag / wheel / arrows, 1x to 14x as in close-up playback) and previous / next chevrons at the image sides next to swipe and arrow keys; two proposal chevron icons (REQ-D06).

@@ -1,0 +1,373 @@
+{
+ "_about": "Density role table of the Quiet Precision design system (Gallery 1.1, decisions 05 and 06). One reviewed source for web tokens (tokens.css) and the native names. Web values are CSS px, native values pt. Checked by tests/ds/density.test.mjs against tokens.css; the gallery shows the computed values. Status: working reference, native generation not built yet.",
+ "units": {
+  "WEB": "px",
+  "iOS": "pt"
+ },
+ "modes": [
+  "desktop",
+  "portrait",
+  "landscape",
+  "watch"
+ ],
+ "roles": [
+  {
+   "name": "Type/Main",
+   "web": "--qp-main-size",
+   "ios": "QuietPrecision.mainSize",
+   "values": {
+    "desktop": 80,
+    "portrait": 48,
+    "landscape": 40,
+    "watch": 32
+   }
+  },
+  {
+   "name": "Type/Parameter",
+   "web": "--qp-parameter-size",
+   "ios": "QuietPrecision.parameterSize",
+   "values": {
+    "desktop": 28,
+    "portrait": 20,
+    "landscape": 18,
+    "watch": 24
+   }
+  },
+  {
+   "name": "Type/Label",
+   "web": "--qp-label-size",
+   "ios": "QuietPrecision.labelSize",
+   "values": {
+    "desktop": 12,
+    "portrait": 12,
+    "landscape": 12,
+    "watch": 12
+   }
+  },
+  {
+   "name": "Capture/Target width",
+   "web": "--qp-capture-slot",
+   "ios": "QuietPrecision.captureSlot",
+   "values": {
+    "desktop": 76,
+    "portrait": 60,
+    "landscape": 60,
+    "watch": 52
+   }
+  },
+  {
+   "name": "Capture/Target height",
+   "web": "--qp-capture-target-h",
+   "ios": "QuietPrecision.captureTargetH",
+   "values": {
+    "desktop": 76,
+    "portrait": 64,
+    "landscape": 60,
+    "watch": 56
+   }
+  },
+  {
+   "name": "Capture/Ring",
+   "web": "--qp-capture-ring-d",
+   "ios": "QuietPrecision.captureRingD",
+   "values": {
+    "desktop": 68,
+    "portrait": 56,
+    "landscape": 52,
+    "watch": 48
+   }
+  },
+  {
+   "name": "Capture/Disc",
+   "web": "--qp-capture-disk-d",
+   "ios": "QuietPrecision.captureDiskD",
+   "values": {
+    "desktop": 56,
+    "portrait": 46,
+    "landscape": 42,
+    "watch": 38
+   }
+  },
+  {
+   "name": "Capture/Rail",
+   "web": "--qp-rail-h",
+   "ios": "QuietPrecision.railH",
+   "values": {
+    "desktop": 88,
+    "portrait": 64,
+    "landscape": 60,
+    "watch": 56
+   }
+  },
+  {
+   "name": "Space/Instrument",
+   "web": "--qp-gap-i",
+   "ios": "QuietPrecision.gapI",
+   "values": {
+    "desktop": 12,
+    "portrait": 8,
+    "landscape": 6,
+    "watch": 6
+   }
+  },
+  {
+   "name": "Icon/Standard",
+   "web": "--qp-icon",
+   "ios": "QuietPrecision.icon",
+   "values": {
+    "desktop": 24,
+    "portrait": 24,
+    "landscape": 24,
+    "watch": 18
+   }
+  },
+  {
+   "name": "Icon/Selector",
+   "web": "--qp-selector-icon",
+   "ios": "QuietPrecision.selectorIcon",
+   "values": {
+    "desktop": 40,
+    "portrait": 32,
+    "landscape": 32,
+    "watch": 24
+   }
+  },
+  {
+   "name": "Scale/Major tick",
+   "web": "--qp-tick-major",
+   "ios": "QuietPrecision.tickMajor",
+   "values": {
+    "desktop": 22,
+    "portrait": 16,
+    "landscape": 16,
+    "watch": 12
+   }
+  },
+  {
+   "name": "Header/Height",
+   "web": "--qp-header-h",
+   "ios": "QuietPrecision.headerH",
+   "values": {
+    "desktop": 44,
+    "portrait": 44,
+    "landscape": 44,
+    "watch": 0
+   }
+  },
+  {
+   "name": "Touch/Minimum",
+   "web": "--qp-touch-min",
+   "ios": "QuietPrecision.touchMin",
+   "values": {
+    "desktop": 44,
+    "portrait": 44,
+    "landscape": 44,
+    "watch": 44
+   }
+  },
+  {
+   "name": "Touch/Preferred",
+   "web": "--qp-touch",
+   "ios": "QuietPrecision.touch",
+   "values": {
+    "desktop": 44,
+    "portrait": 56,
+    "landscape": 56,
+    "watch": 44
+   }
+  },
+  {
+   "name": "Space/Group",
+   "web": "--qp-group-gap",
+   "ios": "QuietPrecision.groupGap",
+   "values": {
+    "desktop": 16,
+    "portrait": 16,
+    "landscape": 16,
+    "watch": 16
+   }
+  },
+  {
+   "name": "Gallery/Inset",
+   "web": "--qp-gallery-inset",
+   "ios": "QuietPrecision.galleryInset",
+   "values": {
+    "desktop": 16,
+    "portrait": 8,
+    "landscape": 8,
+    "watch": 0
+   }
+  }
+ ],
+ "legacy": [
+  {
+   "role": "Read-only",
+   "web": "--qp-readonly",
+   "declared": true,
+   "target": "--qp-readonly"
+  },
+  {
+   "role": "Disabled",
+   "web": "--qp-disabled",
+   "declared": true,
+   "target": "--qp-disabled"
+  },
+  {
+   "role": "Capture/Disabled Fill",
+   "web": "--qp-capture-disabled-fill",
+   "declared": true,
+   "target": "--qp-capture-disabled-fill"
+  },
+  {
+   "role": "Value/Dominant",
+   "web": "--qp-value-dominant",
+   "declared": false,
+   "target": "--qp-main-size"
+  },
+  {
+   "role": "Value/Parameter",
+   "web": "--qp-value-parameter",
+   "declared": false,
+   "target": "--qp-parameter-size"
+  },
+  {
+   "role": "Icon/Standard",
+   "web": "--qp-icon-standard",
+   "declared": false,
+   "target": "--qp-icon"
+  },
+  {
+   "role": "Icon/Selector frame",
+   "web": "--qp-selector-icon-frame",
+   "declared": false,
+   "target": "--qp-selector-icon"
+  },
+  {
+   "role": "Scale/Major tick",
+   "web": "--qp-scale-tick-major",
+   "declared": false,
+   "target": "--qp-tick-major"
+  },
+  {
+   "role": "Capture/Shutter",
+   "web": "--qp-shutter-size",
+   "declared": false,
+   "target": "--qp-capture-slot"
+  },
+  {
+   "role": "Capture/Rail height",
+   "web": "--qp-capture-rail-height",
+   "declared": false,
+   "target": "--qp-rail-h"
+  },
+  {
+   "role": "Header/Height",
+   "web": "--qp-header-height",
+   "declared": false,
+   "target": "--qp-header-h"
+  },
+  {
+   "role": "Touch/Minimum",
+   "web": "--qp-touch-min",
+   "declared": true,
+   "target": "--qp-touch-min"
+  },
+  {
+   "role": "Touch/Preferred",
+   "web": "--qp-touch-preferred",
+   "declared": false,
+   "target": "--qp-touch"
+  },
+  {
+   "role": "Space/Instrument gap",
+   "web": "--qp-instrument-gap",
+   "declared": false,
+   "target": "--qp-gap-i"
+  }
+ ],
+ "displayRange": {
+  "status": "proposed peak limits, pending display tests",
+  "roles": [
+   {
+    "label": "Surface and text",
+    "web": "--qp-peak-base",
+    "ios": "QuietPrecision.peak.base",
+    "sdr": 1,
+    "hdr": 1,
+    "description": "All themes, chrome, labels, inactive and disabled controls"
+   },
+   {
+    "label": "Navigation",
+    "web": "--qp-peak-navigation",
+    "ios": "QuietPrecision.peak.navigation",
+    "sdr": 1,
+    "hdr": 1.08,
+    "description": "Selected tab, keyboard focus and active mode marker"
+   },
+   {
+    "label": "Capture",
+    "web": "--qp-peak-capture",
+    "ios": "QuietPrecision.peak.capture",
+    "sdr": 1,
+    "hdr": 1.12,
+    "description": "Shutter rim when enabled, active timer or Coach indicator"
+   },
+   {
+    "label": "Instruments",
+    "web": "--qp-peak-instrument",
+    "ios": "QuietPrecision.peak.instrument",
+    "sdr": 1,
+    "hdr": 1.12,
+    "description": "Current detent, active value or selected colour marker"
+   },
+   {
+    "label": "Live View",
+    "web": "--qp-peak-focus",
+    "ios": "QuietPrecision.peak.focus",
+    "sdr": 1,
+    "hdr": 1.15,
+    "description": "AF confirmation outline and level alignment cue"
+   },
+   {
+    "label": "Warnings",
+    "web": "--qp-peak-warning",
+    "ios": "QuietPrecision.peak.warning",
+    "sdr": 1,
+    "hdr": 1.2,
+    "description": "Visible clipping arrows, percentages and actionable errors"
+   },
+   {
+    "label": "Shooting programs",
+    "web": "--qp-peak-program",
+    "ios": "QuietPrecision.peak.program",
+    "sdr": 1,
+    "hdr": 1.1,
+    "description": "Current step marker or active progress indicator"
+   },
+   {
+    "label": "Review and settings",
+    "web": "--qp-peak-review",
+    "ios": "QuietPrecision.peak.review",
+    "sdr": 1,
+    "hdr": 1.08,
+    "description": "Selected thumbnail border or focused control"
+   },
+   {
+    "label": "Watch",
+    "web": "--qp-peak-watch",
+    "ios": "QuietPrecision.peak.watch",
+    "sdr": 1,
+    "hdr": 1.08,
+    "description": "Ceiling for eligible cues on verified hardware"
+   },
+   {
+    "label": "Image and data",
+    "web": "--qp-peak-image",
+    "ios": "QuietPrecision.peak.image",
+    "sdr": 1,
+    "hdr": 1,
+    "description": "Preview, photos, histogram curves, masks and analysis"
+   }
+  ]
+ }
+}

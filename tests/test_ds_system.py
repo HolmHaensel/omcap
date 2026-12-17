@@ -109,8 +109,11 @@ class Tokens(unittest.TestCase):
         for k, v in want.items():
             self.assertRegex(css, rf"--qp-{k}:\s*{re.escape(v)};", k)
         self.assertIn("300 70px", css)                               # Color Controls value kept at 70 px
-        for size in ("80px", "64px", "48px"):
+        for size in ("64px", "48px"):
             self.assertRegex(css, rf"--qp-display-\w+: 300 {size}")
+        # Gallery 1.1: the main value follows the density role (80 px on the desktop)
+        self.assertRegex(css, r"--qp-display-xl: 300 var\(--qp-main-size\)")
+        self.assertRegex(css, r'\[data-density="desktop"\]\s*\{\s*--qp-main-size: 80px')
         for size in ("32px", "28px", "24px", "22px"):
             self.assertRegex(css, rf"--qp-value-\w+: 400 {size}")
         # tabular figures must survive a later `font:` shorthand: doubled class selector
@@ -136,7 +139,7 @@ class Icons(unittest.TestCase):
 
     def test_gallery_icons_exist_in_sprite(self):
         ids = set(re.findall(r'<symbol id="i-([a-z0-9-]+)"', read("icons.svg")))
-        self.assertEqual(len(ids), 128)
+        self.assertEqual(len(ids), 129)                              # 128 + chevron-down (Gallery 1.1, return A)
         gallery = re.search(r"const ICONS = \[(.*?)\];", read("gallery.html"), re.S).group(1)
         used = set(re.findall(r'"([a-z0-9-]+)"', gallery))
         self.assertEqual(used - ids, set())
