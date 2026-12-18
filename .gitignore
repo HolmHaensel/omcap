@@ -25,6 +25,8 @@
 !/SECURITY.md
 !/E-M1 Capture.command
 !/E-M1 Capture.bat
+!/E-M1 Webcam.bat
+!/macos/
 
 __pycache__/
 *.py[cod]
@@ -35,3 +37,13 @@ dist/
 node_modules/
 tests/ui/test-results/
 tests/ui/playwright-report/
+
+# Windows webcam: softcam.dll from the softcam workflow artifact (not committed)
+/softcam/
+# macOS webcam: generated Xcode project and build output
+macos/webcam/*.xcodeproj/
+macos/webcam/build/
+macos/webcam/App/Info.plist
+macos/webcam/App/App.entitlements
+macos/webcam/Extension/Info.plist
+macos/webcam/Extension/Extension.entitlements

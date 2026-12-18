@@ -1,0 +1,63 @@
+# XcodeGen spec for the E-M1 Capture webcam (macOS Camera Extension).
+# Generate the Xcode project with ./build.sh (needs `brew install xcodegen`).
+# Based on the structure of ldenoue/cameraextension (MIT, see NOTICE.md).
+name: OMCapWebcam
+options:
+  bundleIdPrefix: de.holmhaensel.omcap
+  deploymentTarget:
+    macOS: "13.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: ${OMCAP_TEAM_ID}
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    ENABLE_HARDENED_RUNTIME: YES
+targets:
+  OMCapWebcam:
+    type: application
+    platform: macOS
+    sources: [App]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: E-M1 Webcam
+        LSApplicationCategoryType: public.app-category.photography
+        NSHumanReadableCopyright: "GPL-3.0-or-later, see LICENSE and macos/webcam/NOTICE.md"
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.developer.system-extension.install: true
+        com.apple.security.application-groups: ["$(TeamIdentifierPrefix)de.holmhaensel.omcap.webcam"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.holmhaensel.omcap.webcam
+        PRODUCT_NAME: E-M1 Webcam
+    dependencies:
+      - target: OMCapWebcamExtension
+        embed: true
+        codeSign: true  # XcodeGen puts a system-extension into Contents/Library/SystemExtensions
+  OMCapWebcamExtension:
+    type: system-extension
+    platform: macOS
+    sources: [Extension]
+    info:
+      path: Extension/Info.plist
+      properties:
+        CFBundleDisplayName: E-M1 Webcam Extension
+        NSSystemExtensionUsageDescription: Shows the E-M1 Capture live view as a camera in other apps.
+        CMIOExtension:
+          CMIOExtensionMachServiceName: "$(TeamIdentifierPrefix)de.holmhaensel.omcap.webcam"
+    entitlements:
+      path: Extension/Extension.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: ["$(TeamIdentifierPrefix)de.holmhaensel.omcap.webcam"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.holmhaensel.omcap.webcam.extension
+        PRODUCT_NAME: de.holmhaensel.omcap.webcam.extension
+        SKIP_INSTALL: YES
