@@ -116,6 +116,14 @@ DIAL_QUIET = 2 * DIAL_EVERY
 # Own PTP layer: the change poll 0x9486 (as OM Capture, every 0.6 s, ~26 ms) shows a mode dial turn without
 # rebuilding the session (~9 s); the event check above stays the fallback when the camera has no poll.
 POLL_EVERY = 0.6
+# Light poll 0x948A (as OM Capture, every 0.1 s, ~5-7 ms, 310 bytes; probe on body 2, 2026-12-18) next to the
+# heavy poll: AF frame and AF state without the 0.6 s wait. Off for the session when the camera lacks it.
+LIGHT_EVERY = 0.1
+# Meaning of the light codes the AF state uses: LIKELY, from what was seen (half press, single AF target, body 2,
+# 2026-12-18, 38 presses): d084 7 idle -> 1 AF running -> 2 focus locked, 7 again on release; d05c 1 = AF frame
+# shown (in focus) / 3 = none; d05d/d05e frame position (1280x960 grid), d074/d075 frame width/height, 0 without a
+# frame. Not seen yet: AF failing to focus, other AF modes, d084 = 8 (seen once in the probe).
+AF_LIGHT_CODES = {"status": 0xD05C, "x": 0xD05D, "y": 0xD05E, "w": 0xD074, "h": 0xD075, "state": 0xD084}
 FOCUS_WAIT = 2.0
 FOCUS_POSITION_WAIT = 1.5
 SHOT_TIMEOUT = 20
@@ -480,7 +488,7 @@ class UsbLive:
             self._thread = None
 
     def _loop(self):
-        failures, next_dial, next_poll = 0, 0.0, 0.0
+        failures, next_dial, next_poll, next_light = 0, 0.0, 0.0, 0.0
         while self._run:
             if self.camera.hold:  # shooting or card list: do not disturb the connection
                 failures = 0
@@ -493,6 +501,9 @@ class UsbLive:
                 polled = self.camera.poll_mode()
             else:
                 polled = "no"
+            if getattr(self.camera, "can_light_poll", False) and time.monotonic() >= next_light:
+                next_light = time.monotonic() + LIGHT_EVERY
+                self.camera.poll_light()
             if time.monotonic() >= next_dial:
                 next_dial = time.monotonic() + DIAL_EVERY
                 if poll and polled == "no":
@@ -609,6 +620,9 @@ class UsbCamera:
     _mode = None  # (d006, writable flags) seen by the last change poll
     live = None  # UsbLive (class default: objects built without __init__)
     _poll_failed = 0  # change polls failed in a row (3: back to the event check and session rebuild)
+    _light_failed = 0  # light polls failed in a row (3: light poll off, the heavy poll stays)
+    light_values = None  # {code: value} from the last light poll 0x948A, None before the first
+    af_light = None  # AF frame/state from the light poll (meaning likely, see AF_LIGHT_CODES), None before the first
     _cc_ok = None  # per-session cache for the Color Creator descriptors (d0b4/d0b5); None = unchecked
     _cc_fails = _pc_fails = 0  # failed descriptor checks in this session
     _pc_ok = None  # per-session cache for the Partial Color descriptor (d0b3); None = unchecked
@@ -734,6 +748,7 @@ class UsbCamera:
         """Close the session of a camera that is gone from USB; reopen() starts a fresh one later."""
         with self._lock:
             self._reset_ring_cache()
+            self.af_light = self.light_values = None
             try:
                 self._c.exit()
             except Exception:  # noqa: BLE001 - the device is gone, every call may fail
@@ -774,6 +789,8 @@ class UsbCamera:
             self._card_due = True  # a card may have been put in or taken out: read after the lock (_settle_card)
             self.gone = False  # also after reload (refresh) or a rebuild without live view
             self._poll_failed = 0  # the new session sets its own poll list
+            self._light_failed = 0
+            self.af_light = self.light_values = None  # a new session starts without an old AF frame
             return True
         except (CameraError, self.gp.GPhoto2Error):
             return False
@@ -857,6 +874,38 @@ class UsbCamera:
         print("USB: mode dial turned (%s -> %s), values from the change poll"
               % (EXPOSURE_PROGRAM.get(str(old), old), EXPOSURE_PROGRAM.get(str(mode), mode)), flush=True)
         return True
+
+    @property
+    def can_light_poll(self):
+        """Own PTP layer and the camera took the light list (0x948B/0x948A); stops with the change poll."""
+        return self.can_poll and bool(getattr(self._c, "light_polling", False))
+
+    def poll_light(self):
+        """Light poll (0x948A): updates light_values and af_light. True when the AF state changed, False when not,
+        None when there is no light poll or it failed (the heavy poll goes on either way)."""
+        if not self.can_light_poll:
+            return None
+        if self.hold or self.stage or self.shooting or self.gone:
+            return False
+        try:
+            descs = self._call(self._c.light_props)
+        except CameraError as e:
+            self._light_failed += 1
+            if self._light_failed == 1:
+                print("USB: light poll failed (%s)" % e, flush=True)
+            if self._light_failed >= 3:
+                print("USB: light poll off for this session, the change poll stays", flush=True)
+                self._c.light_polling = False
+            return None
+        self._light_failed = 0
+        self.light_values = {c: d.get("value") for c, d in descs.items()}
+        af = {k: self.light_values.get(c) for k, c in AF_LIGHT_CODES.items()}
+        old = self.af_light
+        if old is not None and all(old.get(k) == v for k, v in af.items()):
+            return False
+        af["at"] = time.time()
+        self.af_light = af
+        return old is not None
 
     def refresh(self):
         """Mode dial and other camera changes only arrive with a new session."""

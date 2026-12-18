@@ -365,6 +365,7 @@ class Camera:
         self._types = {}  # property code -> PTP data type, for get_prop_value
         self._polled = {}  # property code -> descriptor from the last 0x9486 poll (fresher than 0x1014)
         self.polling = False  # the camera took the poll list: poll_props() follows camera-side changes
+        self.light_polling = False  # the camera took the light list: light_props() works (0x948B/0x948A)
         self._index = CardIndex(Camera.index_cache)
 
     @_wrap
@@ -392,6 +393,7 @@ class Camera:
                 raise ptp.PtpError("camera did not switch to computer control")
             lap("PC control")
             self.polling = self._start_poll(cam, info)
+            self.light_polling = self.polling and self._start_light(cam, info)
             lap("poll list")
             print("USB connect: " + ", ".join("%s %.1f s" % st for st in steps)
                   + " (camera answer %.1f s)" % cam.pc_answer_s, flush=True)
@@ -415,6 +417,27 @@ class Camera:
             self._polled = {}
             return False
         return ptp.DPC_MODE in self._polled
+
+    def _start_light(self, cam, info):
+        """Set the 0x948A light list and read it once; False (only the heavy poll runs) if the camera lacks or refuses it."""
+        codes = [c for c in ptp.LIGHT_CODES if c in info["properties"]] \
+            if ptp.OP_LIGHT_PROPS in info["operations"] and ptp.OP_SET_LIGHT_LIST in info["operations"] else []
+        if not codes:
+            return False
+        try:
+            # not gated by --allow-write: 0x948B only chooses what 0x948A reports, no camera setting changes
+            cam.set_light_list(codes)
+            cam.light_props()
+        except (ptp.PtpError, struct.error, IndexError, KeyError, ValueError) as e:
+            print("USB: no light poll (%s), only the change poll runs" % e, flush=True)
+            return False
+        return True
+
+    @_wrap
+    def light_props(self):
+        """Current descriptors of the light list (0x948A, not a gphoto2 method). Kept apart from _polled on purpose:
+        reads like d05d/d05e after AF must keep asking the camera (0x1014) while the light poll pauses."""
+        return self._cam().light_props()
 
     @_wrap
     def poll_props(self):
