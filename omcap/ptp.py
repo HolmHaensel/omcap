@@ -287,6 +287,7 @@ def _libusb():
     lib.libusb_interrupt_transfer.argtypes = lib.libusb_bulk_transfer.argtypes
     lib.libusb_control_transfer.argtypes = [vp, cu8, cu8, cu16, cu16, vp, cu16, ctypes.c_uint]
     lib.libusb_close.argtypes = [vp]
+    lib.libusb_clear_halt.argtypes = [vp, ctypes.c_ubyte]
     lib.libusb_exit.argtypes = [vp]
     lib.libusb_alloc_transfer.restype = ctypes.POINTER(_Transfer)
     lib.libusb_alloc_transfer.argtypes = [cint]
@@ -399,6 +400,18 @@ class UsbTransport:
         if r != 0 and not (r == -7 and got.value > 0):  # a timeout after some bytes: keep them
             raise PtpError("USB read failed (%d)" % r, code=r)
         return ctypes.string_at(self._buf, got.value)
+
+    def reset(self):
+        """PTP class request Device Reset (0x66) and clear halt on the bulk pipes: frees a wedged pipe without
+        closing the USB handle (INDIGO's recovery for OM-1). The camera closes the PTP session; reopen it."""
+        if not self.h:
+            raise PtpError("USB: no handle")
+        r = self.lib.libusb_control_transfer(self.h, 0x21, 0x66, 0, 0, None, 0, 2000)
+        for ep in (self.ep_in, self.ep_out):
+            if ep is not None:
+                self.lib.libusb_clear_halt(self.h, ep)
+        if r < 0:
+            raise PtpError("USB device reset failed (%d)" % r, code=r)
 
     def read_event(self, timeout=10):
         """Next event (code, params) or None after `timeout` ms."""
@@ -586,6 +599,12 @@ class PtpCamera:
         except PtpError as e:
             if e.code != RC_SESSION_OPEN:
                 raise
+
+    def reset(self):
+        """Free a wedged pipe (USB Device Reset) and open the session again; PC control and the poll lists are
+        the caller's to check."""
+        self.t.reset()
+        self.open()
 
     def close(self):
         try:

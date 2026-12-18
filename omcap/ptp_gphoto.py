@@ -408,6 +408,7 @@ class Camera:
             if ptp.OP_CHANGED_PROPS in info["operations"] and ptp.OP_SET_POLL_LIST in info["operations"] else []
         if not codes:
             return False
+        self._poll_codes = codes
         try:
             # not gated by --allow-write: 0x9489 only chooses what 0x9486 reports, no camera setting changes
             cam.set_poll_list(codes)
@@ -424,6 +425,7 @@ class Camera:
             if ptp.OP_LIGHT_PROPS in info["operations"] and ptp.OP_SET_LIGHT_LIST in info["operations"] else []
         if not codes:
             return False
+        self._light_codes = codes
         try:
             # not gated by --allow-write: 0x948B only chooses what 0x948A reports, no camera setting changes
             cam.set_light_list(codes)
@@ -432,6 +434,19 @@ class Camera:
             print("USB: no light poll (%s), only the change poll runs" % e, flush=True)
             return False
         return True
+
+    @_wrap
+    def recover(self):
+        """Quick recovery of a stuck session without a rebuild (not a gphoto2 method): USB Device Reset, session
+        open again, PC control back on if the reset dropped it, poll lists sent again. Raises on failure."""
+        cam = self._cam()
+        cam.reset()
+        if cam.prop_value(ptp.DPC_CONTROL_MODE, 4) != 1 and not cam.pc_mode(True):
+            raise ptp.PtpError("camera did not switch to computer control")
+        if self.polling:
+            cam.set_poll_list(self._poll_codes)
+        if self.light_polling:
+            cam.set_light_list(self._light_codes)
 
     @_wrap
     def light_props(self):
