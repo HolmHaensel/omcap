@@ -150,13 +150,6 @@ Works over Wi-Fi and USB. Start the app, connect and press **Start live view** (
 
 Over USB at 1024×768 the webcam gets the full 30 fps.
 
-### Use as webcam (macOS Camera Extension)
-
-Experimental. A system camera **E-M1 Capture** for every app, without OBS. It needs a one-time build with Xcode and a
-paid Apple Developer team: see [macos/webcam/README.md](../macos/webcam/README.md). Then start the app and the live
-view as above and pick **E-M1 Capture** as camera. A camera held in portrait is turned upright (the OBS webcam view
-keeps the landscape frame).
-
 ### Use as webcam (Windows)
 
 Experimental. A virtual camera **DirectShow Softcam** ([tshino/softcam](https://github.com/tshino/softcam), MIT) for
