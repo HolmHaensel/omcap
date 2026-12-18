@@ -119,9 +119,10 @@ POLL_EVERY = 0.6
 # Light poll 0x948A (as OM Capture, every 0.1 s, ~5-7 ms, 310 bytes; probe on body 2, 2026-12-18) next to the
 # heavy poll: AF frame and AF state without the 0.6 s wait. Off for the session when the camera lacks it.
 LIGHT_EVERY = 0.1
-# Meaning of the light codes the AF state uses. Only LIKELY (probe 2026-12-18, half press on body 2, and
-# out/research/usb_codes_gap.md): d05c 1 = AF frame shown / 3 = none; d05d/d05e frame position (1280x960 grid);
-# d074/d075 frame width/height; d084 shooting state, 7 idle, 1/2/8 seen during AF. Not confirmed on the camera.
+# Meaning of the light codes the AF state uses: LIKELY, from what was seen (half press, single AF target, body 2,
+# 2026-12-18, 38 presses): d084 7 idle -> 1 AF running -> 2 focus locked, 7 again on release; d05c 1 = AF frame
+# shown (in focus) / 3 = none; d05d/d05e frame position (1280x960 grid), d074/d075 frame width/height, 0 without a
+# frame. Not seen yet: AF failing to focus, other AF modes, d084 = 8 (seen once in the probe).
 AF_LIGHT_CODES = {"status": 0xD05C, "x": 0xD05D, "y": 0xD05E, "w": 0xD074, "h": 0xD075, "state": 0xD084}
 FOCUS_WAIT = 2.0
 FOCUS_POSITION_WAIT = 1.5
