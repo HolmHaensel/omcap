@@ -149,3 +149,17 @@ Works over Wi-Fi and USB. Start the app, connect and press **Start live view** (
 3. Sound is not part of the camera picture: add a microphone as an audio source in OBS.
 
 Over USB at 1024×768 the webcam gets the full 30 fps.
+
+### Use as webcam (Windows)
+
+Experimental. A virtual camera **DirectShow Softcam** ([tshino/softcam](https://github.com/tshino/softcam), MIT) for
+apps that use DirectShow (Zoom, Teams, OBS, Chrome, Edge; not the Windows Camera app).
+
+1. Once: download the `softcam-x64` artifact of the latest
+   [webcam workflow run](https://github.com/HolmHaensel/omcap/actions/workflows/webcam.yml), unpack it as `softcam\`
+   in the app folder and run as administrator: `softcam\softcam_installer.exe register softcam\softcam.dll`.
+   Install Pillow once: `.venv\Scripts\python -m pip install Pillow`.
+2. Start E-M1 Capture and the live view, then double-click **E-M1 Webcam.bat** (or `python -m omcap.webcam_win`).
+3. Pick **DirectShow Softcam** in the other app. Close the window or press Ctrl+C to end it.
+
+Remove it with `softcam\softcam_installer.exe unregister softcam\softcam.dll` (as administrator).

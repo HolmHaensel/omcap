@@ -16,6 +16,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 - Time lapse deflicker: "Deflicker + movie" after a series evens out brightness jumps and writes an MP4 (method of struffel/simple-deflicker, MIT; needs numpy, imageio, ffmpeg). 🟡
 - Astro sessions: frames sorted into lights/darks/flats/biases, stacked with Siril or DeepSkyStacker (`/api/astro`, MCP `astro_session`); Coach workflows `aurora_session` and `night_series`. 🟡
 - Coach: `last_picture` returns `local_file` (the copy on the computer); `critique_last_shot` uses photographi-mcp's `analyze_photo` on it when that server is installed (docs/mcp.md). 🟡
+- **Windows webcam without OBS (experimental):** sender for the "DirectShow Softcam" camera (`E-M1 Webcam.bat`, tshino/softcam, MIT; DLL from the `webcam` workflow). Reads the live view over loopback, 1280×720, portrait turned upright. 🟡 not tested on a Windows PC yet (U4)
 
 ## 0.11.0 – 2026-12-16
 
