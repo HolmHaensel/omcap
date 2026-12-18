@@ -76,7 +76,7 @@ class Backend(unittest.TestCase):
         self.assertNotIn(0xD05C, c._polled)  # d05d/d05e reads after AF keep asking the camera
 
 
-class Camera(unittest.TestCase):
+class UsbCameraLight(unittest.TestCase):
     def make(self, fake=None, light=True):
         cam = usb_camera.UsbCamera.__new__(usb_camera.UsbCamera)  # no USB session
         cam.gp, cam._lock, cam._hold, cam._hold_lock, cam.stage = pg, threading.Lock(), 0, threading.Lock(), 0
@@ -96,6 +96,13 @@ class Camera(unittest.TestCase):
         af = cam.af_light
         self.assertEqual((af["status"], af["x"], af["y"], af["w"], af["h"], af["state"]), (1, 344, 512, 124, 84, 2))
         self.assertEqual(cam.light_values[0xD057], 1)
+
+    def test_release_drops_old_af_state(self):
+        cam, _ = self.make()
+        cam.poll_light()
+        cam.release()
+        self.assertIsNone(cam.af_light)
+        self.assertIsNone(cam.light_values)
 
     def test_no_light_poll_means_none(self):
         cam, _ = self.make(light=False)

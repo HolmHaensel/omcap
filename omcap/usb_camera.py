@@ -748,6 +748,7 @@ class UsbCamera:
         """Close the session of a camera that is gone from USB; reopen() starts a fresh one later."""
         with self._lock:
             self._reset_ring_cache()
+            self.af_light = self.light_values = None
             try:
                 self._c.exit()
             except Exception:  # noqa: BLE001 - the device is gone, every call may fail
@@ -789,6 +790,7 @@ class UsbCamera:
             self.gone = False  # also after reload (refresh) or a rebuild without live view
             self._poll_failed = 0  # the new session sets its own poll list
             self._light_failed = 0
+            self.af_light = self.light_values = None  # a new session starts without an old AF frame
             return True
         except (CameraError, self.gp.GPhoto2Error):
             return False
@@ -875,7 +877,7 @@ class UsbCamera:
 
     @property
     def can_light_poll(self):
-        """Own PTP layer and the camera took the light list (0x948B/0x948A)."""
+        """Own PTP layer and the camera took the light list (0x948B/0x948A); stops with the change poll."""
         return self.can_poll and bool(getattr(self._c, "light_polling", False))
 
     def poll_light(self):

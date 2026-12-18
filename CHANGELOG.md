@@ -6,7 +6,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ## Unreleased
 
 ### Added
-- **USB light poll:** AF frame and AF state read every 0.1 s (0x948B/0x948A, as OM Capture) next to the 0.6 s change poll; falls back to the change poll alone when the camera lacks it. No UI yet. 🟡 (REQ-F30)
+- **USB light poll:** AF frame and AF state read every 0.1 s (0x948B/0x948A, as OM Capture) next to the 0.6 s change poll; falls back to the change poll alone when the camera lacks it. No UI yet. ✅ (REQ-F30)
 
 ## 0.11.0 – 2026-12-16
 
