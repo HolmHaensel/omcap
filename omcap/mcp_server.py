@@ -678,6 +678,25 @@ def _resolve_picture(client, path_arg):
     raise ApiError("No picture found on the card or in the current session.")
 
 
+def _local_copy(client, card_path, local_name):
+    """Absolute path of the copy saved on this computer, for local analysis tools (e.g. photographi-mcp), or None.
+
+    The MCP server only talks to a loopback app, so the app's save folder is on this computer too."""
+    name = local_name
+    if not name and card_path:
+        latest = (_optional_json(client, "/api/state") or {}).get("latest")
+        base = os.path.basename(card_path)
+        if latest and (latest == base or latest.endswith("_" + base) or latest.endswith(base)):
+            name = latest
+    if not name:
+        return None
+    folder = (_optional_json(client, "/api/savecfg") or {}).get("effective_dir")
+    if not folder:
+        return None
+    path = os.path.join(folder, os.path.basename(name))
+    return path if os.path.isfile(path) else None
+
+
 def tool_last_picture(client, args, ctx):
     preview = args.get("preview", "auto")
     if preview not in ("auto", "thumb", "full", "none"):
@@ -735,9 +754,11 @@ def tool_last_picture(client, args, ctx):
     if preview != "none" and img_bytes is None and exif_data is None:
         raise ApiError("Picture preview is no longer available.")
 
+    local_file = _local_copy(client, card_path, local_name)
     meta = {
         "path": card_path,
         "local": local_name,
+        "local_file": local_file,
         "source": source,
         "bytes": len(img_bytes) if img_bytes else None,
         "stats": image_stats(img_bytes) if img_bytes else None,
@@ -1151,7 +1172,10 @@ def render_prompt(name, args, allow_write):
         text = (
             "Call last_picture with preview='full' (falling back to 'auto' if needed).%s Inspect sharpness/focus, "
             "EXIF settings (shutter speed vs focal length, ISO, aperture, EV), clipped highlights / crushed shadows "
-            "from stats, and composition. Give honest, constructive feedback and exact changes for the next shot."
+            "from stats, and composition. If a photo analysis tool such as photographi's analyze_photo is available "
+            "and last_picture returned local_file, run it on that file and use its sharpness, focus, exposure and "
+            "noise scores as measured evidence (never its culling tools: they move files). Give honest, constructive "
+            "feedback and exact changes for the next shot."
         ) % ((" Intent: " + goal + ".") if goal else "")
         return {"description": PROMPTS[name]["description"],
                 "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}

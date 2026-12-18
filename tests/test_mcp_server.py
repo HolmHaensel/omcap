@@ -546,6 +546,23 @@ class LastPictureTool(unittest.TestCase):
         meta = _json_payload(res)
         self.assertEqual(meta["source"], "captures")
         self.assertEqual(meta["local"], "E-M1_20261122-220000.JPG")
+        self.assertIsNone(meta["local_file"])  # save folder unknown
+
+    def test_local_file_points_to_the_saved_copy(self):
+        import tempfile
+        folder = tempfile.mkdtemp()
+        with open(os.path.join(folder, "20261218_210000_PC180001.JPG"), "wb") as f:
+            f.write(JPEG)
+        client = FakeClient(
+            json_map={
+                "/api/lastshot": {"path": "/DCIM/100OLYMP/PC180001.JPG", "fast": None},
+                "/api/state": {"latest": "20261218_210000_PC180001.JPG"},
+                "/api/savecfg": {"effective_dir": folder},
+            },
+            bytes_map={("/api/thumb", (("path", "/DCIM/100OLYMP/PC180001.JPG"),)): (200, JPEG, {})},
+        )
+        meta = _json_payload(_call(client, "last_picture"))
+        self.assertEqual(meta["local_file"], os.path.join(folder, "20261218_210000_PC180001.JPG"))
 
     def test_wifi_falls_back_to_newest_jpg_thumb_and_exif(self):
         client = FakeClient(

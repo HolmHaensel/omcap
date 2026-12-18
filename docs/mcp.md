@@ -36,3 +36,19 @@ Claude Desktop: add to `~/Library/Application Support/Claude/claude_desktop_conf
 
 Add `"--allow-write"` (and optionally `"--allow-shutter"` / `"--allow-erase"`) to `args` to unlock the corresponding
 safety tier. Other port: `--url http://127.0.0.1:8766` (or `OMCAP_URL`); your lenses: `--lenses` (or `OMCAP_LENSES`).
+
+## Measured feedback with photographi-mcp (optional)
+
+[prasadabhishek/photographi-mcp](https://github.com/prasadabhishek/photographi-mcp) (MIT) measures sharpness, focus,
+exposure, noise and composition of local photos. Add it as a second MCP server next to `em1-capture-mcp`; omcap does not
+bundle it (it needs Python 3.10+, OpenCV and onnxruntime).
+
+```
+claude mcp add photographi -e PHOTOGRAPHI_TELEMETRY_DISABLED=1 -- uvx photographi-mcp
+```
+
+`PHOTOGRAPHI_TELEMETRY_DISABLED=1` matters: by default it sends usage statistics (image counts, scores, camera and lens
+models, OS) to its author's server. It does not send the pictures.
+
+It reads files on the computer, so switch on "Copy to computer". `last_picture` then returns `local_file`, and the
+`critique_last_shot` prompt uses `analyze_photo` on it. Its culling tools move files; the coach does not use them.
