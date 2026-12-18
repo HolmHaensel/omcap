@@ -51,6 +51,7 @@ WRITE_ENDPOINTS = frozenset({
     "/api/playback", "/api/download", "/api/hsl", "/api/hslauto", "/api/ai", "/api/open",
     "/api/connect", "/api/disconnect", "/api/poweroff",
     "/api/refresh", "/api/transfer", "/api/savecfg",
+    "/api/astro", "/api/deflicker",
 })  # settings, focus, live view, playback/HSL, app/connection (never /api/quit or firmware)
 SHUTTER_ENDPOINTS = frozenset({
     "/api/shoot", "/api/shutter", "/api/take",
@@ -1120,6 +1121,18 @@ PROMPTS = {
             {"name": "goal", "description": "Optional creative goal for the frame.", "required": False},
         ],
     },
+    "aurora_session": {
+        "description": "AI Photo Coach workflow: aurora or night sky from a tripod: settings, a series of lights, darks, then stacking the sky with Siril/DSS while the aurora comes from the best single frame.",
+        "arguments": [
+            {"name": "notes", "description": "Optional: lens, Kp index, foreground, how long you can stay.", "required": False},
+        ],
+    },
+    "night_series": {
+        "description": "AI Photo Coach workflow: low-noise night picture from a handheld burst of RAWs, to be merged on the computer (burst super-resolution).",
+        "arguments": [
+            {"name": "notes", "description": "Optional: scene, lens, how steady you can hold.", "required": False},
+        ],
+    },
     "critique_last_shot": {
         "description": "AI Photo Coach: inspect the last picture (full JPG + EXIF + exposure stats) and give concrete advice on sharpness, exposure and next shot.",
         "arguments": [
@@ -1165,6 +1178,42 @@ def render_prompt(name, args, allow_write):
             "present), focal length, foreground/background balance, and the exposure stats (median_luma, "
             "clipped_highlights_pct, crushed_shadows_pct). Give 3-5 specific, actionable improvements."
         ) % ((" Creative goal: " + goal + ".") if goal else "")
+        return {"description": PROMPTS[name]["description"],
+                "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+    if name == "aurora_session":
+        notes = str(args.get("notes") or "").strip()
+        text = (
+            "Plan and run an aurora / night sky session on a tripod with the E-M1 Mark I.%s Steps, confirming every "
+            "camera change and every series with the user before it runs: "
+            "1) camera_status and camera_settings(choices=true). Recommend: M mode, RAW (or RAW+JPEG), ISO 1600-3200, "
+            "aperture wide open, shutter 2-5 s for moving aurora (8-15 s for a still sky, shorter than the 500/(focal x 2) "
+            "rule for MFT), image stabilizer off on a tripod, noise reduction off (darks are taken separately), "
+            "WB about 3800-4200 K. Use camera_configure dry-run, apply only after the user's yes. "
+            "2) Focus: camera_focus Star AF (USB) on a bright star, or MF at infinity checked with live_view_frame. "
+            "3) app_control transfer='both' (Wi-Fi) so frames reach the computer; then astro_session(action='start'). "
+            "4) Lights: camera_shoot action='interval' (e.g. 30-60 frames, interval = shutter + 2 s) after the user's yes; "
+            "check the first frame with last_picture. "
+            "5) Darks: astro_session(action='kind', kind='darks'), ask the user to put the lens cap on, same settings, "
+            "10-20 frames. Flats are optional (white T-shirt at dawn, kind='flats'). "
+            "6) astro_session(action='stack') and poll status. Explain that the stack gives a clean sky and foreground "
+            "but blurs moving aurora: for the aurora pick the best single light (last_picture / list_card_images) and "
+            "blend it over the stacked sky in an editor. Report the result path and what to improve next time."
+        ) % ((" Notes: " + notes + ".") if notes else "")
+        return {"description": PROMPTS[name]["description"],
+                "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+    if name == "night_series":
+        notes = str(args.get("notes") or "").strip()
+        text = (
+            "Help the user take a low-noise handheld night picture from a burst with the E-M1 Mark I.%s "
+            "1) camera_status, camera_settings(choices=true). Recommend: RAW, A or M mode, aperture wide open, shutter "
+            "1/15-1/30 s (fast enough for each frame to be sharp), ISO as needed, sequential high, image stabilizer on, "
+            "exposure about 0.7 EV under to protect lights. Configure only after the user's yes. "
+            "2) Ask the user to hold steady and take 8-15 frames in one burst (or camera_shoot after the user's yes). "
+            "3) Explain the merge: the RAWs are converted to DNG (Adobe DNG Converter or dnglab) and merged with "
+            "Handheld Multi-Frame Super-Resolution (github.com/Jamy-L/Handheld-Multi-Frame-Super-Resolution, MIT): "
+            "`handheld --impath BURST_DIR --outpath out.png --scale 1` for less noise, --scale 2 for more detail. "
+            "Moving parts (people, cars, aurora) keep the single-frame noise. Use critique_last_shot afterwards."
+        ) % ((" Notes: " + notes + ".") if notes else "")
         return {"description": PROMPTS[name]["description"],
                 "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
     if name == "critique_last_shot":
@@ -1955,6 +2004,26 @@ def tool_card_erase(client, args, ctx):
     return _text({"erased": res.get("erased") or [], "failed": res.get("failed") or []})
 
 
+def tool_astro_session(client, args, ctx):
+    """Computer-side astro session (folders + external stacker); never changes the camera."""
+    action = args.get("action", "status")
+    if action == "status":
+        return _text(client.get_json("/api/astro"))
+    if action not in ("start", "kind", "end", "stack"):
+        raise ValueError("'action' must be one of: status, start, kind, end, stack")
+    payload = {"action": action}
+    if action == "kind":
+        payload["kind"] = args.get("kind")
+    if action == "stack" and args.get("tool"):
+        payload["tool"] = args["tool"]
+    res = client.post_json("/api/astro", payload, timeout=30.0) or {}
+    out = res.get("astro", res)
+    if action == "stack":
+        out = dict(out, next_step="Stacking runs in the background; poll astro_session(action='status') until "
+                                  "stacking is false, then report result or error.")
+    return _text(out)
+
+
 WRITE_TOOLS = {
     "camera_configure": (
         "Validate or apply camera settings for a scene (e.g. stars, sunset, portrait). "
@@ -2039,6 +2108,20 @@ WRITE_TOOLS = {
         }, required=["action"]),
         CONTROL_ANNOTATIONS,
         tool_playback,
+    ),
+    "astro_session": (
+        "Astro / aurora / night session on the computer: 'start' makes astro_<time>/ with lights, darks, flats "
+        "and biases folders in the save folder, 'kind' chooses where the next saved pictures go, 'end' stops "
+        "sorting, 'stack' calibrates, registers and stacks with Siril (or DeepSkyStacker on Windows) in the "
+        "background, 'status' shows counts, installed stackers and the result. Pictures are only sorted when they "
+        "are copied to the computer (transfer 'both', or USB without a card). Never changes the camera.",
+        _schema({
+            "action": {"type": "string", "enum": ["status", "start", "kind", "end", "stack"]},
+            "kind": {"type": "string", "enum": ["lights", "darks", "flats", "biases"], "description": "For action='kind'."},
+            "tool": {"type": "string", "enum": ["siril", "dss"], "description": "Stacker for action='stack' (default: Siril if installed)."},
+        }, required=["action"]),
+        CONTROL_ANNOTATIONS,
+        tool_astro_session,
     ),
     "app_control": (
         "Manage E-M1 Capture connection and computer save settings: connect ('usb'/'wifi'), disconnect, "

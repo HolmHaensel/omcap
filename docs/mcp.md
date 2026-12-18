@@ -52,3 +52,14 @@ models, OS) to its author's server. It does not send the pictures.
 
 It reads files on the computer, so switch on "Copy to computer". `last_picture` then returns `local_file`, and the
 `critique_last_shot` prompt uses `analyze_photo` on it. Its culling tools move files; the coach does not use them.
+
+## Aurora, night sky and night series (workflows)
+
+- Prompt `aurora_session`: tripod session step by step (settings, Star AF, lights as a time lapse series, darks with
+  the lens cap on, optional flats), then `astro_session(action='stack')`. Frames are sorted into
+  `astro_<time>/lights|darks|flats|biases` in the save folder while "Copy to computer" is on (or USB without a card).
+  Stacking calls [Siril](https://siril.org) (`siril-cli`, macOS/Linux/Windows) with a generated script, or
+  DeepSkyStacker's `DeepSkyStackerCL` on Windows. Moving aurora blurs in a stack: take it from the best single frame.
+- Prompt `night_series`: handheld RAW burst, merged on the computer with
+  [Handheld Multi-Frame Super-Resolution](https://github.com/Jamy-L/Handheld-Multi-Frame-Super-Resolution) (MIT; DNG input).
+- `python3 -m omcap.stacking SESSION [--tool siril|dss] [--script-only]` stacks a session folder by hand.

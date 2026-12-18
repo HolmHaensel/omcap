@@ -907,7 +907,7 @@ class PromptsStatsAndLenses(unittest.TestCase):
         init = ro.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         self.assertIn("prompts", init["result"]["capabilities"])
         plist = ro.handle_message({"jsonrpc": "2.0", "id": 2, "method": "prompts/list"})["result"]["prompts"]
-        self.assertEqual([p["name"] for p in plist], ["setup_for_scene", "check_composition", "critique_last_shot"])
+        self.assertEqual([p["name"] for p in plist], ["setup_for_scene", "check_composition", "aurora_session", "night_series", "critique_last_shot"])
 
         p_ro = ro.handle_message({"jsonrpc": "2.0", "id": 3, "method": "prompts/get",
                                   "params": {"name": "setup_for_scene", "arguments": {"scene": "stars"}}})["result"]
@@ -957,7 +957,7 @@ class SafetyTiersAndFlags(unittest.TestCase):
 
     def test_tool_lists_per_tier_and_write_prerequisite(self):
         ro = ["camera_status", "camera_settings", "live_view_frame", "list_card_images", "last_picture"]
-        rw = ro + ["camera_configure", "camera_focus", "live_view", "playback", "app_control"]
+        rw = ro + ["camera_configure", "camera_focus", "live_view", "playback", "astro_session", "app_control"]
         self.assertEqual(self._tool_names(), ro)
         # Shutter / erase without allow_write must NOT unlock write, shutter, or erase tools
         self.assertEqual(self._tool_names(allow_shutter=True, allow_erase=True), ro)

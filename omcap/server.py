@@ -990,6 +990,64 @@ def note_series_frame(dest):
         series_frames.append(dest)
 
 
+astro = {"root": None, "kind": "lights", "stacking": False, "result": None, "error": None, "tool": None}
+
+
+def astro_folder():
+    """While an astro session runs, saved pictures go to its lights/darks/flats/biases folder."""
+    return os.path.join(astro["root"], astro["kind"]) if astro["root"] else None
+
+
+def astro_status():
+    from . import stacking
+    out = {k: v for k, v in astro.items()}
+    out["counts"] = stacking.counts(astro["root"]) if astro["root"] else None
+    out["stackers"] = {k: bool(v) for k, v in stacking.stackers().items()}
+    return out
+
+
+def astro_action(b):
+    from . import stacking
+    action = b.get("action")
+    if action == "start":
+        name = time.strftime("astro_%Y%m%d_%H%M%S")
+        astro.update(root=stacking.make_session(os.path.join(captures_dir(), name)), kind="lights",
+                     result=None, error=None)
+    elif action == "kind":
+        if not astro["root"]:
+            raise ValueError("Start an astro session first")
+        if b.get("kind") not in stacking.KINDS:
+            raise ValueError("kind: one of %s" % ", ".join(stacking.KINDS))
+        astro["kind"] = b["kind"]
+    elif action == "end":
+        astro.update(root=None, kind="lights")
+    elif action == "stack":
+        root = b.get("root") or astro["root"]
+        if not root:
+            raise ValueError("No astro session")
+        root = os.path.realpath(root)
+        if not root.startswith(os.path.realpath(captures_dir()) + os.sep):
+            raise Forbidden("Only sessions in the save folder")
+        if astro["stacking"]:
+            raise CameraError("Stacking is already running")
+        if job["running"]:
+            raise CameraError("Wait until the series has ended")
+        tool = b.get("tool")
+        astro.update(stacking=True, result=None, error=None, tool=tool)
+
+        def run():
+            try:
+                astro["result"] = stacking.stack(root, tool)
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+                astro["error"] = str(e)
+            finally:
+                astro["stacking"] = False
+        threading.Thread(target=run, daemon=True).start()
+    elif action is not None:
+        raise ValueError("action: start, kind, end or stack")
+    return astro_status()
+
+
 def start_deflicker(window=15, fps=25, movie=True):
     """Deflicker the last time lapse series' JPGs into captures/timelapse_<time>/ and make an MP4 (if ffmpeg)."""
     from . import deflicker as dfl
@@ -1036,7 +1094,7 @@ def geotag_saved(dest):
 
 def save_capture(path, size=None):
     """Fetch a file from the card without overwriting existing ones."""
-    folder = captures_dir()
+    folder = astro_folder() or captures_dir()
     os.makedirs(folder, exist_ok=True)
     stem, ext = os.path.splitext(target_name(os.path.basename(path)))
     dest = os.path.join(folder, stem + ext)
@@ -1087,7 +1145,7 @@ def save_direct(ext, size, pieces, late=False):
     BEFORE the first piece: a failure there leaves the picture in the camera. If only the final write fails,
     the bytes go to the temp folder and the error names that path. Never overwrites. Returns the path."""
     ext = ext if re.fullmatch(r"\.[A-Za-z0-9]{1,4}", ext or "") else ".BIN"
-    folder = captures_dir()
+    folder = astro_folder() or captures_dir()
     try:
         os.makedirs(folder, exist_ok=True)
         free = shutil.disk_usage(folder).free
@@ -2345,6 +2403,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(connections())
             if u.path == "/api/savecfg":
                 return self._send(public_save_cfg())
+            if u.path == "/api/astro":
+                return self._send(astro_status())
             if u.path == "/api/deflicker":
                 return self._send({**deflicker_state, "frames": len(series_frames)})
             if u.path == "/api/position":
@@ -2625,6 +2685,8 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if path == "/api/savecfg":
             return {"cfg": set_save_cfg(b)}
+        if path == "/api/astro":
+            return {"astro": astro_action(b)}
         if path == "/api/deflicker":
             start_deflicker(b.get("window", 15), b.get("fps", 25), bool(b.get("movie", True)))
             return {"deflicker": dict(deflicker_state)}
