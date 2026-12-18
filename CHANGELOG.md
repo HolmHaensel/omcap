@@ -11,6 +11,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 - INDI server `em1-capture-indi`: KStars/Ekos uses the E-M1 as a CCD camera through the running app (idea from n0p/om-tether, MIT). 🟡
 - Camera clock: `POST /api/clock` sets the camera to the computer's time (Wi-Fi `set_utctimediff` as in joergmlpts/olympus-wifi, MIT; USB PTP DateTime). 🟡
 - GPS: the browser's position goes into the copies saved on the computer (XMP in JPG, `.xmp` next to ORF); the camera is not changed (REQ-F67 variant B). 🟡
+- Map in the picture info: shows where a geotagged copy was shot (Leaflet 1.9.4, BSD-2, bundled; OpenStreetMap tiles load only after a click). GPS is now also written as EXIF GPS beside XMP, without moving existing EXIF data. 🟡
 - Camera simulator `em1-capture-sim`: all 23 Wi-Fi commands of the E-M1, card, RTP live view; used by new end-to-end tests. 🟡
 - Time lapse deflicker: "Deflicker + movie" after a series evens out brightness jumps and writes an MP4 (method of struffel/simple-deflicker, MIT; needs numpy, imageio, ffmpeg). 🟡
 - Astro sessions: frames sorted into lights/darks/flats/biases, stacked with Siril or DeepSkyStacker (`/api/astro`, MCP `astro_session`); Coach workflows `aurora_session` and `night_series`. 🟡

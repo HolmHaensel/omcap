@@ -142,6 +142,7 @@ Camera test reports, bug reports, ideas, translations and code are welcome. See
 
 - **Camera clock over Wi-Fi:** `Camera.set_clock` sends `set_utctimediff` in playback mode as [joergmlpts/olympus-wifi](https://github.com/joergmlpts/olympus-wifi) (MIT licence) does.
 - **Time lapse deflicker:** `omcap/deflicker.py` follows the method of [struffel/simple-deflicker](https://github.com/struffel/simple-deflicker) (MIT licence), written anew in Python.
+- **Map:** [Leaflet](https://leafletjs.com) 1.9.4 is bundled unchanged in `omcap/web/vendor/leaflet/` (BSD-2-Clause, licence file alongside). Map tiles © OpenStreetMap contributors, loaded only on click.
 - **INDI server:** the protocol handling in `omcap/indi.py` follows the idea of `indi.py` from [n0p/om-tether](https://github.com/n0p/om-tether) (MIT licence), written anew.
 
 ## License

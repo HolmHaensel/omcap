@@ -2390,6 +2390,12 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/":
                 with open(os.path.join(ROOT, "web", "index.html"), "rb") as f:
                     return self._send(f.read(), "text/html; charset=utf-8")
+            if u.path in ("/vendor/leaflet/leaflet.js", "/vendor/leaflet/leaflet.css"):  # map in the picture info (BSD-2)
+                with open(os.path.join(ROOT, "web", u.path.lstrip("/")), "rb") as f:
+                    return self._send(f.read(), "text/javascript; charset=utf-8" if u.path.endswith(".js")
+                                      else "text/css; charset=utf-8")
+            if u.path == "/api/gps":  # GPS position written into a saved copy (REQ-F40/F67), or null
+                return self._send({"gps": geotag.read_position(capture_path(q["name"]))})
             if u.path == "/api/app":
                 # Lets a second start recognise that this app already runs on the port.
                 return self._send({"app": APP_ID, "version": __version__,

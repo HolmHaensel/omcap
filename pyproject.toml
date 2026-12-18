@@ -38,4 +38,4 @@ em1-capture-sim = "omcap.sim_wifi:main"
 packages = ["omcap"]
 
 [tool.setuptools.package-data]
-omcap = ["web/*.html", "data/*.xml", "data/*.json", "data/*.jpg"]
+omcap = ["web/*.html", "web/vendor/leaflet/*", "data/*.xml", "data/*.json", "data/*.jpg"]
