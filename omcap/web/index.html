@@ -656,6 +656,8 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <label><span data-i18n="prog.frame">Frame</span> <input type="number" id="ivCount" min="1" max="999" value="10"></label>
       <label><span data-i18n="prog.interval">Interval Time</span> <input type="number" id="ivSec" min="5" value="10"> s</label>
       <button class="w" id="ivStart" data-i18n="prog.start">Start</button>
+      <button id="ivDefl" data-i18n="prog.deflicker" title="Evens out brightness jumps of the last series on the computer and makes an MP4" data-i18n-title="prog.deflickerTitle">Deflicker + movie</button>
+      <span id="ivDeflInfo" class="mut"></span>
     </div>
     <div class="row" id="rowBr" hidden>
       <span>AE BKT</span>
@@ -1210,6 +1212,11 @@ const I18N={en:{
   "msg.stopped": "{name} stopped",
   "msg.lcPrepared": "LIVECOMP prepared",
   "msg.tlStarted": "Time lapse shooting started",
+  "prog.deflicker": "Deflicker + movie",
+  "prog.deflickerTitle": "Evens out brightness jumps of the last series on the computer and makes an MP4",
+  "msg.deflStarted": "Deflicker started",
+  "defl.progress": "Deflicker {pct} %",
+  "defl.done": "Saved: {name}",
   "msg.bktStarted": "AE BKT started",
   "msg.afArea": "AF Area: {e}",
   "panel.shutter": "Shutter button",
@@ -5224,6 +5231,15 @@ $('#half').onclick=async()=>{
 };
 $('#reset').onclick=()=>act(tr('msg.reset'),'/api/mode',{mode:'rec'});
 $('#ivStart').onclick=()=>act(tr('msg.tlStarted'),'/api/interval',{count:+$('#ivCount').value,seconds:+$('#ivSec').value});
+// Deflicker of the last time lapse series (frames copied to the computer), method of struffel/simple-deflicker (MIT)
+async function deflPoll(){
+  try{const d=await api('/api/deflicker'); const i=$('#ivDeflInfo');
+    if(d.running){i.textContent=tr('defl.progress',{pct:Math.round(100*d.done/Math.max(1,d.total))}); setTimeout(deflPoll,1500); return}
+    i.textContent=d.error?d.error:(d.folder?tr('defl.done',{name:(d.movie||d.folder).split(/[\\/]/).pop()}):'');
+    if(d.error) msg(d.error,true)}
+  catch(e){msg(e.message,true)}
+}
+$('#ivDefl').onclick=async()=>{try{await api('/api/deflicker',{window:15,fps:25,movie:true}); msg(tr('msg.deflStarted')); deflPoll()}catch(e){msg(e.message,true)}};
 $('#brStart').onclick=()=>act(tr('msg.bktStarted'),'/api/bracket',{frames:+$('#brFrames').value,step:+$('#brStep').value});
 $('#jobStop').onclick=()=>act(tr('msg.stopping'),'/api/job/stop',{});
 $('#takePrep').onclick=()=>act(tr('msg.lcPrepared'),'/api/take',{action:'prepare'});

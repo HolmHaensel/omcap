@@ -12,6 +12,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 - Camera clock: `POST /api/clock` sets the camera to the computer's time (Wi-Fi `set_utctimediff` as in joergmlpts/olympus-wifi, MIT; USB PTP DateTime). 🟡
 - GPS: the browser's position goes into the copies saved on the computer (XMP in JPG, `.xmp` next to ORF); the camera is not changed (REQ-F67 variant B). 🟡
 - Camera simulator `em1-capture-sim`: all 23 Wi-Fi commands of the E-M1, card, RTP live view; used by new end-to-end tests. 🟡
+- Time lapse deflicker: "Deflicker + movie" after a series evens out brightness jumps and writes an MP4 (method of struffel/simple-deflicker, MIT; needs numpy, imageio, ffmpeg). 🟡
 - Coach: `last_picture` returns `local_file` (the copy on the computer); `critique_last_shot` uses photographi-mcp's `analyze_photo` on it when that server is installed (docs/mcp.md). 🟡
 
 ## 0.11.0 – 2026-12-16

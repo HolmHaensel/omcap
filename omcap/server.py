@@ -981,6 +981,46 @@ def target_name(name, now=None):
 
 
 position = geotag.Position()  # REQ-F67 variant B: browser position for the saved copies
+series_frames = []  # JPGs saved on the computer during the last time lapse series (for the deflicker)
+deflicker_state = {"running": False, "done": 0, "total": 0, "error": None, "folder": None, "movie": None}
+
+
+def note_series_frame(dest):
+    if job["running"] and job["name"] == "Intervall" and dest.lower().endswith((".jpg", ".jpeg")):
+        series_frames.append(dest)
+
+
+def start_deflicker(window=15, fps=25, movie=True):
+    """Deflicker the last time lapse series' JPGs into captures/timelapse_<time>/ and make an MP4 (if ffmpeg)."""
+    from . import deflicker as dfl
+    if deflicker_state["running"]:
+        raise CameraError("Deflicker is already running")
+    if job["running"]:
+        raise CameraError("Wait until the time lapse series has ended")
+    frames = [p for p in series_frames if os.path.isfile(p)]
+    if len(frames) < 2:
+        raise ValueError("No time lapse series on the computer: switch on Copy to computer before the series")
+    window, fps = int(window), int(fps)
+    if not 1 <= window <= 99 or not 1 <= fps <= 60:
+        raise ValueError("Window 1 to 99 frames, 1 to 60 fps")
+    folder = os.path.join(captures_dir(), time.strftime("timelapse_%Y%m%d_%H%M%S"))
+    deflicker_state.update(running=True, done=0, total=2 * len(frames), error=None, folder=folder, movie=None)
+
+    def run():
+        try:
+            dfl.deflicker(frames, folder, window, progress=lambda d, t: deflicker_state.update(done=d, total=t))
+            if movie:
+                try:
+                    deflicker_state["movie"] = dfl.make_movie(folder, folder + ".mp4", fps)
+                except RuntimeError as e:
+                    deflicker_state["error"] = str(e)
+        except (ImportError, OSError, ValueError) as e:
+            deflicker_state["error"] = ("numpy and imageio are needed: pip install numpy imageio"
+                                        if isinstance(e, ImportError) else str(e))
+        finally:
+            deflicker_state["running"] = False
+
+    threading.Thread(target=run, daemon=True).start()
 
 
 def geotag_saved(dest):
@@ -1009,6 +1049,7 @@ def save_capture(path, size=None):
     cam.fetch_file(path, dest + ".part")
     os.replace(dest + ".part", dest)
     geotag_saved(dest)
+    note_series_frame(dest)
     if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg") or state["latest"] is None or \
@@ -1096,6 +1137,7 @@ def save_direct(ext, size, pieces, late=False):
         if not ok and os.path.exists(tmp) and got < size:
             os.remove(tmp)  # the camera still has the file: nothing worth keeping
     geotag_saved(dest)
+    note_series_frame(dest)
     if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg"):
@@ -1184,6 +1226,7 @@ def start_interval(count, seconds):
             if i + 1 < count:
                 stop_job.wait(max(0, seconds - (time.monotonic() - begin)))
 
+    series_frames.clear()
     run_job("Intervall", count, work)
 
 
@@ -2302,6 +2345,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(connections())
             if u.path == "/api/savecfg":
                 return self._send(public_save_cfg())
+            if u.path == "/api/deflicker":
+                return self._send({**deflicker_state, "frames": len(series_frames)})
             if u.path == "/api/position":
                 return self._send(position.public())
             if u.path == "/api/local":
@@ -2580,6 +2625,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if path == "/api/savecfg":
             return {"cfg": set_save_cfg(b)}
+        if path == "/api/deflicker":
+            start_deflicker(b.get("window", 15), b.get("fps", 25), bool(b.get("movie", True)))
+            return {"deflicker": dict(deflicker_state)}
         if path == "/api/position":
             # REQ-F67 variant B: {"enabled": bool} and/or {"lat", "lon", "alt", "accuracy"} from the page
             if "enabled" in b:

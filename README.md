@@ -127,6 +127,7 @@ Wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discuss
 - **KStars/Ekos:** start `em1-capture --allow-write`, then `em1-capture-indi` and add the INDI device "E-M1 Capture" at `localhost:7624`. Ekos then takes pictures and gets the JPEG. With Shutter speed BULB or LIVE TIME (mode M) the exposure lasts as long as Ekos asks; otherwise the camera's own shutter speed counts. Not tested on a real camera yet.
 - **Camera clock:** `POST /api/clock` sets the camera clock to the computer's time (Wi-Fi: `set_utctimediff`, USB: PTP DateTime). Writes to the camera, so only with `--allow-write`. Not tested on a real camera yet.
 - **GPS in your photos:** in the Save panel, "Write my GPS position into saved photos" uses the browser's location and writes it into the copies on the computer (JPG: XMP inside, ORF: `NAME.xmp` next to it). The camera is not changed. Browsers give the location only on `localhost` or https, so not on a phone over `--lan`.
+- **Time lapse deflicker:** after a Time lapse series with "Copy to computer", "Deflicker + movie" evens out brightness jumps (method of struffel/simple-deflicker) and writes `timelapse_<time>/` plus an MP4 (needs `numpy`, `imageio` and ffmpeg). Also as `python3 -m omcap.deflicker IN OUT --movie out.mp4`.
 - **No camera at hand:** `em1-capture-sim` starts a simulated E-M1 (Wi-Fi commands, card, live view). Then `em1-capture --host 127.0.0.1:8090 --allow-write`.
 
 ## Contributing
@@ -140,6 +141,7 @@ Camera test reports, bug reports, ideas, translations and code are welcome. See
 - **Battery smoothing:** the median, moving-average and hysteresis steps in `omcap/battery.py` follow `main_batt.c` from [atx/fenykl](https://github.com/atx/fenykl) (MIT licence), re-written in Python.
 
 - **Camera clock over Wi-Fi:** `Camera.set_clock` sends `set_utctimediff` in playback mode as [joergmlpts/olympus-wifi](https://github.com/joergmlpts/olympus-wifi) (MIT licence) does.
+- **Time lapse deflicker:** `omcap/deflicker.py` follows the method of [struffel/simple-deflicker](https://github.com/struffel/simple-deflicker) (MIT licence), written anew in Python.
 - **INDI server:** the protocol handling in `omcap/indi.py` follows the idea of `indi.py` from [n0p/om-tether](https://github.com/n0p/om-tether) (MIT licence), written anew.
 
 ## License
