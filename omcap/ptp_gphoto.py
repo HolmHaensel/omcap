@@ -443,10 +443,12 @@ class Camera:
         cam.reset()
         if cam.prop_value(ptp.DPC_CONTROL_MODE, 4) != 1 and not cam.pc_mode(True):
             raise ptp.PtpError("camera did not switch to computer control")
-        if self.polling:
+        if getattr(self, "_poll_codes", None):  # also after the failures that stopped the polls
             cam.set_poll_list(self._poll_codes)
-        if self.light_polling:
-            cam.set_light_list(self._light_codes)
+            self.polling = True
+            if getattr(self, "_light_codes", None):
+                cam.set_light_list(self._light_codes)
+                self.light_polling = True
 
     @_wrap
     def light_props(self):

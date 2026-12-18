@@ -604,6 +604,7 @@ class PtpCamera:
         """Free a wedged pipe (USB Device Reset) and open the session again; PC control and the poll lists are
         the caller's to check."""
         self.t.reset()
+        self.tid = 0
         self.open()
 
     def close(self):

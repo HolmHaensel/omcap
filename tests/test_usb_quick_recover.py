@@ -64,6 +64,13 @@ class Backend(unittest.TestCase):
         self.assertEqual(fake.pc, [])  # PC control kept: not written again
         self.assertTrue(fake.poll_list and fake.light_list)
 
+    def test_recover_turns_polls_back_on(self):
+        fake = RecoverFake()
+        c = self.make(fake)
+        c.polling = c.light_polling = False  # stopped by the failures before the reset
+        c.recover()
+        self.assertTrue(c.polling and c.light_polling and fake.poll_list and fake.light_list)
+
     def test_recover_turns_pc_control_back_on(self):
         fake = RecoverFake(control=2)
         self.make(fake).recover()

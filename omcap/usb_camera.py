@@ -883,7 +883,7 @@ class UsbCamera:
 
     def quick_recover(self):
         """USB Device Reset instead of a rebuilt session (own PTP layer only). True when the camera answers again."""
-        if not hasattr(self._c, "recover") or self.hold or self.stage or self.shooting:
+        if not hasattr(self._c, "recover") or self.gone or self.hold or self.stage or self.shooting:
             return False
         t0 = time.monotonic()
         try:
@@ -891,6 +891,8 @@ class UsbCamera:
         except CameraError as e:
             print("USB: quick recovery failed (%s), rebuilding the session" % e, flush=True)
             return False
+        self._poll_failed = self._light_failed = 0
+        self.af_light = self.light_values = None
         print("USB: quick recovery (device reset) %.1f s" % (time.monotonic() - t0), flush=True)
         return True
 
