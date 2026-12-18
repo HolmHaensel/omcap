@@ -95,7 +95,7 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8765, help="port of E-M1 Capture")
     a = ap.parse_args(argv)
     if sys.platform != "win32":
-        sys.exit("Windows only. On macOS use macos/webcam (Camera Extension) or OBS.")
+        sys.exit("Windows only. On macOS use the OBS webcam (docs/setup.md).")
     import io
     from PIL import Image
 
