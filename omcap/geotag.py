@@ -237,7 +237,7 @@ def _pack_ifd(entries, base, bo):
 def add_exif_gps(data, pos, when=None):
     """JPEG with a GPS IFD in its EXIF. Nothing in the EXIF block moves (the maker note stays valid): a copy of
     IFD0 with the GPS pointer and the GPS IFD are appended at the end of the block. Unchanged if the picture has
-    no EXIF, already has GPS, or the block would grow past 64 KB."""
+    no EXIF, already has a GPS position (an empty GPS IFD as the E-M1 writes it is replaced), or the block would grow past 64 KB."""
     when = time.time() if when is None else when
     for marker, start, end in _segments(data):
         if marker != 0xE1 or data[start + 4:start + 10] != EXIF_HEADER:
@@ -250,9 +250,20 @@ def add_exif_gps(data, pos, when=None):
         n = struct.unpack(bo + "H", tiff[ifd0:ifd0 + 2])[0]
         raw_entries = [tiff[ifd0 + 2 + 12 * i:ifd0 + 14 + 12 * i] for i in range(n)]
         tags = [struct.unpack(bo + "H", e[:2])[0] for e in raw_entries]
-        if TAG_GPS in tags:
-            return data
         next_ifd = tiff[ifd0 + 2 + 12 * n:ifd0 + 6 + 12 * n]
+        if TAG_GPS in tags:
+            # The E-M1 writes an empty GPS IFD (version only): treat it as missing and point to a new one.
+            i = tags.index(TAG_GPS)
+            at = struct.unpack(bo + "I", raw_entries[i][8:12])[0]
+            try:
+                cnt = struct.unpack(bo + "H", tiff[at:at + 2])[0]
+                have = {struct.unpack(bo + "H", tiff[at + 2 + 12 * k:at + 4 + 12 * k])[0] for k in range(cnt)}
+            except struct.error:
+                have = set()
+            if 0x0002 in have:
+                return data
+            del raw_entries[i], tags[i]
+            n -= 1
         new0 = len(tiff) + (len(tiff) % 2)
         gps_at = new0 + 2 + 12 * (n + 1) + 4
         entry = struct.pack(bo + "HHII", TAG_GPS, 4, 1, gps_at)

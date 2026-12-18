@@ -119,6 +119,31 @@ class ExifGps(unittest.TestCase):
             self.assertAlmostEqual(d / dd + m / md / 60 + s / sd / 3600, POS["lat"], places=5)
             self.assertIs(geotag.add_exif_gps(out, POS), out)  # GPS already there
 
+    def test_empty_camera_gps_ifd_is_replaced(self):
+        """The E-M1 writes a GPS IFD with only GPSVersionID: it gets a real one, old data stays in place."""
+        import struct
+        for bo in ("<", ">"):
+            make = b"OLYMPUS\x00"
+            ifd0 = 8
+            gps0 = ifd0 + 2 + 12 * 2 + 4
+            make_at = gps0 + 2 + 12 + 4
+            tiff = (b"II*\x00" if bo == "<" else b"MM\x00*") + struct.pack(bo + "I", ifd0)
+            tiff += struct.pack(bo + "H", 2) + struct.pack(bo + "HHII", 0x010F, 2, len(make), make_at)
+            tiff += struct.pack(bo + "HHII", 0x8825, 4, 1, gps0) + struct.pack(bo + "I", 0)
+            tiff += struct.pack(bo + "H", 1) + struct.pack(bo + "HHI", 0, 1, 4) + bytes([2, 3, 0, 0])
+            tiff += struct.pack(bo + "I", 0) + make
+            payload = b"Exif\x00\x00" + tiff
+            data = b"\xff\xd8\xff\xe1" + struct.pack(">H", len(payload) + 2) + payload + b"\xff\xd9"
+            out = geotag.add_exif_gps(data, POS, when=0)
+            t, _, ents = self._read(out)
+            self.assertEqual(sorted(ents), [0x010F, 0x8825])
+            self.assertEqual(t[8:len(tiff)], tiff[8:])
+            g = ents[0x8825]
+            self.assertNotEqual(g, gps0)
+            n = struct.unpack(bo + "H", t[g:g + 2])[0]
+            self.assertGreater(n, 5)
+            self.assertIs(geotag.add_exif_gps(out, POS), out)
+
     def test_no_exif_unchanged(self):
         with open(FRAME, "rb") as f:
             data = f.read()
