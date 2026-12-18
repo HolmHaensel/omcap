@@ -365,6 +365,7 @@ class Camera:
         self._types = {}  # property code -> PTP data type, for get_prop_value
         self._polled = {}  # property code -> descriptor from the last 0x9486 poll (fresher than 0x1014)
         self.polling = False  # the camera took the poll list: poll_props() follows camera-side changes
+        self.light_polling = False  # the camera took the light list: light_props() works (0x948B/0x948A)
         self._index = CardIndex(Camera.index_cache)
 
     @_wrap
@@ -392,6 +393,7 @@ class Camera:
                 raise ptp.PtpError("camera did not switch to computer control")
             lap("PC control")
             self.polling = self._start_poll(cam, info)
+            self.light_polling = self.polling and self._start_light(cam, info)
             lap("poll list")
             print("USB connect: " + ", ".join("%s %.1f s" % st for st in steps)
                   + " (camera answer %.1f s)" % cam.pc_answer_s, flush=True)
@@ -406,6 +408,7 @@ class Camera:
             if ptp.OP_CHANGED_PROPS in info["operations"] and ptp.OP_SET_POLL_LIST in info["operations"] else []
         if not codes:
             return False
+        self._poll_codes = codes
         try:
             # not gated by --allow-write: 0x9489 only chooses what 0x9486 reports, no camera setting changes
             cam.set_poll_list(codes)
@@ -415,6 +418,43 @@ class Camera:
             self._polled = {}
             return False
         return ptp.DPC_MODE in self._polled
+
+    def _start_light(self, cam, info):
+        """Set the 0x948A light list and read it once; False (only the heavy poll runs) if the camera lacks or refuses it."""
+        codes = [c for c in ptp.LIGHT_CODES if c in info["properties"]] \
+            if ptp.OP_LIGHT_PROPS in info["operations"] and ptp.OP_SET_LIGHT_LIST in info["operations"] else []
+        if not codes:
+            return False
+        self._light_codes = codes
+        try:
+            # not gated by --allow-write: 0x948B only chooses what 0x948A reports, no camera setting changes
+            cam.set_light_list(codes)
+            cam.light_props()
+        except (ptp.PtpError, struct.error, IndexError, KeyError, ValueError) as e:
+            print("USB: no light poll (%s), only the change poll runs" % e, flush=True)
+            return False
+        return True
+
+    @_wrap
+    def recover(self):
+        """Quick recovery of a stuck session without a rebuild (not a gphoto2 method): USB Device Reset, session
+        open again, PC control back on if the reset dropped it, poll lists sent again. Raises on failure."""
+        cam = self._cam()
+        cam.reset()
+        if cam.prop_value(ptp.DPC_CONTROL_MODE, 4) != 1 and not cam.pc_mode(True):
+            raise ptp.PtpError("camera did not switch to computer control")
+        if getattr(self, "_poll_codes", None):  # also after the failures that stopped the polls
+            cam.set_poll_list(self._poll_codes)
+            self.polling = True
+            if getattr(self, "_light_codes", None):
+                cam.set_light_list(self._light_codes)
+                self.light_polling = True
+
+    @_wrap
+    def light_props(self):
+        """Current descriptors of the light list (0x948A, not a gphoto2 method). Kept apart from _polled on purpose:
+        reads like d05d/d05e after AF must keep asking the camera (0x1014) while the light poll pauses."""
+        return self._cam().light_props()
 
     @_wrap
     def poll_props(self):

@@ -5,6 +5,8 @@ Short version: [CHANGELOG.md](../CHANGELOG.md).
 
 ## Unreleased
 
+- USB quick recovery: Device Reset 0x66 + OpenSession, PC control and poll lists checked, before the full rebuild (REQ-F30). Camera-tested 2026-12-18, body 2, USB, live view running: 3 resets 0.62–0.72 s each, live view and both polls go on (fps 15 → 30 after the reset, cause open); full rebuild for comparison 2.64 s. Not tested: a real wedged pipe.
+- USB light poll 0x948B/0x948A every 0.1 s next to the 0.6 s change poll (REQ-F30). Camera-tested 2026-12-18, body 2, USB: ~8 polls/s, median ~8 ms; AF state follows half presses (d084 7 → 1 → 2 → 7, d05c 1 with frame); A/B with 14 half presses each: live view fps the same with and without the light poll. Not tested: AF failure, other AF modes, the other 11 light codes; Wi-Fi has no equivalent.
 - Fix: USB Live View Boost value names: 1 = Off, 2 = On1, 3 = On2 (Off and On1 were swapped, REQ-F24). Seen 2026-12-14 on body 2 on D0E7 (M row) in the manufacturer software; P/A/S row `d0ea` camera-tested in the app 2026-12-14 (body 2, USB, A, 14-42 mm, exposure comp -3: live view median luma 149 with On1, 25 with Off); On2 not re-tested.
 - Tests: browser tests of the page in Chromium at 1280 and 390 px against a simulated server (`tests/ui`, own CI workflow, no camera); found that the Star AF checkbox covers Stop live view at 390 px (REQ-Q08).
 - Fix: at 390 px a tap on "Stop live view" no longer turns Star AF on instead (the hidden checkbox stays inside its button, REQ-F24).

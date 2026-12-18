@@ -52,6 +52,12 @@ DPC_MODE = 0xD006  # shooting mode (mode dial)
 # DevicePropDescs back to back) - also after a mode dial turn, which 0x1014 only shows in a new session.
 # OM Capture polls it every 0.6 s (~26 ms each). Without 0x9489 the E-M1 returns only d052.
 OP_SET_POLL_LIST, OP_CHANGED_PROPS = 0x9489, 0x9486
+# Light poll (traced from OM Capture, same round): 0x948B chooses a second, short list (same body as 0x9489),
+# 0x948A returns its descriptors. OM Capture polls it every 0.1 s next to the heavy poll. Probe on body 2
+# (tools/poll_light_probe.py, 2026-12-18): 17 codes, ~5-7 ms and 310 bytes per call, each change in the next call.
+OP_SET_LIGHT_LIST, OP_LIGHT_PROPS = 0x948B, 0x948A
+LIGHT_CODES = (0xD057, 0xD05C, 0xD05D, 0xD05E, 0xD074, 0xD075, 0xD085, 0xD0D0, 0xD0D1, 0xD0D2, 0xD0D3, 0xD0ED,
+               0xD0E1, 0xD083, 0xD084, 0xD079, 0xD064)  # order as OM Capture sends it
 
 # Zoom frame AF / Zoom AF (the camera's own magnified live view, E-M1 manual p.56), from OM Capture traces
 # and confirmed on the camera 2026-11-16 (out/research/loupe_protocol.md): d0cf = ratio, 0x9483 = point
@@ -281,6 +287,7 @@ def _libusb():
     lib.libusb_interrupt_transfer.argtypes = lib.libusb_bulk_transfer.argtypes
     lib.libusb_control_transfer.argtypes = [vp, cu8, cu8, cu16, cu16, vp, cu16, ctypes.c_uint]
     lib.libusb_close.argtypes = [vp]
+    lib.libusb_clear_halt.argtypes = [vp, ctypes.c_ubyte]
     lib.libusb_exit.argtypes = [vp]
     lib.libusb_alloc_transfer.restype = ctypes.POINTER(_Transfer)
     lib.libusb_alloc_transfer.argtypes = [cint]
@@ -393,6 +400,18 @@ class UsbTransport:
         if r != 0 and not (r == -7 and got.value > 0):  # a timeout after some bytes: keep them
             raise PtpError("USB read failed (%d)" % r, code=r)
         return ctypes.string_at(self._buf, got.value)
+
+    def reset(self):
+        """PTP class request Device Reset (0x66) and clear halt on the bulk pipes: frees a wedged pipe without
+        closing the USB handle (INDIGO's recovery for OM-1). The camera closes the PTP session; reopen it."""
+        if not self.h:
+            raise PtpError("USB: no handle")
+        r = self.lib.libusb_control_transfer(self.h, 0x21, 0x66, 0, 0, None, 0, 2000)
+        for ep in (self.ep_in, self.ep_out):
+            if ep is not None:
+                self.lib.libusb_clear_halt(self.h, ep)
+        if r < 0:
+            raise PtpError("USB device reset failed (%d)" % r, code=r)
 
     def read_event(self, timeout=10):
         """Next event (code, params) or None after `timeout` ms."""
@@ -581,6 +600,13 @@ class PtpCamera:
             if e.code != RC_SESSION_OPEN:
                 raise
 
+    def reset(self):
+        """Free a wedged pipe (USB Device Reset) and open the session again; PC control and the poll lists are
+        the caller's to check."""
+        self.t.reset()
+        self.tid = 0
+        self.open()
+
     def close(self):
         try:
             self.transact(OP_CLOSE)
@@ -638,6 +664,14 @@ class PtpCamera:
     def changed_props(self):
         """0x9486: current descriptors of the poll list, {code: descriptor}."""
         return parse_prop_descs(self.transact(OP_CHANGED_PROPS, want_data=True)[0] or b"\0\0\0\0")
+
+    def set_light_list(self, codes=LIGHT_CODES):
+        """0x948B: the properties the light poll 0x948A reports (sends a list, changes no setting)."""
+        self.transact(OP_SET_LIGHT_LIST, data=struct.pack("<I%dH" % len(codes), len(codes), *codes))
+
+    def light_props(self):
+        """0x948A: current descriptors of the light list, {code: descriptor}."""
+        return parse_prop_descs(self.transact(OP_LIGHT_PROPS, want_data=True)[0] or b"\0\0\0\0")
 
     def pc_mode(self, on=True, wait=5.0):
         """Camera control mode d052: 1 = PC control (needed for live view and shooting), 2 = camera.
