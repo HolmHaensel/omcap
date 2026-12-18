@@ -26,6 +26,7 @@ from .mcp_server import DEFAULT_URL, LONG_SHUTTER, ApiError, HttpClient
 DEFAULT_PORT = 7624
 DEVICE = "E-M1 Capture"
 MAX_BLOB = 64 << 20
+NR_BASE, NR_MAX = 8.0, 60.0  # s: as WIFI_NR_BASE / WIFI_NR_MAX in omcap/server.py
 
 
 def _esc(text):
@@ -85,42 +86,54 @@ class AppCamera:
         return [e.get("path") for e in imgs or () if str(e.get("path", "")).lower().endswith((".jpg", ".jpeg"))]
 
     def shoot(self, seconds, abort):
-        """Take one picture; BULB/LIVE TIME expose for `seconds`. Returns the JPEG bytes."""
+        """Take one picture; BULB/LIVE TIME (mode M only) expose for `seconds`. Returns the JPEG bytes."""
         status = self.client.get_json("/api/status") or {}
         usb = status.get("type") == "usb"
-        shutter = str((self._props().get("shutspeedvalue") or {}).get("value"))
+        props = self._props()
+        mode = str((props.get("takemode") or {}).get("value"))
+        shutter = str((props.get("shutspeedvalue") or {}).get("value"))
+        long_exp = mode == "M" and shutter in LONG_SHUTTER  # outside M the value is the last M one, not in use
         before = None if usb else self._jpgs()
-        before_last = (self.client.get_json("/api/lastshot") or {}).get("path") if usb else None
-        if shutter in ("livebulb", "livetime"):
+        last = (self.client.get_json("/api/lastshot") or {}) if usb else {}
+        before_last, before_fast = last.get("path"), last.get("fast")
+        wait = 6.0
+        if long_exp and shutter == "livecomp":
+            raise ApiError("LIVECOMP is not supported over INDI: use BULB or LIVE TIME")
+        if long_exp:
             self.client.post_json("/api/take", {"action": "start"}, timeout=30.0)
             end = time.monotonic() + seconds
             while time.monotonic() < end and not abort.is_set():
                 abort.wait(min(0.2, max(0.0, end - time.monotonic())))
             self.client.post_json("/api/take", {"action": "stop"}, timeout=120.0 + seconds)
-        elif shutter in LONG_SHUTTER:
-            raise ApiError("LIVECOMP is not supported over INDI: use BULB or LIVE TIME")
+            # noise reduction after the exposure (same budget as the app's Wi-Fi watchdog)
+            wait = NR_BASE + min(seconds * 1.2, NR_MAX)
         else:
             self.client.post_json("/api/shoot", {}, timeout=120.0)
         if abort.is_set():
             raise ApiError("Aborted")
-        return self._new_jpeg(usb, before, before_last)
+        return self._new_jpeg(usb, before, before_last, before_fast, wait)
 
-    def _new_jpeg(self, usb, before, before_last):
-        for attempt in range(6):
+    def _new_jpeg(self, usb, before, before_last, before_fast=None, wait=6.0):
+        end = time.monotonic() + wait
+        while True:
             if usb:
-                last = (self.client.get_json("/api/lastshot") or {}).get("path")
-                if last and last != before_last and last.lower().endswith((".jpg", ".jpeg")):
-                    return self._full(last)
-                try:  # no card or not known yet: the JPEG from memory
-                    _, data, _ = self.client.get_bytes("/api/lastfast", max_bytes=MAX_BLOB)
-                    if data:
-                        return data
-                except ApiError:
-                    pass
+                last = self.client.get_json("/api/lastshot") or {}
+                path = last.get("path")
+                if path and path != before_last and path.lower().endswith((".jpg", ".jpeg")):
+                    return self._full(path)
+                if last.get("fast") and last.get("fast") != before_fast:  # the JPEG of this shot from memory
+                    try:
+                        _, data, _ = self.client.get_bytes("/api/lastfast", max_bytes=MAX_BLOB)
+                        if data:
+                            return data
+                    except ApiError:
+                        pass
             else:
                 new = [p for p in self._jpgs() or () if before is None or p not in before]
                 if new:
                     return self._full(new[0])
+            if time.monotonic() >= end:
+                break
             time.sleep(1.0)
         raise ApiError("No new JPEG after the shot (set Record mode to JPEG or RAW+JPEG)")
 
