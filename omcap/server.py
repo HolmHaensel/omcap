@@ -1697,6 +1697,56 @@ def ai_status():
     return _ai_module().status(_ai_model_dirs())
 
 
+# Time-lapse MP4 with deflicker (REQ-F77): never touches the camera, writes only to TL_OUT.
+TL_OUT = os.path.join(os.getcwd(), "out", "timelapse")
+_tl_job = None
+
+
+def _tl_module():
+    try:
+        from . import timelapse
+        return timelapse
+    except ImportError as e:
+        raise ValueError("Time-lapse export needs numpy and Pillow (install with: pip install '.[ai]')") from e
+
+
+def timelapse_status():
+    tl = _tl_module()
+    st = _tl_job.status() if _tl_job else {"running": False, "stage": None, "done": 0, "total": 0,
+                                           "result": None, "error": None}
+    res = st.get("result")
+    if res:
+        st["result"] = {**res, "path": None, "name": os.path.basename(res["path"])}
+    return {**st, "ffmpeg": bool(tl.ffmpeg_path()), "sizes": list(tl.SIZES), "fps": list(tl.FPS_CHOICES)}
+
+
+def timelapse_start(b):
+    global _tl_job
+    tl = _tl_module()
+    names = b.get("names")
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise ValueError("names must be a list of files in the save folder")
+    frames = [capture_path(n) for n in names]
+    if b.get("sort", True):
+        frames.sort(key=lambda p: os.path.basename(p))
+    out = os.path.basename(b.get("out_name") or "") or time.strftime("timelapse-%Y%m%d-%H%M%S.mp4")
+    if not out.lower().endswith(".mp4"):
+        out += ".mp4"
+    if _tl_job is None:
+        _tl_job = tl.Job()
+    _tl_job.start(frames, os.path.join(TL_OUT, out), fps=int(b.get("fps", 25)),
+                  size=str(b.get("size", "1080p")).lower(), deflicker=bool(b.get("deflicker", True)),
+                  window=int(b.get("window", tl.DEFAULT_WINDOW)))
+    return timelapse_status()
+
+
+def timelapse_out_path(name):
+    p = os.path.join(TL_OUT, os.path.basename(name))
+    if not os.path.isfile(p) or not p.lower().endswith(".mp4"):
+        raise KeyError("File not found: %s" % name)
+    return p
+
+
 def _decode_inline_rgb(image_b64):
     if not isinstance(image_b64, str) or not image_b64 or len(image_b64) > 12 * 1024 * 1024:
         raise ValueError("Inline image missing or too large (max 12 MB)")
@@ -2288,6 +2338,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(public_save_cfg())
             if u.path == "/api/local":
                 return self._send(local_files())
+            if u.path == "/api/timelapse/status":
+                return self._send(timelapse_status())
+            if u.path.startswith("/out-timelapse/"):
+                p = timelapse_out_path(urllib.parse.unquote(u.path[len("/out-timelapse/"):]))
+                with open(p, "rb") as f:
+                    return self._send(f.read(), "video/mp4")
             if u.path == "/api/ai/status":
                 return self._send(ai_status())
             if u.path == "/api/ai/models":
@@ -2597,6 +2653,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("ids must be a list of model ids")
             ai_models.start(ids, AI_MODELS, _ai_model_dirs())
             return {"models": ai_models.listing(_ai_model_dirs())}
+        if path == "/api/timelapse":
+            return timelapse_start(b)
+        if path == "/api/timelapse/cancel":
+            if _tl_job:
+                _tl_job.cancel()
+            return timelapse_status()
         if path == "/api/ai/models/cancel":
             ai_models.cancel()
             return {"models": ai_models.listing(_ai_model_dirs())}

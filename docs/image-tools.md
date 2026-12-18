@@ -70,3 +70,22 @@ On the command line:
 ```sh
 python -m omcap.ai captures/IMG.ORF --strength 75 --scale 2 --tiff --out out/ai
 ```
+
+### Time-lapse movie with deflicker
+
+Turns an interval series into an H.264 MP4 on your computer: 720p, 1080p or 4K (16:9 centre crop), 24–60 fps.
+Frames can be JPG, PNG, TIFF or ORF (ORF needs `rawpy`). Needs [`ffmpeg`](https://ffmpeg.org) (macOS: `brew install ffmpeg`).
+
+**Deflicker** removes brightness jumps between frames (exposure steps in A or P mode, flickering light): each frame's
+colour histogram is matched to the mean histogram of its neighbours (`--window`, default 15 frames), so slow changes
+such as sunset or dusk stay. Method after [simple-deflicker](https://github.com/struffel/simple-deflicker), re-implemented
+here with NumPy.
+
+```sh
+python -m omcap.timelapse captures/*.JPG -o out/timelapse/clip.mp4 --fps 25 --size 1080p
+python -m omcap.timelapse captures/ --size 4k --window 25
+python -m omcap.timelapse captures/*.ORF --no-deflicker
+```
+
+In the app the server offers `POST /api/timelapse` (`names`, `fps`, `size`, `deflicker`, `window`) and
+`GET /api/timelapse/status`; the page has no button for it yet.
