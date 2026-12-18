@@ -343,6 +343,18 @@ class Camera:
         body = ('<?xml version="1.0"?><set><value>%s</value></set>' % value).encode()
         return self.write("set_camprop", data=body, com="set", propname=prop)
 
+    def set_clock(self, now=None):
+        """Set the camera clock to this computer's time (REQ-F33, writes to the camera).
+
+        As joergmlpts/olympus-wifi (MIT) does: switch to "play", then set_utctimediff with the UTC time
+        (YYYYMMDDThhmmss) and the local offset ("+0100"). Returns the values sent."""
+        now = now if now is not None else time.time()
+        utctime = time.strftime("%Y%m%dT%H%M%S", time.gmtime(now))
+        diff = time.strftime("%z", time.localtime(now)) or "+0000"
+        self.set_mode("play")
+        self.write("set_utctimediff", utctime=utctime, diff=diff)
+        return {"utctime": utctime, "diff": diff}
+
     def power_off(self):
         """Switch the camera off; the camera then ends the Wi-Fi."""
         return self.write("exec_pwoff")

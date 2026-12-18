@@ -34,7 +34,7 @@ import webbrowser
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, ai_models, battery, exif, qr, star_af, usb_camera
+from . import __version__, ai_models, battery, exif, geotag, qr, star_af, usb_camera
 from .camera import Camera, CameraError, WriteBlocked, ZOOM_MOVES
 from .liveview import LiveView
 
@@ -980,6 +980,20 @@ def target_name(name, now=None):
     return name
 
 
+position = geotag.Position()  # REQ-F67 variant B: browser position for the saved copies
+
+
+def geotag_saved(dest):
+    """Write the page's GPS position into a saved copy (never to the camera); a failure only logs."""
+    pos = position.fresh()
+    if pos is None:
+        return
+    try:
+        geotag.tag_file(dest, pos)
+    except (OSError, ValueError) as e:
+        print("GPS tag failed for %s: %s" % (dest, e), flush=True)
+
+
 def save_capture(path, size=None):
     """Fetch a file from the card without overwriting existing ones."""
     folder = captures_dir()
@@ -994,6 +1008,7 @@ def save_capture(path, size=None):
         dest = os.path.join(folder, "%s-%d%s" % (stem, n, ext))
     cam.fetch_file(path, dest + ".part")
     os.replace(dest + ".part", dest)
+    geotag_saved(dest)
     if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg") or state["latest"] is None or \
@@ -1080,6 +1095,7 @@ def save_direct(ext, size, pieces, late=False):
     finally:
         if not ok and os.path.exists(tmp) and got < size:
             os.remove(tmp)  # the camera still has the file: nothing worth keeping
+    geotag_saved(dest)
     if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg"):
@@ -2286,6 +2302,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(connections())
             if u.path == "/api/savecfg":
                 return self._send(public_save_cfg())
+            if u.path == "/api/position":
+                return self._send(position.public())
             if u.path == "/api/local":
                 return self._send(local_files())
             if u.path == "/api/ai/status":
@@ -2562,6 +2580,13 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if path == "/api/savecfg":
             return {"cfg": set_save_cfg(b)}
+        if path == "/api/position":
+            # REQ-F67 variant B: {"enabled": bool} and/or {"lat", "lon", "alt", "accuracy"} from the page
+            if "enabled" in b:
+                position.enabled = bool(b["enabled"])
+            if b.get("lat") is not None and b.get("lon") is not None:
+                position.update(b["lat"], b["lon"], b.get("alt"), b.get("accuracy"))
+            return {"position": position.public()}
         if path == "/api/pickfolder":
             if not self._local():  # a phone over --lan must not open dialogs on the computer
                 raise Forbidden("The folder dialog only opens from the computer itself")
@@ -2661,6 +2686,20 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 cam.stop_liveview()
                 live.stop()
+        elif path == "/api/clock":
+            # REQ-F33: camera clock = this computer's time. Wi-Fi goes through "play", so the live view restarts
+            ensure_idle()
+            was_live = conn_type == "wifi" and live.running
+            if was_live:
+                cam.stop_liveview()
+                live.stop()
+            try:
+                sent = cam.set_clock()
+            finally:
+                if was_live:
+                    cam.set_mode("rec")
+                    start_live()
+            return {"clock": sent}
         elif path == "/api/mode":
             if conn_type == "usb":
                 cam.press(0)

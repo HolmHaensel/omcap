@@ -122,6 +122,13 @@ Steps: [INSTALL.md](https://github.com/HolmHaensel/em1-fwmod/blob/main/INSTALL.m
 **Planned:** Mac app with a menu bar icon, Windows tested on a real PC, subject detection (face/eye) and film looks.
 Wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discussions).
 
+## Astro, clock, GPS and a camera simulator
+
+- **KStars/Ekos:** start `em1-capture --allow-write`, then `em1-capture-indi` and add the INDI device "E-M1 Capture" at `localhost:7624`. Ekos then takes pictures and gets the JPEG. With Shutter speed BULB or LIVE TIME (mode M) the exposure lasts as long as Ekos asks; otherwise the camera's own shutter speed counts. Not tested on a real camera yet.
+- **Camera clock:** `POST /api/clock` sets the camera clock to the computer's time (Wi-Fi: `set_utctimediff`, USB: PTP DateTime). Writes to the camera, so only with `--allow-write`. Not tested on a real camera yet.
+- **GPS in your photos:** in the Save panel, "Write my GPS position into saved photos" uses the browser's location and writes it into the copies on the computer (JPG: XMP inside, ORF: `NAME.xmp` next to it). The camera is not changed. Browsers give the location only on `localhost` or https, so not on a phone over `--lan`.
+- **No camera at hand:** `em1-capture-sim` starts a simulated E-M1 (Wi-Fi commands, card, live view). Then `em1-capture --host 127.0.0.1:8090 --allow-write`.
+
 ## Contributing
 
 Camera test reports, bug reports, ideas, translations and code are welcome. See
@@ -131,6 +138,9 @@ Camera test reports, bug reports, ideas, translations and code are welcome. See
 
 - **Windows support and first E-M1 Mark II findings:** [bobczan](https://github.com/bobczan) ([pull request #6](https://github.com/HolmHaensel/omcap/pull/6)): Windows USB through the own PTP layer and libusb, Windows start and OM Workspace paths, the E-M1 Mark II Wi-Fi and USB findings (property table only in shooting mode, card capacity sentinel, extra data behind live view pictures). His tests ran on an E-M1 Mark II under Windows; we have not tested Windows or the Mark II ourselves, and adapted parts of the code after review.
 - **Battery smoothing:** the median, moving-average and hysteresis steps in `omcap/battery.py` follow `main_batt.c` from [atx/fenykl](https://github.com/atx/fenykl) (MIT licence), re-written in Python.
+
+- **Camera clock over Wi-Fi:** `Camera.set_clock` sends `set_utctimediff` in playback mode as [joergmlpts/olympus-wifi](https://github.com/joergmlpts/olympus-wifi) (MIT licence) does.
+- **INDI server:** the protocol handling in `omcap/indi.py` follows the idea of `indi.py` from [n0p/om-tether](https://github.com/n0p/om-tether) (MIT licence), written anew.
 
 ## License
 

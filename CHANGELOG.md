@@ -3,6 +3,13 @@
 What changed for you in each version. ✅ tested on the camera · 🟡 not tested on the camera yet (offline or browser only).
 Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-log.md).
 
+## Unreleased
+
+- INDI server `em1-capture-indi`: KStars/Ekos uses the E-M1 as a CCD camera through the running app (idea from n0p/om-tether, MIT). Not camera-tested.
+- Camera clock: `POST /api/clock` sets the camera to the computer's time (Wi-Fi `set_utctimediff` as in joergmlpts/olympus-wifi, MIT; USB PTP DateTime). Not camera-tested.
+- GPS: the browser's position goes into the copies saved on the computer (XMP in JPG, `.xmp` next to ORF); the camera is not changed (REQ-F67 variant B).
+- Camera simulator `em1-capture-sim`: all 23 Wi-Fi commands of the E-M1, card, RTP live view; used by new end-to-end tests.
+
 ## 0.11.0 – 2026-12-16
 
 ### Added

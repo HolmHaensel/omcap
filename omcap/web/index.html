@@ -714,6 +714,11 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     </div>
     <div id="svInfo" class="mut"></div>
     <div class="row">
+      <label><input type="checkbox" id="gpsTag"> <span data-i18n="gps.tag">Write my GPS position into saved photos</span></label>
+      <span id="gpsInfo" class="mut"></span>
+    </div>
+    <div class="mut hint" data-i18n="gps.hint">Uses this device's location. Only the copies on the computer get it (JPG inside, ORF as .xmp next to it); the camera is not changed.</div>
+    <div class="row">
       <label><input type="checkbox" id="hslAuto"> <span data-i18n="hsl.auto">Also save an HSL copy (PEN-F colors)</span></label>
       <select id="hslAutoPreset"></select>
     </div>
@@ -1090,6 +1095,11 @@ const I18N={en:{
   "save.prefixPh": "Prefix",
   "save.pickTitle": "Click to choose a folder",
   "save.now": "Saving to {dir}",
+  "gps.tag": "Write my GPS position into saved photos",
+  "gps.hint": "Uses this device's location. Only the copies on the computer get it (JPG inside, ORF as .xmp next to it); the camera is not changed.",
+  "gps.waiting": "waiting for a position…",
+  "gps.ok": "±{acc} m",
+  "gps.denied": "Location not available: {err}",
   "save.example": "e.g. {name}",
   "msg.saveCfg": "Save settings applied",
   "msg.webcamCopied": "Webcam window opened. Link copied: {url}",
@@ -5284,6 +5294,25 @@ $('#svScheme').onchange=()=>{const pre=$('#svScheme').value==='prefix'; $('#svPr
   if(!pre||$('#svPrefix').value.trim()) svSave(); else $('#svPrefix').focus()}; // prefix: saved once it is typed
 $('#svPrefix').onchange=svSave;
 api('/api/savecfg').then(showSaveCfg).catch(()=>{});
+// REQ-F67 variant B: the browser's position goes into the copies saved on the computer (never to the camera).
+// Browsers give the location only on secure pages (localhost counts; a phone over --lan with http does not).
+let gpsWatch=null, gpsSent=0;
+function gpsStop(){if(gpsWatch!==null) navigator.geolocation.clearWatch(gpsWatch); gpsWatch=null}
+function gpsStart(){
+  if(!navigator.geolocation){$('#gpsInfo').textContent=tr('gps.denied',{err:'-'}); return}
+  $('#gpsInfo').textContent=tr('gps.waiting');
+  gpsWatch=navigator.geolocation.watchPosition(p=>{
+    const c=p.coords; $('#gpsInfo').textContent=tr('gps.ok',{acc:Math.round(c.accuracy)});
+    if(Date.now()-gpsSent<20000) return; gpsSent=Date.now();
+    api('/api/position',{lat:c.latitude,lon:c.longitude,alt:c.altitude,accuracy:c.accuracy}).catch(()=>{});
+  },e=>{$('#gpsInfo').textContent=tr('gps.denied',{err:e.message})},{enableHighAccuracy:true,maximumAge:30000});
+}
+$('#gpsTag').onchange=async()=>{
+  const on=$('#gpsTag').checked;
+  try{await api('/api/position',{enabled:on}); localStorage.setItem('gpsTag',on?'1':'')}catch(e){msg(e.message,true)}
+  if(on){gpsSent=0; gpsStart()} else {gpsStop(); $('#gpsInfo').textContent=''}
+};
+if(localStorage.getItem('gpsTag')){$('#gpsTag').checked=true; $('#gpsTag').onchange()}
 $('#trCopy').onchange=()=>act(tr('msg.saveTo'),'/api/transfer',{target:$('#trCopy').checked?'both':'sd'});
 $('#reload').onclick=gallery;
 $('#ciStop').onclick=()=>{$('#ciStop').hidden=true; api('/api/card_index',{action:'stop'}).catch(e=>msg(e.message,true))};

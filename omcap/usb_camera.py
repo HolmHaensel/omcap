@@ -956,6 +956,21 @@ class UsbCamera:
         # a written setting (e.g. the tapped AF field) may also send 0xC003/3; keep a later end (exposure)
         self.last_press = max(self.last_press, time.monotonic())
 
+    def set_clock(self, now=None):
+        """Set the camera clock to this computer's local time (REQ-F33): PTP DateTime 0x5011."""
+        self._need_write()
+        now = now if now is not None else time.time()
+        text = time.strftime("%Y%m%dT%H%M%S", time.localtime(now))
+        if hasattr(self._c, "omd_set_datetime"):
+            self._call(lambda: self._c.omd_set_datetime(text))
+        else:  # libgphoto2: widget "datetime" (date widget, Unix time)
+            def apply():
+                w = self._c.get_single_config("datetime")
+                w.set_value(int(now))
+                self._c.set_single_config("datetime", w)
+            self._call(apply)
+        return {"localtime": text}
+
     def _has_color_creator(self):
         if self.gone:
             raise CameraError("USB: camera not found")
