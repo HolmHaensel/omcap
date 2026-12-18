@@ -34,7 +34,7 @@ import webbrowser
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, ai_models, battery, exif, qr, star_af, usb_camera
+from . import __version__, ai_models, battery, exif, geotag, qr, star_af, usb_camera
 from .camera import Camera, CameraError, WriteBlocked, ZOOM_MOVES
 from .liveview import LiveView
 
@@ -980,9 +980,121 @@ def target_name(name, now=None):
     return name
 
 
+position = geotag.Position()  # REQ-F67 variant B: browser position for the saved copies
+series_frames = []  # JPGs saved on the computer during the last time lapse series (for the deflicker)
+deflicker_state = {"running": False, "done": 0, "total": 0, "error": None, "folder": None, "movie": None}
+
+
+def note_series_frame(dest):
+    if job["running"] and job["name"] == "Intervall" and dest.lower().endswith((".jpg", ".jpeg")):
+        series_frames.append(dest)
+
+
+astro = {"root": None, "kind": "lights", "stacking": False, "result": None, "error": None, "tool": None}
+
+
+def astro_folder():
+    """While an astro session runs, saved pictures go to its lights/darks/flats/biases folder."""
+    return os.path.join(astro["root"], astro["kind"]) if astro["root"] else None
+
+
+def astro_status():
+    from . import stacking
+    out = {k: v for k, v in astro.items()}
+    out["counts"] = stacking.counts(astro["root"]) if astro["root"] else None
+    out["stackers"] = {k: bool(v) for k, v in stacking.stackers().items()}
+    return out
+
+
+def astro_action(b):
+    from . import stacking
+    action = b.get("action")
+    if action == "start":
+        name = time.strftime("astro_%Y%m%d_%H%M%S")
+        astro.update(root=stacking.make_session(os.path.join(captures_dir(), name)), kind="lights",
+                     result=None, error=None)
+    elif action == "kind":
+        if not astro["root"]:
+            raise ValueError("Start an astro session first")
+        if b.get("kind") not in stacking.KINDS:
+            raise ValueError("kind: one of %s" % ", ".join(stacking.KINDS))
+        astro["kind"] = b["kind"]
+    elif action == "end":
+        astro.update(root=None, kind="lights")
+    elif action == "stack":
+        root = b.get("root") or astro["root"]
+        if not root:
+            raise ValueError("No astro session")
+        root = os.path.realpath(root)
+        if not root.startswith(os.path.realpath(captures_dir()) + os.sep):
+            raise Forbidden("Only sessions in the save folder")
+        if astro["stacking"]:
+            raise CameraError("Stacking is already running")
+        if job["running"]:
+            raise CameraError("Wait until the series has ended")
+        tool = b.get("tool")
+        astro.update(stacking=True, result=None, error=None, tool=tool)
+
+        def run():
+            try:
+                astro["result"] = stacking.stack(root, tool)
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+                astro["error"] = str(e)
+            finally:
+                astro["stacking"] = False
+        threading.Thread(target=run, daemon=True).start()
+    elif action is not None:
+        raise ValueError("action: start, kind, end or stack")
+    return astro_status()
+
+
+def start_deflicker(window=15, fps=25, movie=True):
+    """Deflicker the last time lapse series' JPGs into captures/timelapse_<time>/ and make an MP4 (if ffmpeg)."""
+    from . import deflicker as dfl
+    if deflicker_state["running"]:
+        raise CameraError("Deflicker is already running")
+    if job["running"]:
+        raise CameraError("Wait until the time lapse series has ended")
+    frames = [p for p in series_frames if os.path.isfile(p)]
+    if len(frames) < 2:
+        raise ValueError("No time lapse series on the computer: switch on Copy to computer before the series")
+    window, fps = int(window), int(fps)
+    if not 1 <= window <= 99 or not 1 <= fps <= 60:
+        raise ValueError("Window 1 to 99 frames, 1 to 60 fps")
+    folder = os.path.join(captures_dir(), time.strftime("timelapse_%Y%m%d_%H%M%S"))
+    deflicker_state.update(running=True, done=0, total=2 * len(frames), error=None, folder=folder, movie=None)
+
+    def run():
+        try:
+            dfl.deflicker(frames, folder, window, progress=lambda d, t: deflicker_state.update(done=d, total=t))
+            if movie:
+                try:
+                    deflicker_state["movie"] = dfl.make_movie(folder, folder + ".mp4", fps)
+                except RuntimeError as e:
+                    deflicker_state["error"] = str(e)
+        except (ImportError, OSError, ValueError) as e:
+            deflicker_state["error"] = ("numpy and imageio are needed: pip install numpy imageio"
+                                        if isinstance(e, ImportError) else str(e))
+        finally:
+            deflicker_state["running"] = False
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def geotag_saved(dest):
+    """Write the page's GPS position into a saved copy (never to the camera); a failure only logs."""
+    pos = position.fresh()
+    if pos is None:
+        return
+    try:
+        geotag.tag_file(dest, pos)
+    except (OSError, ValueError) as e:
+        print("GPS tag failed for %s: %s" % (dest, e), flush=True)
+
+
 def save_capture(path, size=None):
     """Fetch a file from the card without overwriting existing ones."""
-    folder = captures_dir()
+    folder = astro_folder() or captures_dir()
     os.makedirs(folder, exist_ok=True)
     stem, ext = os.path.splitext(target_name(os.path.basename(path)))
     dest = os.path.join(folder, stem + ext)
@@ -994,6 +1106,8 @@ def save_capture(path, size=None):
         dest = os.path.join(folder, "%s-%d%s" % (stem, n, ext))
     cam.fetch_file(path, dest + ".part")
     os.replace(dest + ".part", dest)
+    geotag_saved(dest)
+    note_series_frame(dest)
     if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg") or state["latest"] is None or \
@@ -1031,7 +1145,7 @@ def save_direct(ext, size, pieces, late=False):
     BEFORE the first piece: a failure there leaves the picture in the camera. If only the final write fails,
     the bytes go to the temp folder and the error names that path. Never overwrites. Returns the path."""
     ext = ext if re.fullmatch(r"\.[A-Za-z0-9]{1,4}", ext or "") else ".BIN"
-    folder = captures_dir()
+    folder = astro_folder() or captures_dir()
     try:
         os.makedirs(folder, exist_ok=True)
         free = shutil.disk_usage(folder).free
@@ -1080,6 +1194,8 @@ def save_direct(ext, size, pieces, late=False):
     finally:
         if not ok and os.path.exists(tmp) and got < size:
             os.remove(tmp)  # the camera still has the file: nothing worth keeping
+    geotag_saved(dest)
+    note_series_frame(dest)
     if _hsl_auto_snapshot()["enabled"] and ext.lower() in (".jpg", ".jpeg", ".orf"):
         hsl_auto_run(dest)
     if ext.lower() in (".jpg", ".jpeg"):
@@ -1168,6 +1284,7 @@ def start_interval(count, seconds):
             if i + 1 < count:
                 stop_job.wait(max(0, seconds - (time.monotonic() - begin)))
 
+    series_frames.clear()
     run_job("Intervall", count, work)
 
 
@@ -2273,6 +2390,12 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/":
                 with open(os.path.join(ROOT, "web", "index.html"), "rb") as f:
                     return self._send(f.read(), "text/html; charset=utf-8")
+            if u.path in ("/vendor/leaflet/leaflet.js", "/vendor/leaflet/leaflet.css"):  # map in the picture info (BSD-2)
+                with open(os.path.join(ROOT, "web", u.path.lstrip("/")), "rb") as f:
+                    return self._send(f.read(), "text/javascript; charset=utf-8" if u.path.endswith(".js")
+                                      else "text/css; charset=utf-8")
+            if u.path == "/api/gps":  # GPS position written into a saved copy (REQ-F40/F67), or null
+                return self._send({"gps": geotag.read_position(capture_path(q["name"]))})
             if u.path == "/api/app":
                 # Lets a second start recognise that this app already runs on the port.
                 return self._send({"app": APP_ID, "version": __version__,
@@ -2286,6 +2409,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(connections())
             if u.path == "/api/savecfg":
                 return self._send(public_save_cfg())
+            if u.path == "/api/astro":
+                return self._send(astro_status())
+            if u.path == "/api/deflicker":
+                return self._send({**deflicker_state, "frames": len(series_frames)})
+            if u.path == "/api/position":
+                return self._send(position.public())
             if u.path == "/api/local":
                 return self._send(local_files())
             if u.path == "/api/ai/status":
@@ -2562,6 +2691,18 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if path == "/api/savecfg":
             return {"cfg": set_save_cfg(b)}
+        if path == "/api/astro":
+            return {"astro": astro_action(b)}
+        if path == "/api/deflicker":
+            start_deflicker(b.get("window", 15), b.get("fps", 25), bool(b.get("movie", True)))
+            return {"deflicker": dict(deflicker_state)}
+        if path == "/api/position":
+            # REQ-F67 variant B: {"enabled": bool} and/or {"lat", "lon", "alt", "accuracy"} from the page
+            if "enabled" in b:
+                position.enabled = bool(b["enabled"])
+            if b.get("lat") is not None and b.get("lon") is not None:
+                position.update(b["lat"], b["lon"], b.get("alt"), b.get("accuracy"))
+            return {"position": position.public()}
         if path == "/api/pickfolder":
             if not self._local():  # a phone over --lan must not open dialogs on the computer
                 raise Forbidden("The folder dialog only opens from the computer itself")
@@ -2661,6 +2802,20 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 cam.stop_liveview()
                 live.stop()
+        elif path == "/api/clock":
+            # REQ-F33: camera clock = this computer's time. Wi-Fi goes through "play", so the live view restarts
+            ensure_idle()
+            was_live = conn_type == "wifi" and live.running
+            if was_live:
+                cam.stop_liveview()
+                live.stop()
+            try:
+                sent = cam.set_clock()
+            finally:
+                if was_live:
+                    cam.set_mode("rec")
+                    start_live()
+            return {"clock": sent}
         elif path == "/api/mode":
             if conn_type == "usb":
                 cam.press(0)

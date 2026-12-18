@@ -513,6 +513,11 @@ class Camera:
             self._types[code] = cam.prop_desc(code)["type"]
         return cam.prop_value(code, self._types[code])
 
+    @_wrap
+    def omd_set_datetime(self, text):
+        """PTP DateTime 0x5011 as a string "YYYYMMDDThhmmss" (local time). Not a gphoto2 method."""
+        self._cam().set_prop(0x5011, text, ptp.DT_STRING)
+
     # Settings
     @_wrap
     def get_single_config(self, name):

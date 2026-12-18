@@ -31,9 +31,11 @@ ai = ["numpy", "Pillow", "rawpy", "imageio", "onnxruntime>=1.16"]
 [project.scripts]
 em1-capture = "omcap.server:main"
 em1-capture-mcp = "omcap.mcp_server:main"
+em1-capture-indi = "omcap.indi:main"
+em1-capture-sim = "omcap.sim_wifi:main"
 
 [tool.setuptools]
 packages = ["omcap"]
 
 [tool.setuptools.package-data]
-omcap = ["web/*.html", "data/*.xml", "data/*.json"]
+omcap = ["web/*.html", "web/vendor/leaflet/*", "data/*.xml", "data/*.json", "data/*.jpg"]

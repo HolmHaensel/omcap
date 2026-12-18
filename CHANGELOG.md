@@ -8,6 +8,14 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ### Added
 - **USB quick recovery:** when live view keeps failing, a USB device reset (as INDIGO does) and a new session come first (0.6–0.7 s, card list and zoom kept, stopped polls back on); the full rebuild (2.6 s) stays the fallback. ✅ on a healthy session, a real hang not provoked (REQ-F30)
 - **USB light poll:** AF frame and AF state read every 0.1 s (0x948B/0x948A, as OM Capture) next to the 0.6 s change poll; falls back to the change poll alone when the camera lacks it. No UI yet. ✅ (REQ-F30)
+- INDI server `em1-capture-indi`: KStars/Ekos uses the E-M1 as a CCD camera through the running app (idea from n0p/om-tether, MIT). 🟡
+- Camera clock: `POST /api/clock` sets the camera to the computer's time (Wi-Fi `set_utctimediff` as in joergmlpts/olympus-wifi, MIT; USB PTP DateTime). 🟡
+- GPS: the browser's position goes into the copies saved on the computer (XMP in JPG, `.xmp` next to ORF); the camera is not changed (REQ-F67 variant B). 🟡
+- Map in the picture info: shows where a geotagged copy was shot (Leaflet 1.9.4, BSD-2, bundled; OpenStreetMap tiles load only after a click). GPS is now also written as EXIF GPS beside XMP, without moving existing EXIF data. 🟡
+- Camera simulator `em1-capture-sim`: all 23 Wi-Fi commands of the E-M1, card, RTP live view; used by new end-to-end tests. 🟡
+- Time lapse deflicker: "Deflicker + movie" after a series evens out brightness jumps and writes an MP4 (method of struffel/simple-deflicker, MIT; needs numpy, imageio, ffmpeg). 🟡
+- Astro sessions: frames sorted into lights/darks/flats/biases, stacked with Siril or DeepSkyStacker (`/api/astro`, MCP `astro_session`); Coach workflows `aurora_session` and `night_series`. 🟡
+- Coach: `last_picture` returns `local_file` (the copy on the computer); `critique_last_shot` uses photographi-mcp's `analyze_photo` on it when that server is installed (docs/mcp.md). 🟡
 - **Windows webcam without OBS (experimental):** sender for the "DirectShow Softcam" camera (`E-M1 Webcam.bat`, tshino/softcam, MIT; DLL from the `webcam` workflow). Reads the live view over loopback, 1280×720, portrait turned upright. 🟡 not tested on a Windows PC yet (U4)
 
 ## 0.11.0 – 2026-12-16

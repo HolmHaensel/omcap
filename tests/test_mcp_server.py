@@ -546,6 +546,23 @@ class LastPictureTool(unittest.TestCase):
         meta = _json_payload(res)
         self.assertEqual(meta["source"], "captures")
         self.assertEqual(meta["local"], "E-M1_20261122-220000.JPG")
+        self.assertIsNone(meta["local_file"])  # save folder unknown
+
+    def test_local_file_points_to_the_saved_copy(self):
+        import tempfile
+        folder = tempfile.mkdtemp()
+        with open(os.path.join(folder, "20261218_210000_PC180001.JPG"), "wb") as f:
+            f.write(JPEG)
+        client = FakeClient(
+            json_map={
+                "/api/lastshot": {"path": "/DCIM/100OLYMP/PC180001.JPG", "fast": None},
+                "/api/state": {"latest": "20261218_210000_PC180001.JPG"},
+                "/api/savecfg": {"effective_dir": folder},
+            },
+            bytes_map={("/api/thumb", (("path", "/DCIM/100OLYMP/PC180001.JPG"),)): (200, JPEG, {})},
+        )
+        meta = _json_payload(_call(client, "last_picture"))
+        self.assertEqual(meta["local_file"], os.path.join(folder, "20261218_210000_PC180001.JPG"))
 
     def test_wifi_falls_back_to_newest_jpg_thumb_and_exif(self):
         client = FakeClient(
@@ -890,7 +907,7 @@ class PromptsStatsAndLenses(unittest.TestCase):
         init = ro.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
         self.assertIn("prompts", init["result"]["capabilities"])
         plist = ro.handle_message({"jsonrpc": "2.0", "id": 2, "method": "prompts/list"})["result"]["prompts"]
-        self.assertEqual([p["name"] for p in plist], ["setup_for_scene", "check_composition", "critique_last_shot"])
+        self.assertEqual([p["name"] for p in plist], ["setup_for_scene", "check_composition", "aurora_session", "night_series", "critique_last_shot"])
 
         p_ro = ro.handle_message({"jsonrpc": "2.0", "id": 3, "method": "prompts/get",
                                   "params": {"name": "setup_for_scene", "arguments": {"scene": "stars"}}})["result"]
@@ -940,7 +957,7 @@ class SafetyTiersAndFlags(unittest.TestCase):
 
     def test_tool_lists_per_tier_and_write_prerequisite(self):
         ro = ["camera_status", "camera_settings", "live_view_frame", "list_card_images", "last_picture"]
-        rw = ro + ["camera_configure", "camera_focus", "live_view", "playback", "app_control"]
+        rw = ro + ["camera_configure", "camera_focus", "live_view", "playback", "astro_session", "app_control"]
         self.assertEqual(self._tool_names(), ro)
         # Shutter / erase without allow_write must NOT unlock write, shutter, or erase tools
         self.assertEqual(self._tool_names(allow_shutter=True, allow_erase=True), ro)

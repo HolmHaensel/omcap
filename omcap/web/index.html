@@ -207,6 +207,7 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #panels .row label:has(input[type=text]),#panels .row label:has(select#svScheme){flex:1;min-width:0}
 #panels input[type=text]{width:100%;min-width:0}
 #svPrefix{width:8em}
+#vMap{height:220px;margin-top:6px;border-radius:6px}
 #svInfo{font-size:var(--fs-label);margin-bottom:var(--s2);overflow-wrap:anywhere}
 .na{border:1px dashed var(--line-strong)!important;color:var(--disabled)!important;background:transparent!important;cursor:not-allowed}
 .na *{color:var(--disabled)!important;cursor:not-allowed}
@@ -656,6 +657,8 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <label><span data-i18n="prog.frame">Frame</span> <input type="number" id="ivCount" min="1" max="999" value="10"></label>
       <label><span data-i18n="prog.interval">Interval Time</span> <input type="number" id="ivSec" min="5" value="10"> s</label>
       <button class="w" id="ivStart" data-i18n="prog.start">Start</button>
+      <button id="ivDefl" data-i18n="prog.deflicker" title="Evens out brightness jumps of the last series on the computer and makes an MP4" data-i18n-title="prog.deflickerTitle">Deflicker + movie</button>
+      <span id="ivDeflInfo" class="mut"></span>
     </div>
     <div class="row" id="rowBr" hidden>
       <span>AE BKT</span>
@@ -713,6 +716,11 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <input id="svPrefix" type="text" size="12" data-i18n-ph="save.prefixPh" placeholder="Prefix" hidden>
     </div>
     <div id="svInfo" class="mut"></div>
+    <div class="row">
+      <label><input type="checkbox" id="gpsTag"> <span data-i18n="gps.tag">Write my GPS position into saved photos</span></label>
+      <span id="gpsInfo" class="mut"></span>
+    </div>
+    <div class="mut hint" data-i18n="gps.hint">Uses this device's location. Only the copies on the computer get it (JPG inside, ORF as .xmp next to it); the camera is not changed.</div>
     <div class="row">
       <label><input type="checkbox" id="hslAuto"> <span data-i18n="hsl.auto">Also save an HSL copy (PEN-F colors)</span></label>
       <select id="hslAutoPreset"></select>
@@ -924,7 +932,10 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       </div>
       <div id="aiMsg" class="mut"></div>
     </aside>
-    <aside id="vPanel" hidden><canvas id="vHist" width="288" height="80"></canvas><dl id="vExif"></dl></aside>
+    <aside id="vPanel" hidden><canvas id="vHist" width="288" height="80"></canvas><dl id="vExif"></dl>
+      <div id="vGps" hidden><button id="vMapBtn" data-i18n="gps.showMap">Show map</button>
+        <div class="mut hint" data-i18n="gps.mapHint">The map loads tiles from OpenStreetMap: they learn the area.</div>
+        <div id="vMap" hidden></div></div></aside>
   </div>
 </div>
 <dialog id="localDlg"><form method="dialog">
@@ -1090,6 +1101,14 @@ const I18N={en:{
   "save.prefixPh": "Prefix",
   "save.pickTitle": "Click to choose a folder",
   "save.now": "Saving to {dir}",
+  "gps.tag": "Write my GPS position into saved photos",
+  "gps.hint": "Uses this device's location. Only the copies on the computer get it (JPG inside, ORF as .xmp next to it); the camera is not changed.",
+  "gps.waiting": "waiting for a position…",
+  "gps.ok": "±{acc} m",
+  "gps.denied": "Location not available: {err}",
+  "gps.place": "Location",
+  "gps.showMap": "Show map",
+  "gps.mapHint": "The map loads tiles from OpenStreetMap: they learn the area.",
   "save.example": "e.g. {name}",
   "msg.saveCfg": "Save settings applied",
   "msg.webcamCopied": "Webcam window opened. Link copied: {url}",
@@ -1200,6 +1219,11 @@ const I18N={en:{
   "msg.stopped": "{name} stopped",
   "msg.lcPrepared": "LIVECOMP prepared",
   "msg.tlStarted": "Time lapse shooting started",
+  "prog.deflicker": "Deflicker + movie",
+  "prog.deflickerTitle": "Evens out brightness jumps of the last series on the computer and makes an MP4",
+  "msg.deflStarted": "Deflicker started",
+  "defl.progress": "Deflicker {pct} %",
+  "defl.done": "Saved: {name}",
   "msg.bktStarted": "AE BKT started",
   "msg.afArea": "AF Area: {e}",
   "panel.shutter": "Shutter button",
@@ -2713,6 +2737,41 @@ function exifRows(s,x){
   add('datetime',x.datetime); add('file',s.name);
   return rows;
 }
+// Map of where a saved copy was taken (GPS written by omcap, REQ-F40). Leaflet (BSD-2) is served by the app and
+// loaded on first use; tiles come from OpenStreetMap only after a click, as they reveal the area.
+let vMapObj=null, vMapMarker=null, vGpsPos=null;
+function loadLeaflet(){
+  if(window.L) return Promise.resolve();
+  return new Promise((ok,bad)=>{
+    const css=document.createElement('link'); css.rel='stylesheet'; css.href='/vendor/leaflet/leaflet.css'; document.head.append(css);
+    const js=document.createElement('script'); js.src='/vendor/leaflet/leaflet.js'; js.onload=ok; js.onerror=bad; document.head.append(js);
+  });
+}
+async function vGpsShow(s,token){
+  const box=$('#vGps'); box.hidden=true; $('#vMap').hidden=true; vGpsPos=null;
+  const local=s.localUrl?s.name:((s.files||[]).find(x=>x.local)||{}).local;
+  if(!local) return;
+  let j; try{j=await api('/api/gps?name='+encodeURIComponent(local))}catch(e){return}
+  if(token!==vToken||!j.gps) return;
+  vGpsPos=j.gps; box.hidden=false;
+  const dt=document.createElement('dt'), dd=document.createElement('dd');
+  dt.textContent=tr('gps.place'); dd.textContent=j.gps.lat.toFixed(5)+', '+j.gps.lon.toFixed(5)+(j.gps.alt!=null?' · '+Math.round(j.gps.alt)+' m':'');
+  $('#vExif').append(dt,dd);
+  if(vMapObj&&$('#vMapBtn').hidden) vMapPlace();
+}
+function vMapPlace(){
+  const ll=[vGpsPos.lat,vGpsPos.lon]; $('#vMap').hidden=false;
+  if(!vMapObj){
+    vMapObj=L.map('vMap',{attributionControl:true}).setView(ll,14);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,
+      attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(vMapObj);
+    vMapMarker=L.circleMarker(ll,{radius:7,weight:2}).addTo(vMapObj);
+  }else{vMapObj.setView(ll); vMapMarker.setLatLng(ll); vMapObj.invalidateSize()}
+}
+$('#vMapBtn').onclick=async()=>{
+  if(!vGpsPos) return;
+  try{await loadLeaflet(); vMapPlace(); $('#vMapBtn').hidden=true}catch(e){msg(e.message||'Map not available',true)}
+};
 async function showInfo(s,token){
   infoButton();
   const strip=$('#vStrip'),panel=$('#vPanel'),dl=$('#vExif');
@@ -2721,6 +2780,7 @@ async function showInfo(s,token){
   if(gv.info==='image') return;
   strip.innerHTML=''; dl.innerHTML='';
   const f=s.preview;
+  vGpsShow(s,token);
   if(s.localUrl){
     const nm=document.createElement('span'); nm.className='nm'; nm.textContent=s.name; strip.append(nm);
     const dt=document.createElement('dt'), dd=document.createElement('dd');
@@ -5214,6 +5274,15 @@ $('#half').onclick=async()=>{
 };
 $('#reset').onclick=()=>act(tr('msg.reset'),'/api/mode',{mode:'rec'});
 $('#ivStart').onclick=()=>act(tr('msg.tlStarted'),'/api/interval',{count:+$('#ivCount').value,seconds:+$('#ivSec').value});
+// Deflicker of the last time lapse series (frames copied to the computer), method of struffel/simple-deflicker (MIT)
+async function deflPoll(){
+  try{const d=await api('/api/deflicker'); const i=$('#ivDeflInfo');
+    if(d.running){i.textContent=tr('defl.progress',{pct:Math.round(100*d.done/Math.max(1,d.total))}); setTimeout(deflPoll,1500); return}
+    i.textContent=d.error?d.error:(d.folder?tr('defl.done',{name:(d.movie||d.folder).split(/[\\/]/).pop()}):'');
+    if(d.error) msg(d.error,true)}
+  catch(e){msg(e.message,true)}
+}
+$('#ivDefl').onclick=async()=>{try{await api('/api/deflicker',{window:15,fps:25,movie:true}); msg(tr('msg.deflStarted')); deflPoll()}catch(e){msg(e.message,true)}};
 $('#brStart').onclick=()=>act(tr('msg.bktStarted'),'/api/bracket',{frames:+$('#brFrames').value,step:+$('#brStep').value});
 $('#jobStop').onclick=()=>act(tr('msg.stopping'),'/api/job/stop',{});
 $('#takePrep').onclick=()=>act(tr('msg.lcPrepared'),'/api/take',{action:'prepare'});
@@ -5284,6 +5353,25 @@ $('#svScheme').onchange=()=>{const pre=$('#svScheme').value==='prefix'; $('#svPr
   if(!pre||$('#svPrefix').value.trim()) svSave(); else $('#svPrefix').focus()}; // prefix: saved once it is typed
 $('#svPrefix').onchange=svSave;
 api('/api/savecfg').then(showSaveCfg).catch(()=>{});
+// REQ-F67 variant B: the browser's position goes into the copies saved on the computer (never to the camera).
+// Browsers give the location only on secure pages (localhost counts; a phone over --lan with http does not).
+let gpsWatch=null, gpsSent=0;
+function gpsStop(){if(gpsWatch!==null) navigator.geolocation.clearWatch(gpsWatch); gpsWatch=null}
+function gpsStart(){
+  if(!navigator.geolocation){$('#gpsInfo').textContent=tr('gps.denied',{err:'-'}); return}
+  $('#gpsInfo').textContent=tr('gps.waiting');
+  gpsWatch=navigator.geolocation.watchPosition(p=>{
+    const c=p.coords; $('#gpsInfo').textContent=tr('gps.ok',{acc:Math.round(c.accuracy)});
+    if(Date.now()-gpsSent<20000) return; gpsSent=Date.now();
+    api('/api/position',{lat:c.latitude,lon:c.longitude,alt:c.altitude,accuracy:c.accuracy}).catch(()=>{});
+  },e=>{$('#gpsInfo').textContent=tr('gps.denied',{err:e.message})},{enableHighAccuracy:true,maximumAge:30000});
+}
+$('#gpsTag').onchange=async()=>{
+  const on=$('#gpsTag').checked;
+  try{await api('/api/position',{enabled:on}); localStorage.setItem('gpsTag',on?'1':'')}catch(e){msg(e.message,true)}
+  if(on){gpsSent=0; gpsStart()} else {gpsStop(); $('#gpsInfo').textContent=''}
+};
+if(localStorage.getItem('gpsTag')){$('#gpsTag').checked=true; $('#gpsTag').onchange()}
 $('#trCopy').onchange=()=>act(tr('msg.saveTo'),'/api/transfer',{target:$('#trCopy').checked?'both':'sd'});
 $('#reload').onclick=gallery;
 $('#ciStop').onclick=()=>{$('#ciStop').hidden=true; api('/api/card_index',{action:'stop'}).catch(e=>msg(e.message,true))};
