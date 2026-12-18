@@ -1,0 +1,52 @@
+name: webcam
+
+# Builds tshino/softcam (MIT) for the Windows webcam (omcap/webcam_win.py): softcam.dll and
+# softcam_installer.exe, 64-bit, from a pinned commit. Download the "softcam-x64" artifact of a run.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/webcam.yml", "omcap/webcam_win.py"]
+
+permissions:
+  contents: read
+
+env:
+  SOFTCAM_COMMIT: 9f249cf8620a52f4f43a18fb91c8120aeeee5b3b
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: tshino/softcam
+          ref: ${{ env.SOFTCAM_COMMIT }}
+          path: softcam-src
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build softcam.dll
+        working-directory: softcam-src
+        run: |
+          nuget restore softcam.sln
+          msbuild /m /p:Configuration=Release /p:Platform=x64 softcam.sln
+      - name: Build softcam_installer.exe
+        working-directory: softcam-src
+        run: msbuild /m /p:Configuration=Release /p:Platform=x64 examples/softcam_installer/softcam_installer.sln
+      - name: Collect
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory softcam | Out-Null
+          Copy-Item softcam-src/dist/bin/x64/softcam.dll softcam/
+          Copy-Item softcam-src/examples/softcam_installer/x64/Release/softcam_installer.exe softcam/
+          Copy-Item softcam-src/LICENSE softcam/LICENSE-softcam.txt
+          "softcam ${{ env.SOFTCAM_COMMIT }} (https://github.com/tshino/softcam, MIT)" | Out-File softcam/SOURCE.txt
+      - name: Sender smoke test (no camera app, no registration needed)
+        shell: pwsh
+        run: |
+          python -m pip install Pillow
+          python -c "from omcap import webcam_win as w; c = w.Softcam(r'softcam\softcam.dll'); c.send(w.black_frame()); print('connected:', c.connected()); c.close()"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: softcam-x64
+          path: softcam/
