@@ -463,6 +463,7 @@ class UsbLive:
         self._backoff = 0.0      # seconds to wait after a failed rebuild (5, 10, ... 60)
         self._retry_at = 0.0     # monotonic time of the next rebuild attempt
         self._back_since = None  # when the missing camera showed up on USB again
+        self._quick_tried = False  # quick recovery (Device Reset) tried in this run of failures
 
     @property
     def running(self):
@@ -525,7 +526,7 @@ class UsbLive:
                         failures = 0
                 time.sleep(0.3)
                 continue
-            failures, self._backoff, self.camera.gone = 0, 0.0, False
+            failures, self._backoff, self.camera.gone, self._quick_tried = 0, 0.0, False, False
             self.rot = getattr(self.camera, "live_rotation", lambda: 0)()
             with self.cond:
                 self.frame, self.stamp = data, stamp
@@ -563,6 +564,11 @@ class UsbLive:
                 return False
         if time.monotonic() < self._retry_at:
             return False
+        # first once per run of failures: USB Device Reset keeps the session's state (card list, zoom, size)
+        if not self._quick_tried and getattr(self.camera, "quick_recover", None):
+            self._quick_tried = True
+            if self.camera.quick_recover():
+                return True
         # session broken: rebuild; name the camera's last answer for the diagnosis
         ok = self.camera.reopen("live view failed 10x: %s" % getattr(self.camera, "lv_reason", None))
         self._back_since = None  # reopen() clears camera.gone when the camera answers
@@ -873,6 +879,21 @@ class UsbCamera:
         self.mode_changed_at = time.time()
         print("USB: mode dial turned (%s -> %s), values from the change poll"
               % (EXPOSURE_PROGRAM.get(str(old), old), EXPOSURE_PROGRAM.get(str(mode), mode)), flush=True)
+        return True
+
+    def quick_recover(self):
+        """USB Device Reset instead of a rebuilt session (own PTP layer only). True when the camera answers again."""
+        if not hasattr(self._c, "recover") or self.gone or self.hold or self.stage or self.shooting:
+            return False
+        t0 = time.monotonic()
+        try:
+            self._call(self._c.recover)
+        except CameraError as e:
+            print("USB: quick recovery failed (%s), rebuilding the session" % e, flush=True)
+            return False
+        self._poll_failed = self._light_failed = 0
+        self.af_light = self.light_values = None
+        print("USB: quick recovery (device reset) %.1f s" % (time.monotonic() - t0), flush=True)
         return True
 
     @property

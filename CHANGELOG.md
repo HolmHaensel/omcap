@@ -6,6 +6,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ## Unreleased
 
 ### Added
+- **USB quick recovery:** when live view keeps failing, a USB device reset (as INDIGO does) and a new session come first (0.6–0.7 s, card list and zoom kept, stopped polls back on); the full rebuild (2.6 s) stays the fallback. ✅ on a healthy session, a real hang not provoked (REQ-F30)
 - **USB light poll:** AF frame and AF state read every 0.1 s (0x948B/0x948A, as OM Capture) next to the 0.6 s change poll; falls back to the change poll alone when the camera lacks it. No UI yet. ✅ (REQ-F30)
 
 ## 0.11.0 – 2026-12-16
