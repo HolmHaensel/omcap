@@ -516,7 +516,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 </header>
 <div id="suggest" hidden>
   <div class="row" id="sgClock" hidden><span id="sgClockText"></span><button id="sgClockYes" data-i18n="suggest.clockYes">Set clock</button><button id="sgClockNo" data-i18n="suggest.no">Not now</button></div>
-  <div class="row" id="sgGps" hidden><span data-i18n="suggest.gps">Write your location into the photos saved on the computer?</span><button id="sgGpsYes" data-i18n="suggest.gpsYes">Turn on</button><button id="sgGpsNo" data-i18n="suggest.no">Not now</button></div>
+  <div class="row" id="sgGps" hidden><span data-i18n="suggest.gps">Write your GPS position into the photos saved on the computer?</span><button id="sgGpsYes" data-i18n="suggest.gpsYes">Turn on</button><button id="sgGpsNo" data-i18n="suggest.no">Not now</button></div>
 </div>
 <main>
 <div id="liveCol">
@@ -729,7 +729,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <div class="row">
       <span data-i18n="suggest.opt">Suggest when connecting:</span>
       <label><input type="checkbox" id="sgOptClock"> <span data-i18n="suggest.optClock">set the camera clock if it differs (USB only)</span></label>
-      <label><input type="checkbox" id="sgOptGps"> <span data-i18n="suggest.optGps">write my location</span></label>
+      <label><input type="checkbox" id="sgOptGps"> <span data-i18n="suggest.optGps">write my GPS position</span></label>
     </div>
     <div class="row">
       <label><input type="checkbox" id="hslAuto"> <span data-i18n="hsl.auto">Also save an HSL copy (PEN-F colors)</span></label>
@@ -1115,12 +1115,12 @@ const I18N={en:{
   "suggest.clockBehind": "The camera clock is {t} behind this computer.",
   "suggest.clockYes": "Set clock",
   "suggest.clockDone": "Camera clock set",
-  "suggest.gps": "Write your location into the photos saved on the computer?",
+  "suggest.gps": "Write your GPS position into the photos saved on the computer?",
   "suggest.gpsYes": "Turn on",
   "suggest.no": "Not now",
   "suggest.opt": "Suggest when connecting:",
   "suggest.optClock": "set the camera clock if it differs (USB only)",
-  "suggest.optGps": "write my location",
+  "suggest.optGps": "write my GPS position",
   "gps.tag": "Write my GPS position into saved photos",
   "gps.hint": "Uses this device's location. Only the copies on the computer get it (JPG inside, ORF as .xmp next to it); the camera is not changed.",
   "gps.waiting": "waiting for a position…",
@@ -5401,7 +5401,7 @@ function sgSkipped(k){try{return !!sessionStorage.getItem('omcap.suggestNo.'+k)}
 function sgHide(id){$('#'+id).hidden=true; $('#suggest').hidden=$('#sgClock').hidden&&$('#sgGps').hidden}
 function sgShow(id){$('#'+id).hidden=false; $('#suggest').hidden=false}
 function sgDismiss(k,id){try{sessionStorage.setItem('omcap.suggestNo.'+k,'1')}catch{} sgHide(id)}
-function sgDuration(s){return s<120?s+' s':s<7200?Math.round(s/60)+' min':Math.round(s/3600)+' h'}
+function sgDuration(s){return s<120?s+' s':s<7200?Math.round(s/60)+' min':s<172800?Math.round(s/3600)+' h':Math.round(s/86400)+' d'}
 function sgGps(){
   if(sgOn('gps')&&!sgSkipped('gps')&&!$('#gpsTag').checked&&navigator.geolocation&&window.isSecureContext) sgShow('sgGps');
   else sgHide('sgGps');
@@ -5558,6 +5558,7 @@ async function enterApp(){
     else if(autoSize&&st.live&&st.lvqty!==$('#lvqty').value) $('#lvStart').onclick().finally(list);
     else list();
     startLiveLoop();
+    $('#sgOptClock').disabled=!canWrite; $('#sgOptClock').title=canWrite?'':tr('na.readOnly');
     sgGps(); sgClock(); // suggestions only; nothing is changed without a click
   }catch(e){$('#status').className='warn';$('#status').textContent=e.message;$('#connChip').hidden=true}
   local(); applyLayout();

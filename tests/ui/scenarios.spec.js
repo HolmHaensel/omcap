@@ -148,3 +148,10 @@ test('clock suggestion: none when the clocks agree', async ({ page }, info) => {
   await page.waitForTimeout(500);
   await expect(page.locator('#sgClock')).toBeHidden();
 });
+
+test('clock suggestion: not over Wi-Fi (the clock cannot be read)', async ({ page }, info) => {
+  const cam = info.cam = await openApp(page, { clockDiff: -25 });
+  await page.waitForTimeout(500);
+  await expect(page.locator('#sgClock')).toBeHidden();
+  expect(cam.log.filter(l => l.path === '/api/clock')).toEqual([]);
+});
