@@ -1041,6 +1041,16 @@ class UsbCamera:
             self._call(apply)
         return {"localtime": text}
 
+    def get_clock(self):
+        """The camera clock (local time) as Unix seconds (REQ-F33): PTP DateTime 0x5011, a read."""
+        if hasattr(self._c, "get_prop_value"):
+            text = str(self._call(lambda: self._c.get_prop_value(0x5011)))
+            try:
+                return time.mktime(time.strptime(text[:15], "%Y%m%dT%H%M%S"))
+            except ValueError:
+                raise CameraError("USB: unreadable camera clock %r" % text)
+        return float(self._call(lambda: self._c.get_single_config("datetime").get_value()))  # libgphoto2
+
     def _has_color_creator(self):
         if self.gone:
             raise CameraError("USB: camera not found")

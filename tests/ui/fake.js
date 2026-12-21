@@ -69,9 +69,10 @@ async function answer(cam, method, p, body) {
   if (!cam.connected || cam.lost) return json({ error: 'Not connected' }, 409);
   if (p === '/live.jpg') return cam.live ? { status: 200, contentType: 'image/jpeg', body: FRAME } : { status: 204, body: '' };
   if (p === '/api/status') {
-    return json({ type: 'wifi', features: WIFI_FEATURES, model: 'E-M1', host: '192.168.0.10', cgis: [],
+    return json({ type: cam.type || 'wifi', features: WIFI_FEATURES, model: 'E-M1', host: '192.168.0.10', cgis: [],
       allow_write: true, om_workspace: false, open_apps: [], open_app: null, lan: false, usb_backend: null });
   }
+  if (p === '/api/clock' && method === 'GET') return json({ diff: cam.clockDiff ?? null });
   if (p === '/api/state') return json(state(cam));
   if (p === '/api/props') return json(cam.props);
   if (p === '/api/device') return json({ card: 8e9, battery: null });
