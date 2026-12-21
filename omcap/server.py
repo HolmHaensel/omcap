@@ -2455,6 +2455,11 @@ class Handler(BaseHTTPRequestHandler):
                     "lan": bool(lan["key"]),
                     "usb_backend": getattr(cam, "backend", None),
                 })
+            if u.path == "/api/clock":  # REQ-F33: camera minus computer in seconds; null = cannot be read
+                # Wi-Fi has no CGI that reads the clock; without write access it could not be set anyway.
+                if conn_type != "usb" or not cam.allow_write:
+                    return self._send({"diff": None})
+                return self._send({"diff": round(cam.get_clock() - time.time())})
             if u.path == "/api/level":
                 if conn_type != "usb":
                     raise CameraError("Level gauge: the camera reports no live tilt over Wi-Fi")

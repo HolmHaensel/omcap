@@ -127,3 +127,24 @@ test('B08 disconnect/reconnect: lost Wi-Fi shown, lost session goes to the start
   expect(cam.log.slice(m).filter(l => l.path === '/api/connect').length, 'exactly one auto-connect').toBe(1);
   expect(cam.log.slice(m).some(l => l.path === '/api/props')).toBe(true);
 });
+
+const clockSets = cam => cam.log.filter(l => l.path === '/api/clock' && l.method === 'POST');
+
+test('clock suggestion: only for a difference, sets only on click, can be switched off', async ({ page }, info) => {
+  const cam = info.cam = await openApp(page, { type: 'usb', clockDiff: -25 });
+  await expect(page.locator('#sgClockText')).toContainText('25 s behind');
+  expect(clockSets(cam)).toEqual([]);
+  await page.locator('#sgClockYes').click();
+  await expect(page.locator('#sgClock')).toBeHidden();
+  expect(clockSets(cam).length).toBe(1);
+  await page.evaluate(() => { const c = document.querySelector('#sgOptClock'); c.checked = false; c.onchange(); });
+  await page.reload();
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('#sgClock')).toBeHidden();
+});
+
+test('clock suggestion: none when the clocks agree', async ({ page }, info) => {
+  info.cam = await openApp(page, { type: 'usb', clockDiff: 1 });
+  await page.waitForTimeout(500);
+  await expect(page.locator('#sgClock')).toBeHidden();
+});
