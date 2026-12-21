@@ -21,7 +21,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Battery level in the header | – | 🟡 | USB: coarse level on stock bodies (100 or 50; grip charge not reported), plus smoothed % and voltage on bodies that expose battery voltage over USB (sags under load, no load correction); Wi-Fi: not available (no Wi-Fi counterpart) |
 | Current focal length in header and hyperfocal readout | ✅ | 🟡 | Wi-Fi: sent with every live view frame; USB: display only, read from the camera (own USB layer, throttled so live view is not slowed; live ring movement during a running USB session untested, REQ-F08) |
 | ISO with ISO Auto ("now 800"); shutter speed and aperture the camera uses in auto modes | ✅ | – | sent with the Wi-Fi live view; no live USB value found |
-| Sync suggestions after connecting: set a camera clock that is 3 s or more off; write your location into saved photos (each can be switched off) | 🟡 | 🟡 | clock: USB only (no Wi-Fi command reads it; labelled in the app); location: written on the computer, both connections (REQ-F33, REQ-F67) |
+| Sync suggestions after connecting: set a camera clock that is 3 s or more off; write your location into saved photos (each can be switched off) | 🟡 | ✅ | clock: USB only (no Wi-Fi command reads it; labelled in the app); location: written on the computer, both connections (REQ-F33, REQ-F67) |
 
 ### Focus
 
