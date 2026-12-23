@@ -1,0 +1,551 @@
+"""Join the pictures of an in-camera panorama series (SCN mode, Panorama; E-M1 manual p.47).
+
+The camera only shows guide frames; it writes the pan direction and the frame number into every picture
+(Olympus MakerNote, "panorama" in exif.picture_info). That gives the order, and the EXIF focal length gives the angle of
+view, so neighbours only have to be shifted and slightly rotated on a cylinder. This finds the match where a
+general feature-based stitcher gives up on a small, plain overlap.
+
+Runs on the computer on JPG files, never writes to the originals. Needs numpy and Pillow.
+
+  python3 -m omcap.panorama OUT.jpg FRAME1.JPG FRAME2.JPG [...]
+"""
+import argparse
+import math
+import os
+
+SENSOR_W_MM = 17.3   # Four Thirds, 4:3 picture
+MAX_FRAMES = 10      # manual p.47
+JPEG_MAX = 65500     # longest side a JPG can have
+MIN_SCORE = 0.25     # mean correlation of the overlap below this = no match (wrong pairs give 0)
+ALIGN_W = (128, 1024)  # picture widths for the coarse search and the last refinement
+BANDS = 8            # horizontal bands of the overlap that are matched one by one
+DEPTH = 0.14         # near things may shift this much more or less than the rest (picture widths)
+
+
+class StitchError(ValueError):
+    """The frames cannot be joined; the text is meant for the user."""
+
+
+def _np():
+    import numpy as np
+    return np
+
+
+def _pil():
+    from PIL import Image
+    return Image
+
+
+# ---------- series ----------
+def series_name(first, frames):
+    """File name of the joined picture; the same for a series on the card and its copy on the computer."""
+    return "PANO_%s_%d.jpg" % ("".join(c for c in first["datetime"] if c.isdigit()), frames)
+
+
+def find_series(items):
+    """Group pictures into panorama series. `items`: dicts in shooting order with "pano" = (direction, frame) or None.
+
+    A series is frame 1, 2, 3 ... of one direction without a gap; frame 1 starts a new one. Single frames and
+    series without their first frame are left out. Returns a list of lists of the given dicts.
+    """
+    out, cur = [], []
+    for it in items:
+        tag = it.get("pano")
+        if tag and cur and tag[0] == cur[-1]["pano"][0] and tag[1] == cur[-1]["pano"][1] + 1:
+            cur.append(it)
+            continue
+        if len(cur) > 1:
+            out.append(cur)
+        cur = [it] if tag and tag[1] == 1 else []
+    if len(cur) > 1:
+        out.append(cur)
+    return out
+
+
+# ---------- geometry ----------
+def _warp(img, f, pitch, theta, out_w, out_h, dx, dy, bend=None):
+    """Picture on the cylinder around the pan axis, its centre at (dx, dy) of the output, rolled by theta (radians).
+
+    pitch: how far the camera looked down while panning. Without it the neighbours would seem to roll.
+
+    bend(u, v) -> (du, dv): further local shift in the picture's own px. Returns (rgb, mask) as PIL pictures.
+    f = focal length in px."""
+    np, Image = _np(), _pil()
+    w, h = img.size
+    grid = max(2, round(f / 50))  # the warp is linear inside a grid cell: error below 0.1 px up to f = 4000 px
+    xs = np.unique(np.append(np.arange(0, out_w, grid), out_w))
+    ys = np.unique(np.append(np.arange(0, out_h, grid), out_h))
+    gx, gy = np.meshgrid(xs - dx, ys - dy)
+    c, s = math.cos(theta), math.sin(theta)
+    u, v = c * gx + s * gy, -s * gx + c * gy
+    if bend:
+        du, dv = bend(u, v)
+        u, v = u - du, v - dv
+    a = np.clip(u / f, -1.4, 1.4)
+    down, ahead = v / f + math.tan(pitch), np.cos(a)
+    z = np.maximum(math.sin(pitch) * down + math.cos(pitch) * ahead, 0.05)
+    sx = np.sin(a) / z * f + w / 2
+    sy = (math.cos(pitch) * down - math.sin(pitch) * ahead) / z * f + h / 2
+    mesh = []
+    for j in range(len(ys) - 1):
+        for i in range(len(xs) - 1):
+            q = (sx[j, i], sy[j, i], sx[j + 1, i], sy[j + 1, i],
+                 sx[j + 1, i + 1], sy[j + 1, i + 1], sx[j, i + 1], sy[j, i + 1])
+            if max(q[::2]) < 0 or min(q[::2]) > w or max(q[1::2]) < 0 or min(q[1::2]) > h:
+                continue
+            mesh.append(((int(xs[i]), int(ys[j]), int(xs[i + 1]), int(ys[j + 1])), tuple(map(float, q))))
+    if not mesh:
+        raise StitchError("The frames do not fit together")
+    size = (out_w, out_h)
+    rgb = img.transform(size, Image.MESH, mesh, Image.BICUBIC)
+    mask = Image.new("L", (w, h), 255).transform(size, Image.MESH, mesh, Image.NEAREST)
+    return rgb, mask
+
+
+def _outline(w, h, f, pitch):
+    """Rim of a w x h picture on the cylinder, relative to its centre: (x, y) arrays."""
+    np = _np()
+    s = np.linspace(-1, 1, 21)
+    px = np.concatenate([s, s, -np.ones(21), np.ones(21)]) * w / 2 / f
+    py = np.concatenate([-np.ones(21), np.ones(21), s, s]) * h / 2 / f
+    y = math.cos(pitch) * py + math.sin(pitch)
+    z = np.maximum(math.cos(pitch) - math.sin(pitch) * py, 0.05)
+    return np.arctan2(px, z) * f, (y / np.hypot(px, z) - math.tan(pitch)) * f
+
+
+def _detail(img, f, pitch, theta=0.0):
+    """(high-pass luminance, mask) of a small picture on the cylinder, for the matching."""
+    np, Image = _np(), _pil()
+    from PIL import ImageFilter
+    w, h = img.size
+    g, m = _warp(img, f, pitch, theta, w, h, w / 2, h / 2)
+    g = g.convert("L")
+    # the empty rim takes the picture's mean, so it makes no strong edge
+    arr, ok = np.asarray(g, dtype=np.float32), np.asarray(m) > 0
+    arr = np.where(ok, arr, arr[ok].mean())
+    low = np.asarray(Image.fromarray(arr.astype(np.uint8)).filter(ImageFilter.GaussianBlur(w / 64)), dtype=np.float32)
+    ok &= np.asarray(m.filter(ImageFilter.MinFilter(5))) > 0
+    return np.where(ok, arr - low, 0.0), ok
+
+
+def _band_scores(a, ma, b, mb, dx, dy, edges, min_px):
+    """Correlation of b, shifted by (dx, dy), with a in horizontal bands (`edges` = band limits in rows of a).
+
+    Returns (correlation, pixels compared) per band; bands with fewer than min_px pixels get 0."""
+    np = _np()
+    h, w = a.shape
+    k = len(edges) - 1
+    x0, x1, y0, y1 = max(0, dx), min(w, w + dx), max(0, dy), min(h, h + dy)
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return np.zeros(k), np.zeros(k)
+    sa, sb = np.s_[y0:y1, x0:x1], np.s_[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
+    ok = ma[sa] & mb[sb]
+    p, q = a[sa] * ok, b[sb] * ok
+    rows = np.zeros((6, h + 1))
+    for i, v in enumerate((ok, p, q, p * p, q * q, p * q)):
+        rows[i, y0 + 1:y1 + 1] = v.sum(axis=1)
+    c = np.cumsum(rows, axis=1)
+    n, sp, sq, spp, sqq, spq = c[:, edges[1:]] - c[:, edges[:-1]]
+    m = np.maximum(n, 1)
+    var = (spp - sp * sp / m) * (sqq - sq * sq / m)
+    r = np.where(n >= min_px, (spq - sp * sq / m) / np.sqrt(np.maximum(var, 1e-6)), 0.0)
+    return r, n
+
+
+def _spread(vol, rx, ry):
+    """Per place the best value within +-rx, +-ry minus a small cost for the distance (axes: ..., dx, dy)."""
+    np = _np()
+    out = vol.copy()
+    nx, ny = vol.shape[-2:]
+    for ex in range(-rx, rx + 1):
+        for ey in range(-ry, ry + 1):
+            if not (ex or ey) or abs(ex) >= nx or abs(ey) >= ny:
+                continue
+            cost = 1.0 - 0.3 * max(abs(ex) / max(rx, 1), abs(ey) / max(ry, 1))
+            dst = np.s_[..., max(0, -ex):nx - max(0, ex), max(0, -ey):ny - max(0, ey)]
+            src = np.s_[..., max(0, ex):nx - max(0, -ex), max(0, ey):ny - max(0, -ey)]
+            out[dst] = np.maximum(out[dst], vol[src] * cost)
+    return out
+
+
+def _small(img, w):
+    return img.resize((w, max(BANDS * 4, round(img.height * w / img.width))), _pil().LANCZOS)
+
+
+def _edges(h):
+    return _np().linspace(0, h, BANDS + 1).round().astype(int)
+
+
+def _volume(da, ma, db, mb, dxs, dys):
+    """Match quality for every shift at once, per band of a: array (BANDS, dx, dy) of correlation * sqrt(pixels).
+
+    The sums over the common pixels are FFT correlations."""
+    np = _np()
+    h, w = da.shape
+    e, shape = _edges(h), (2 * h, 2 * w)
+    band = np.zeros((BANDS, h, w), dtype=np.float32)
+    for k in range(BANDS):
+        band[k, e[k]:e[k + 1]] = ma[e[k]:e[k + 1]]
+    fa = [np.fft.rfft2(band * v, shape) for v in (1.0, da, da * da)]
+    fb = [np.conj(np.fft.rfft2(v, shape)) for v in (mb.astype(np.float32), db * mb, db * db * mb)]
+    at = np.ix_(range(BANDS), [y % shape[0] for y in dys], dxs)
+    n, sp, spp, sq, sqq, spq = (np.fft.irfft2(fa[i] * fb[j], shape)[at].transpose(0, 2, 1)
+                                for i, j in ((0, 0), (1, 0), (2, 0), (0, 1), (0, 2), (1, 1)))
+    m = np.maximum(n, 1)
+    var = np.maximum((spp - sp * sp / m) * (sqq - sq * sq / m), 1.0)
+    vol = np.where(n >= w * h * 0.02 / BANDS, np.maximum(spq - sp * sq / m, 0) / np.sqrt(var), 0.0)
+    return np.minimum(vol, 1.0) * np.sqrt(np.maximum(n, 0))  # a wide strip counts more than a narrow one
+
+
+def _coarse(a, b, f_rel, pitch):
+    """(quality, dx, dy) at width ALIGN_W[0]: every shift to the right (5 to 97 % of the width) and up to 15 % up or
+    down. The bands vote together, each may deviate by DEPTH sideways."""
+    np = _np()
+    w = ALIGN_W[0]
+    (da, ma), (db, mb) = (_detail(_small(i, w), f_rel * w, pitch) for i in (a, b))
+    h = da.shape[0]
+    dm = round(h * 0.15)
+    dxs, dys = range(round(w * 0.05), round(w * 0.97)), range(-dm, dm + 1)
+    vol = _volume(da, ma, db, mb, dxs, dys)
+    total = _spread(vol, round(w * DEPTH), 1).sum(axis=0)
+    i, j = np.unravel_index(int(np.argmax(total)), total.shape)
+    return float(total[i, j]), dxs[i], dys[j]
+
+
+def _find_pitch(frames, f_rel):
+    """How far the camera looked up or down (radians), from the first two pairs; the series shares one pitch."""
+    pairs = list(zip(frames, frames[1:]))[:2]
+
+    def quality(deg):  # slightly in favour of a level camera: with little overlap the pitch is not sharp
+        return sum(_coarse(a, b, f_rel, math.radians(deg))[0] for a, b in pairs) * (1 - abs(deg) / 100)
+    known = {d: quality(d) for d in range(-30, 31, 6)}
+    top = max(known, key=known.get)
+    known.update({d: quality(d) for d in (top - 3, top + 3)})
+    top = max(known, key=known.get)
+    return math.radians(top)
+
+
+def _match(a, b, f_rel, pitch):
+    """Place picture b to the right of picture a. Returns a dict, lengths in picture widths:
+
+    dx, dy, theta: shift and roll of the whole picture; score: mean correlation of the overlap;
+    rows, ex, ey: further shift per height, because near things (table, ground) move more between hand-held
+    frames than the background. A single shift for the whole picture would only fit one of them.
+    """
+    np = _np()
+    # 1. the whole picture, coarse
+    w, th = ALIGN_W[0], 0.0
+    _, dx, dy = _coarse(a, b, f_rel, pitch)
+    # 2. each band by itself, finer and finer, together with the roll
+    off, reach = np.tile([dx, dy], (BANDS, 1)), round(w * DEPTH)
+    for w2, rolls in ((w * 2, (0, -2, -1, 1, 2)), (w * 4, (0, -0.5, 0.5)), (ALIGN_W[1], (0, -0.25, 0.25))):
+        off, w = off * (w2 // w), w2
+        sa, sb = _small(a, w), _small(b, w)
+        h = sa.height
+        da, ma = _detail(sa, f_rel * w, pitch)
+        e = _edges(h)
+        found = None
+        for d in rolls:
+            t = th + math.radians(d)
+            db, mb = _detail(sb, f_rel * w, pitch, t)
+            now, val, wgt, rx, ry = off.copy(), np.zeros(BANDS), np.zeros(BANDS), 3, 3
+            if w == ALIGN_W[0] * 2:  # first the whole range of depths, all bands at once
+                dxs = range(max(1, off[0][0] - reach * 2), min(w, off[0][0] + reach * 2 + 1))
+                dys = range(off[0][1] - 4, off[0][1] + 5)
+                vol = _volume(da, ma, db, mb, dxs, dys)
+                near = 1 - 0.1 * np.abs(np.array(dxs) - off[0][0]) / (reach * 2)
+                for k in range(BANDS):
+                    i, j = np.unravel_index(int(np.argmax(vol[k] * near[:, None])), vol[k].shape)
+                    now[k] = dxs[i], dys[j]
+                rx, ry = 0, 0
+            start = now.copy()
+            for k in range(BANDS):
+                top = -1.0
+                for ox in range(-rx, rx + 1):
+                    for oy in range(-ry, ry + 1):
+                        x, y = int(start[k][0]) + ox, int(start[k][1]) + oy
+                        r, n = _band_scores(da, ma, db, mb, x, y, e[k:k + 2], w * h * 0.02 / BANDS)
+                        v = r[0] * math.sqrt(n[0])
+                        if v > top:
+                            top, now[k], val[k], wgt[k] = v, (x, y), r[0], n[0]
+            s = float((val * np.sqrt(wgt)).sum())
+            if found is None or s > found[0]:
+                found = (s, now, val, wgt, t)
+        _, off, val, wgt, th = found
+    # 3. bands without a clear match follow their neighbours; the common part is the shift of the whole picture
+    good = val > 0.4
+    score = float((val * wgt).sum() / max(wgt.sum(), 1))
+    # neighbouring bands of a true match sit at nearly the same shift; chance hits scatter
+    agree = sum(bool(good[k] and good[k + 1] and abs(off[k][0] - off[k + 1][0]) < 0.03 * w
+                     and abs(off[k][1] - off[k + 1][1]) < 0.012 * w) for k in range(BANDS - 1))
+    if agree < 2:
+        return {"dx": dx, "dy": dy, "theta": th, "score": 0.0, "rows": [0.0], "ex": [0.0], "ey": [0.0]}
+    mid = (e[:-1] + e[1:]) / 2
+    ox, oy = (np.interp(mid, mid[good], off[good][:, i].astype(float)) for i in (0, 1))
+    gx, gy = float(np.median(ox)), float(np.median(oy))
+    return {"dx": gx / w, "dy": gy / w, "theta": th, "score": score, "agree": agree,
+            "rows": (mid - h / 2) / w, "ex": (ox - gx) / w, "ey": (oy - gy) / w}
+
+
+# ---------- blending ----------
+def _seam(cost, ok):
+    """Top-to-bottom path of the least difference through `cost`, only through pixels where `ok`. One x per row."""
+    np = _np()
+    h, w = cost.shape
+    c = np.where(ok, cost, 1e6).astype(np.float64)
+    acc = c.copy()
+    for y in range(1, h):
+        up = acc[y - 1]
+        left, right = np.append(np.inf, up[:-1]), np.append(up[1:], np.inf)
+        acc[y] += np.minimum(up, np.minimum(left, right))
+    path = np.empty(h, dtype=int)
+    path[-1] = int(np.argmin(acc[-1]))
+    for y in range(h - 2, -1, -1):
+        x = path[y + 1]
+        lo = max(0, x - 1)
+        path[y] = lo + int(np.argmin(acc[y, lo:min(w, x + 2)]))
+    return path
+
+
+def _blur(arr, radius):
+    """Gaussian blur of a float32 plane at reduced size (radius in px)."""
+    np, Image = _np(), _pil()
+    from PIL import ImageFilter
+    h, w = arr.shape
+    k = max(1, int(radius // 4))
+    sw, sh = max(1, w // k), max(1, h // k)
+    small = Image.fromarray(arr.astype(np.float32)).resize((sw, sh), Image.BOX)
+    # Pillow blurs no float pictures: 3 box passes with numpy instead
+    a, r = np.asarray(small, dtype=np.float32), max(1, round(radius / k))
+    for axis in (0, 1) * 3:
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (r + 1, r)
+        c = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis, dtype=np.float64)
+        n = a.shape[axis]
+        a = ((np.take(c, range(2 * r + 1, 2 * r + 1 + n), axis) - np.take(c, range(0, n), axis)) / (2 * r + 1)).astype(np.float32)
+    return np.asarray(Image.fromarray(a).resize((w, h), Image.BICUBIC))
+
+
+def _join(canvas, have, new, mask, x0):
+    """Blend `new` (its left edge at canvas column x0) into `canvas` in place, along the seam of least difference.
+
+    Two bands: brightness and colour change softly over a wide strip, detail within a few pixels."""
+    np, Image = _np(), _pil()
+    h, w = mask.shape
+    old, ok_old = canvas[:, x0:x0 + w], have[:, x0:x0 + w]
+    both = ok_old & mask
+    cols = np.flatnonzero(both.any(axis=0))
+    if not len(cols):
+        raise StitchError("The frames do not overlap")
+    c0, c1 = int(cols[0]), int(cols[-1]) + 1
+    o, n = old[:, c0:c1].astype(np.float32), new[:, c0:c1].astype(np.float32)
+    mo, mn, b = ok_old[:, c0:c1], mask[:, c0:c1], both[:, c0:c1]
+    oh, ow = b.shape
+    # seam on a small copy
+    k = max(1, max(oh, ow) // 800)
+    sz = (max(2, ow // k), max(2, oh // k))
+    diff = np.abs(o - n).mean(axis=2)
+    diff = np.asarray(Image.fromarray(diff).resize(sz, Image.BOX))
+    okb = np.asarray(Image.fromarray(b.astype(np.uint8) * 255).resize(sz, Image.BOX)) > 250
+    mid = np.abs(np.linspace(-1, 1, sz[0]))[None, :]
+    path = _seam(diff + 1.0 + 4.0 * mid ** 4, okb)  # keeps a little away from the rims
+    row = np.interp((np.arange(oh) + 0.5) / k, np.arange(sz[1]) + 0.5, path + 0.5) * k
+    pick = (np.arange(ow)[None, :] + 0.5 > row[:, None]).astype(np.float32)  # 1 = new picture
+    pick[mn & ~mo], pick[mo & ~mn] = 1.0, 0.0
+    fine = np.clip(_blur(pick, max(2.0, ow / 200)), 0, 1)
+    wide = np.clip(_blur(pick, max(4.0, ow / 6)), 0, 1)
+    fine[mn & ~mo], fine[mo & ~mn] = 1.0, 0.0
+    radius = max(4.0, ow / 12)
+    # each picture's own mean difference at low frequency, only from pixels both have
+    weight = np.maximum(_blur(b.astype(np.float32), radius), 1e-3)
+    for ch in range(3):
+        d = _blur(np.where(b, n[..., ch] - o[..., ch], 0.0), radius) / weight  # low band of new - old
+        # old + wide*d is the smooth transition; the detail switches at the seam
+        lo_o = o[..., ch] + wide * d
+        lo_n = n[..., ch] - (1.0 - wide) * d
+        res = lo_o * (1.0 - fine) + lo_n * fine
+        o[..., ch] = np.where(b, res, np.where(mn, n[..., ch], o[..., ch]))
+    old[:, c1:][mask[:, c1:]] = new[:, c1:][mask[:, c1:]]
+    old[:, :c0][mask[:, :c0] & ~ok_old[:, :c0]] = new[:, :c0][mask[:, :c0] & ~ok_old[:, :c0]]
+    old[:, c0:c1] = np.clip(o + 0.5, 0, 255).astype(np.uint8)
+    ok_old |= mask
+
+
+def _crop_box(have):
+    """Largest simple crop without empty corners: takes away the side with the most empty pixels, step by step."""
+    np = _np()
+    k = max(1, max(have.shape) // 1500)
+    m = have[::k, ::k]
+    y0, y1, x0, x1 = 0, m.shape[0], 0, m.shape[1]
+    while y1 - y0 > 2 and x1 - x0 > 2:
+        s = m[y0:y1, x0:x1]
+        gaps = [1 - s[0].mean(), 1 - s[-1].mean(), 1 - s[:, 0].mean(), 1 - s[:, -1].mean()]
+        i = int(np.argmax(gaps))
+        if gaps[i] <= 0:
+            break
+        y0, y1, x0, x1 = y0 + (i == 0), y1 - (i == 1), x0 + (i == 2), x1 - (i == 3)
+    # one sample inwards: the rim between two samples is not checked
+    H, W = have.shape
+    return (min((x0 + 1) * k, W - 1), min((y0 + 1) * k, H - 1), max((x1 - 1) * k, 1), max((y1 - 1) * k, 1))
+
+
+# ---------- main step ----------
+# How a series is turned so that the pan runs left to right in the picture data (PIL transpose operations).
+_TURN = {"right": (), "left": ("ROTATE_180",), "down": ("ROTATE_90",), "up": ("ROTATE_270",)}
+_BACK = {"right": (), "left": ("ROTATE_180",), "down": ("ROTATE_270",), "up": ("ROTATE_90",)}
+
+
+def _turn(img, ops):
+    Image = _pil()
+    for op in ops:
+        img = img.transpose(getattr(Image, op))
+    return img
+
+
+def _place(frames, f_rel, pitch, progress=None):
+    """Chain of the neighbours: [(x, y, theta)] in picture widths relative to the first frame, and the matches."""
+    pos, links = [(0.0, 0.0, 0.0)], []
+    for i in range(1, len(frames)):
+        m = _match(frames[i - 1], frames[i], f_rel, pitch)
+        if m["score"] < MIN_SCORE:
+            raise StitchError("Frames %d and %d do not overlap enough" % (i, i + 1))
+        links.append(m)
+        x, y, t = pos[-1]
+        c, s = math.cos(t), math.sin(t)
+        pos.append((x + c * m["dx"] - s * m["dy"], y + s * m["dx"] + c * m["dy"], t + m["theta"]))
+        if progress:
+            progress(i)
+    return pos, links
+
+
+def _bend(link, following, w):
+    """Local shift of a frame towards the one on its left: full at that seam, gone at the next seam."""
+    np = _np()
+    start = link["dx"] / 2                       # middle of the overlap, seen from the left frame's centre
+    end = start + min(0.45, following["dx"] if following else 0.45)
+    c, s = math.cos(link["theta"]), math.sin(link["theta"])
+
+    def bend(u, v):
+        x, y = (c * u - s * v) / w + link["dx"], (s * u + c * v) / w + link["dy"]
+        k = np.clip((end - x) / (end - start), 0, 1) * w
+        ex, ey = np.interp(y, link["rows"], link["ex"]) * k, np.interp(y, link["rows"], link["ey"]) * k
+        return c * ex + s * ey, -s * ex + c * ey
+    return bend
+
+
+def _level(pos):
+    """Turn the whole chain so that the centres lie on a horizontal line (the camera was panned, not climbed)."""
+    x0, y0, _ = pos[0]
+    x1, y1, _ = pos[-1]
+    a = -math.atan2(y1 - y0, x1 - x0)
+    a = max(-math.radians(10), min(math.radians(10), a))
+    c, s = math.cos(a), math.sin(a)
+    return [(c * x - s * y, s * x + c * y, t + a) for x, y, t in pos]
+
+
+def stitch(paths, dest, direction=None, quality=95, progress=None):
+    """Join JPG frames (in shooting order) into dest. Returns {"width", "height", "score", "frames"}.
+
+    direction: the camera's code; 1 = left to right (checked on an E-M1). Any other code is not verified, so all
+    four pan directions are tried and the best match wins. Raises StitchError when the frames do not match.
+    """
+    np, Image = _np(), _pil()
+    from PIL import ImageFile
+    from . import exif
+    if not 2 <= len(paths) <= MAX_FRAMES:
+        raise StitchError("A panorama needs 2 to %d frames" % MAX_FRAMES)
+    n, total = len(paths), 2 * len(paths) - 1
+    tell = (lambda d: progress(d, total)) if progress else (lambda d: None)
+    info, size, icc, orient, small = None, None, None, 1, []
+    for p in paths:
+        with Image.open(p) as im:
+            if size is None:
+                size, icc, orient = im.size, im.info.get("icc_profile"), im.getexif().get(0x0112, 1)
+                with open(p, "rb") as fh:
+                    info = exif.picture_info(fh.read(exif.HEAD_BYTES)) or {}
+                src_exif = im.getexif()
+            elif im.size != size:
+                raise StitchError("The frames have different sizes")
+            im.draft("RGB", (ALIGN_W[1], ALIGN_W[1]))
+            small.append(im.convert("RGB"))
+    focal = info.get("focal")
+    if not focal:
+        raise StitchError("No focal length in the picture data")
+    w, h = size
+    f_px = focal * max(w, h * 4 / 3) / SENSOR_W_MM  # aspects narrower than 4:3 crop the width
+    ways = ["right"] if direction == 1 else ["right", "left", "down", "up"]
+    if len(ways) > 1:
+        def first(way):
+            a, b = (_turn(s, _TURN[way]) for s in small[:2])
+            f_rel = f_px / (w if way in ("right", "left") else h)
+            return _match(a, b, f_rel, _find_pitch((a, b), f_rel))["score"]
+        ways = [max(ways, key=first)]
+    way = ways[0]
+    frames = [_turn(s, _TURN[way]) for s in small]
+    if way in ("down", "up"):
+        w, h = h, w
+    pitch = _find_pitch(frames, f_px / w)
+    pos, links = _place(frames, f_px / w, pitch, tell)
+    pos = _level(pos)
+    # output size: rims of all frames
+    ox, oy = _outline(w, h, f_px, pitch)
+    xs = [x * w + math.cos(t) * ox - math.sin(t) * oy for x, y, t in pos]
+    ys = [y * w + math.sin(t) * ox + math.cos(t) * oy for x, y, t in pos]
+    left, top = min(float(x.min()) for x in xs), min(float(y.min()) for y in ys)
+    cw, ch = math.ceil(max(float(x.max()) for x in xs) - left), math.ceil(max(float(y.max()) for y in ys) - top)
+    zoom = min(1.0, JPEG_MAX / cw)
+    cw, ch = min(JPEG_MAX, math.ceil(cw * zoom)), math.ceil(ch * zoom)
+    canvas, have = np.zeros((ch, cw, 3), dtype=np.uint8), np.zeros((ch, cw), dtype=bool)
+    for i, p in enumerate(paths):
+        with Image.open(p) as im:
+            full = _turn(im.convert("RGB"), _TURN[way])
+        if zoom < 1:
+            full = full.resize((round(w * zoom), round(h * zoom)), Image.LANCZOS)
+        x, y, t = pos[i]
+        cx, cy = (x * w - left) * zoom, (y * w - top) * zoom
+        x0 = max(0, math.floor((float(xs[i].min()) - left) * zoom))
+        x1 = min(cw, math.ceil((float(xs[i].max()) - left) * zoom))
+        bend = _bend(links[i - 1], links[i] if i < len(links) else None, w * zoom) if i else None
+        rgb, mask = _warp(full, f_px * zoom, pitch, t, x1 - x0, ch, cx - x0, cy, bend)
+        rgb, mask = np.asarray(rgb), np.asarray(mask) > 0
+        if i == 0:
+            canvas[:, x0:x1][mask], have[:, x0:x1][mask] = rgb[mask], True
+        else:
+            _join(canvas, have, rgb, mask, x0)
+        tell(n + i)
+    out = _turn(Image.fromarray(canvas).crop(_crop_box(have)), _BACK[way])
+    # shooting data without the MakerNote: the panorama must not look like a frame of a series
+    ex, sub = Image.Exif(), src_exif.get_ifd(0x8769)
+    for tag in (0x010F, 0x0110, 0x0132):
+        if tag in src_exif:
+            ex[tag] = src_exif[tag]
+    ex[0x0112] = orient
+    dst = ex.get_ifd(0x8769)
+    for tag in (0x829A, 0x829D, 0x8827, 0x9003, 0x9004, 0x920A, 0xA001, 0xA434):
+        if tag in sub:
+            dst[tag] = sub[tag]
+    extra = {"icc_profile": icc} if icc else {}
+    ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, 1 << 22)
+    part = dest + ".part"
+    try:
+        out.save(part, "JPEG", quality=quality, subsampling=0, exif=ex, **extra)
+        os.replace(part, dest)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+    return {"width": out.width, "height": out.height, "score": round(min(m["score"] for m in links), 2), "frames": n}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Join the frames of a panorama series (JPG, in shooting order).")
+    p.add_argument("dest", help="new JPG file")
+    p.add_argument("frames", nargs="+")
+    p.add_argument("--direction", type=int, help="pan direction code of the camera (1 = left to right); default: try all")
+    a = p.parse_args(argv)
+    if os.path.exists(a.dest):
+        p.error("%s exists already" % a.dest)
+    print(stitch(a.frames, a.dest, a.direction))
+
+
+if __name__ == "__main__":
+    main()

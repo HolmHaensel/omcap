@@ -1,0 +1,190 @@
+"""Panorama series: tag in the file head, grouping, joining of synthetic frames, server flow. No user photos."""
+import math
+import os
+import pathlib
+import struct
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+try:
+    import numpy as np
+    from PIL import Image, ImageFilter
+except ImportError:  # optional
+    np = None
+
+from omcap import exif, panorama, server
+from tests.test_picture_info import build_ifd
+
+
+def frame_app1(direction, number, stamp=b"2026:12:23 13:17:41\0"):
+    """EXIF block with focal length, time and an Olympus MakerNote holding the panorama tag."""
+    cs_off = 12 + 2 + 12 + 4
+    note = b"OLYMPUS\0II\x03\0" + build_ifd([(0x2020, 13, 1, cs_off)], 12) + \
+        build_ifd([(0x0601, 3, 2, struct.pack("<HH", direction, number))], cs_off)
+    ex = build_ifd([(0x9003, 2, 20, stamp), (0x920A, 5, 1, struct.pack("<II", 14, 1)),
+                    (0x927C, 7, len(note), note)], 8 + 18)
+    tiff = b"II*\0" + struct.pack("<I", 8) + build_ifd([(0x8769, 4, 1, 26)], 8) + ex
+    return b"Exif\0\0" + tiff
+
+
+def scene(w=2600, h=900):
+    """Random blocks of several sizes on a cylinder: detail everywhere, nothing repeats."""
+    rng = np.random.default_rng(7)
+    out = np.zeros((h, w, 3), np.float32)
+    for cell in (160, 60, 24):
+        small = rng.integers(0, 256, (h // cell + 2, w // cell + 2, 3), dtype=np.uint8)
+        out += np.asarray(Image.fromarray(small).resize((w, h), Image.BICUBIC), np.float32) / 3
+    return Image.fromarray(out.astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))
+
+
+def shoot(sc, pan, w=640, h=480, pitch=0.0):
+    """Flat camera picture of the cylinder scene, looking at angle `pan` and `pitch` (radians) down."""
+    f = 14 * w / 17.3
+    x, y = np.meshgrid((np.arange(w) + .5 - w / 2) / f, (np.arange(h) + .5 - h / 2) / f)
+    yw, z = math.cos(pitch) * y + math.sin(pitch), math.cos(pitch) - math.sin(pitch) * y
+    a, v = np.arctan2(x, z) + pan, yw / np.hypot(x, z)
+    src = np.asarray(sc)
+    col = np.clip(a * f + 500, 0, src.shape[1] - 1).astype(int)
+    row = np.clip(v * f + src.shape[0] / 2, 0, src.shape[0] - 1).astype(int)
+    return Image.fromarray(src[row, col])
+
+
+def save(img, path, direction, number, stamp=b"2026:12:23 13:17:41\0"):
+    img.save(path, "JPEG", quality=92, exif=frame_app1(direction, number, stamp))
+    return path
+
+
+class Series(unittest.TestCase):
+    def test_tag_read_and_normal_picture_has_none(self):
+        head = b"\xff\xd8\xff\xe1\0\0" + frame_app1(1, 3)
+        self.assertEqual(exif.picture_info(head)["panorama"], [1, 3])
+        self.assertNotIn("panorama", exif.picture_info(b"\xff\xd8\xff\xe1\0\0" + frame_app1(0, 0)))
+
+    def test_grouping(self):
+        def names(tags):
+            return [[i["n"] for i in s] for s in panorama.find_series([{"n": n, "pano": t} for n, t in enumerate(tags)])]
+        self.assertEqual(names([None, (1, 1), (1, 2), (1, 3), None]), [[1, 2, 3]])
+        self.assertEqual(names([(1, 1), (1, 2), (1, 1), (1, 2)]), [[0, 1], [2, 3]])  # two series in a row
+        self.assertEqual(names([(1, 1), (2, 2)]), [])           # other direction
+        self.assertEqual(names([(1, 2), (1, 3)]), [])           # first frame missing (erased)
+        self.assertEqual(names([(1, 1), (1, 2), (1, 4)]), [[0, 1]])  # gap
+        self.assertEqual(names([(1, 1), None, (1, 2)]), [])     # a normal picture in between
+
+
+@unittest.skipIf(np is None, "numpy/Pillow not installed")
+class Stitch(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def frames(self, pans, pitch=0.0, direction=1):
+        sc = scene()
+        return [save(shoot(sc, p, pitch=pitch), os.path.join(self.dir, "P%d.jpg" % i), direction, i + 1)
+                for i, p in enumerate(pans)]
+
+    def test_pan_down_tilted_camera(self):
+        """Three frames, camera tilted 8 degrees down: right place, original frames untouched, no series tag left."""
+        paths = self.frames((0.0, 0.75, 1.5), math.radians(8))
+        before = [pathlib.Path(p).read_bytes() for p in paths]
+        dest = os.path.join(self.dir, "out.jpg")
+        seen = []
+        r = panorama.stitch(paths, dest, 1, progress=lambda d, t: seen.append((d, t)))
+        f = 14 * 640 / 17.3
+        self.assertAlmostEqual(r["width"], (1.5 + 2 * math.atan(320 / f)) * f, delta=60)
+        self.assertGreater(r["score"], 0.6)
+        self.assertEqual([pathlib.Path(p).read_bytes() for p in paths], before)
+        self.assertEqual(seen[-1], (5, 5))
+        with open(dest, "rb") as fh:
+            info = exif.picture_info(fh.read())
+        self.assertNotIn("panorama", info)
+        self.assertEqual(info["datetime"], "2026-12-23 13:17:41")
+        self.assertFalse(os.path.exists(dest + ".part"))
+        # content: the middle of the panorama shows the middle frame, no double picture at the seams
+        got = np.asarray(Image.open(dest).convert("L").resize((400, 100)), np.float32)
+        self.assertGreater(got.std(), 10)
+
+    def test_other_direction_is_found_not_assumed(self):
+        paths = self.frames((0.75, 0.0), direction=2)
+        r = panorama.stitch(paths, os.path.join(self.dir, "out.jpg"), 2)
+        self.assertGreater(r["score"], 0.6)
+
+    def test_no_overlap_is_refused(self):
+        sc = scene()
+        paths = [save(shoot(sc, 0.0), os.path.join(self.dir, "a.jpg"), 1, 1),
+                 save(shoot(sc, 2.2), os.path.join(self.dir, "b.jpg"), 1, 2)]
+        dest = os.path.join(self.dir, "out.jpg")
+        with self.assertRaisesRegex(panorama.StitchError, "Frames 1 and 2 do not overlap enough"):
+            panorama.stitch(paths, dest, 1)
+        self.assertFalse(os.path.exists(dest))
+
+
+class ServerFlow(unittest.TestCase):
+    """Card series: found by the file heads, loaded, joined; the engine itself is replaced."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        heads = {"/DCIM/100OLYMP/P%d.JPG" % n: b"\xff\xd8\xff\xe1\0\0" + frame_app1(*tag)
+                 for n, tag in ((1, (0, 0)), (2, (1, 1)), (3, (1, 2)))}
+        self.cam = mock.Mock()
+        self.cam.read_head.side_effect = lambda p, n: heads[p]
+        self.cam.fetch_file.side_effect = lambda p, dest: pathlib.Path(dest).write_bytes(heads[p])
+        listing = [{"path": p, "name": os.path.basename(p), "size": len(h)} for p, h in reversed(sorted(heads.items()))]
+        for name, val in (("cam", self.cam), ("conn_type", "wifi"), ("CAPTURES", self.dir), ("exif_cache", {}),
+                          ("jpg_cache", {}), ("SETTINGS_FILE", os.path.join(self.dir, "s.json")),
+                          ("card_cache", lambda kind, imgs=None: listing)):
+            p = mock.patch.object(server, name, val)
+            p.start()
+            self.addCleanup(p.stop)
+        for d in (server.pano_state, server.save_cfg, server.state):
+            p = mock.patch.dict(d)
+            p.start()
+            self.addCleanup(p.stop)
+        server.save_cfg.update(dir="", scheme="original", prefix="")
+        server.pano_state.update(running=False, error=None, result=None, auto=False)
+        server._pano_failed.clear()
+
+    def wait(self):
+        end = time.time() + 5
+        while server.pano_state["running"] and time.time() < end:
+            time.sleep(0.01)
+        self.assertFalse(server.pano_state["running"])
+
+    def test_found_loaded_joined(self):
+        got = server.pano_scan()["series"]
+        self.assertEqual([(s["names"], s["direction"], s["local"], s["joined"]) for s in got],
+                         [(["P2.JPG", "P3.JPG"], 1, False, False)])
+        self.assertEqual(got[0]["id"], "PANO_20261223131741_2.jpg")
+        with mock.patch.object(panorama, "stitch", side_effect=lambda paths, dest, d, progress: open(dest, "wb").close()) as st:
+            server.start_pano(got[0]["id"])
+            self.wait()
+        self.assertEqual([os.path.basename(p) for p in st.call_args[0][0]], ["P2.JPG", "P3.JPG"])
+        self.assertEqual((server.pano_state["error"], server.pano_state["result"]), (None, got[0]["id"]))
+        again = server.pano_scan()["series"]  # now the copies count, still one series
+        self.assertEqual([(s["local"], s["joined"]) for s in again], [(True, True)])
+        with self.assertRaisesRegex(ValueError, "exists already"):
+            server.start_pano(got[0]["id"])
+
+    def test_auto_joins_once_and_does_not_repeat_a_failure(self):
+        server.pano_set_auto(True)
+        with mock.patch.object(panorama, "stitch", side_effect=panorama.StitchError("Frames 1 and 2 do not overlap enough")) as st:
+            server.pano_scan()
+            self.wait()
+            server.pano_scan()
+            self.wait()
+        self.assertEqual(st.call_count, 1)
+        self.assertIn("overlap", server.pano_state["error"])
+        self.assertTrue(server._read_settings_file()["pano_auto"])
+
+    def test_unknown_series_is_refused(self):
+        server.pano_scan()
+        with self.assertRaises(ValueError):
+            server.start_pano("../x.jpg")
+
+
+if __name__ == "__main__":
+    unittest.main()

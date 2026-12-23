@@ -6,6 +6,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ## Unreleased
 
 ### Added
+- **Panorama:** series shot on the camera (mode dial SCN, Panorama) are found by the tag in their pictures and joined on the computer with **Join** in Playback, or by themselves with "Join automatically" (off by default). The frames stay unchanged. Needs numpy and Pillow. SCN itself cannot be selected from the app, neither over USB nor over Wi-Fi. 🟡 joined a real E-M1 series; card access in the app only with the Wi-Fi simulator, USB not tested (REQ-F78)
 - **Sync suggestions:** after connecting, the app offers to set a camera clock that is 3 s or more off (USB; Wi-Fi cannot read the clock) and to write your location into saved photos; nothing without a click, both can be switched off. ✅ over USB, browser location and Wi-Fi not tested (REQ-F33, REQ-F67)
 - **USB quick recovery:** when live view keeps failing, a USB device reset (as INDIGO does) and a new session come first (0.6–0.7 s, card list and zoom kept, stopped polls back on); the full rebuild (2.6 s) stays the fallback. ✅ on a healthy session, a real hang not provoked (REQ-F30)
 - **USB light poll:** AF frame and AF state read every 0.1 s (0x948B/0x948A, as OM Capture) next to the 0.6 s change poll; falls back to the change poll alone when the camera lacks it. No UI yet. ✅ (REQ-F30)

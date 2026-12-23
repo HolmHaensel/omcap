@@ -353,6 +353,9 @@ dialog h2{margin-top:12px}
 .tile{position:relative;aspect-ratio:4/3;background:var(--panel);cursor:pointer;overflow:hidden;border-radius:3px}
 .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .tile .cap{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:11px;color:#fff;background:#0009;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#galPano{padding:var(--s2) var(--s3);border-bottom:1px solid var(--line)}
+#galPano .row,#panoList>div{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin-bottom:var(--s1)}
+#panoList{max-height:22vh;overflow:auto}
 #galOv.cal .seg[data-i18n-aria="card.sizes"],#galOv.cal #galExifTog,#galOv.cal #galSelect,#galOv.cal #galSaveSel,#galOv.cal #galErase,#galOv.cal [data-feat=share_order]{display:none!important}
 .calhead,.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .calhead{color:var(--mut);font-size:12px;text-align:center;padding-bottom:4px}
@@ -767,6 +770,13 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <button id="galShareReset" data-feat="share_order" data-i18n="card.shareReset" hidden>Reset Share Order</button>
     <button id="galReload" data-i18n="card.reload">Reload</button>
     <button id="galClose" data-i18n="card.close">Close</button>
+  </div>
+  <div id="galPano" hidden>
+    <div class="row"><strong data-i18n="pano.title">Panorama</strong>
+      <label class="tog" data-i18n-title="pano.autoTitle" title="Copies new series to the computer and joins them after the card list is read"><input type="checkbox" id="panoAuto"> <span data-i18n="pano.auto">Join automatically</span></label>
+      <span class="mut" data-i18n="pano.hint">Shoot the series on the camera (mode dial SCN, Panorama). The app cannot select SCN, neither over USB nor over Wi-Fi.</span></div>
+    <div id="panoList"></div>
+    <div id="panoMsg" class="mut" role="status"></div>
   </div>
   <div id="galBody"></div>
 </div>
@@ -1401,6 +1411,18 @@ const I18N={en:{
   "card.share": "Share Order",
   "card.shareCount": "Share Order: {n} shots",
   "card.shareNone": "No shots selected for Share Order.",
+  "pano.title": "Panorama",
+  "pano.auto": "Join automatically",
+  "pano.autoTitle": "Copies new series to the computer and joins them after the card list is read",
+  "pano.hint": "Shoot the series on the camera (mode dial SCN, Panorama). The app cannot select SCN, neither over USB nor over Wi-Fi.",
+  "pano.frames": "{first} to {last} · {n} frames",
+  "pano.right": "left to right",
+  "pano.other": "direction not known",
+  "pano.join": "Join",
+  "pano.view": "View panorama",
+  "pano.busy": "Joining the panorama: {done} of {total}",
+  "pano.done": "Panorama saved: {name}",
+  "pano.none": "No panorama series among the newest 60 pictures.",
   "card.shareSave": "Save all to computer",
   "card.shareSaving": "Saving {i}/{n} …",
   "card.shareSaved": "{n} shots saved on the computer",
@@ -2593,6 +2615,32 @@ function renderCal(body){
   }
   body.append(nav,head,grid);
 }
+/* Panorama series (SCN Panorama, shot on the camera): the frames carry direction and number, the server joins them.
+   The scan reads the head of the newest pictures once, so it runs only when Playback opens or reloads. */
+let panoT=null;
+function renderPano(p){
+  $('#galPano').hidden=false; $('#panoAuto').checked=p.auto;
+  const box=$('#panoList'); box.innerHTML='';
+  for(const s of p.series){
+    const d=document.createElement('div'), n=document.createElement('span'), b=document.createElement('button');
+    n.textContent=tr('pano.frames',{first:s.names[0],last:s.names[s.names.length-1],n:s.names.length})+' · '+tr(s.direction===1?'pano.right':'pano.other');
+    b.textContent=tr(s.joined?'pano.view':'pano.join'); b.disabled=!s.joined&&p.running;
+    b.onclick=s.joined?()=>window.open('/captures/'+encodeURIComponent(s.id),'_blank')
+      :()=>api('/api/panorama',{id:s.id}).then(j=>panoShow(j.panorama)).catch(e=>panoNote(e.message,true));
+    d.append(n,b); box.append(d);
+  }
+}
+function panoNote(t,bad){const m=$('#panoMsg'); m.textContent=t; m.className=bad?'warn':'mut'}
+function panoShow(p){
+  renderPano(p); clearTimeout(panoT);
+  if(p.running){panoNote(tr('pano.busy',{done:p.done,total:p.total}));
+    panoT=setTimeout(()=>api('/api/panorama').then(panoShow).catch(e=>panoNote(e.message,true)),700);return}
+  if(p.error) panoNote(p.error,true);
+  else if(p.result) panoNote(tr('pano.done',{name:p.result}));
+  else panoNote(p.series.length?'':tr('pano.none'));
+}
+async function panoScan(){try{panoShow(await api('/api/panorama?scan=1'))}catch(e){panoNote(e.message,true)}}
+$('#panoAuto').onchange=async()=>{try{await api('/api/panorama',{auto:$('#panoAuto').checked});await panoScan()}catch(e){panoNote(e.message,true)}};
 async function openGal(){
   $('#galOv').hidden=false;
   // Wi-Fi: medium previews only exist in mode "play"; the live view pauses meanwhile
@@ -2601,7 +2649,7 @@ async function openGal(){
     if(cardShots) renderGal(); else $('#galCount').textContent=tr('card.reading');
     try{await loadCard()}catch(e){$('#galCount').textContent=e.message;return}
   }
-  renderGal();
+  renderGal(); panoScan();
 }
 function closeGal(){selMode=false;selSet.clear();ioTiles.clear();$('#galOv').hidden=true;if(io)io.disconnect();want.clear();better.clear();
   if(st.play&&!leavingPlay){leavingPlay=true;api('/api/playback',{action:'leave'}).then(()=>{tick();props()}).catch(e=>msg(e.message,true)).finally(()=>leavingPlay=false)}}
@@ -2609,7 +2657,7 @@ $('#galOpen').onclick=openGal;
 $('#hdrPlay').onclick=openGal;
 $('#hdrLocal').onclick=()=>{local();$('#localDlg').showModal()};
 $('#galClose').onclick=closeGal;
-$('#galReload').onclick=()=>{$('#galCount').textContent=tr('card.reading');gallery(true)};
+$('#galReload').onclick=async()=>{$('#galCount').textContent=tr('card.reading');await gallery(true);panoScan()};
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
   if(b.dataset.v==='cal'){gv.mode='cal';gv.day=null}else gv.mode='index';
   saveGal();renderGal();
