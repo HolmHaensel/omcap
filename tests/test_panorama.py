@@ -113,6 +113,27 @@ class Stitch(unittest.TestCase):
         got = np.asarray(Image.open(dest).convert("L").resize((400, 100)), np.float32)
         self.assertGreater(got.std(), 10)
 
+    def test_near_and_far_things_get_their_own_shift(self):
+        """Lower part near (moves more), upper part far: two layers, split at the outline of the near thing."""
+        far, near = scene(), scene().transpose(Image.FLIP_LEFT_RIGHT)
+        line = 300
+        def shot(pan):
+            up, low = np.asarray(shoot(far, pan)).copy(), np.asarray(shoot(near, pan * 1.12))
+            up[line:] = low[line:]
+            return Image.fromarray(up)
+        a, b = shot(0.0), shot(0.75)
+        f_rel = 14 / 17.3
+        link = panorama._match(a, b, f_rel, 0.0)
+        layers = panorama._layers(link)
+        self.assertIsNotNone(layers)
+        shift = [link["dx"] + float(np.median(l["ex"])) for l in layers]
+        self.assertAlmostEqual(shift[0], 0.75 * f_rel, delta=0.01)
+        self.assertAlmostEqual(shift[1], 0.84 * f_rel, delta=0.016)
+        edge = panorama._layer_edge(a, b, layers, f_rel, 0.0)
+        # overlap = left part of b; the outline is at (300 - 240) / 640 there, a little lower towards the rim
+        self.assertAlmostEqual(float(np.median(edge[120:200])), 60 / 640, delta=0.02)
+        self.assertIsNone(panorama._layers({"ex": np.zeros(8)}))  # one depth: no split
+
     def test_other_direction_is_found_not_assumed(self):
         paths = self.frames((0.75, 0.0), direction=2)
         r = panorama.stitch(paths, os.path.join(self.dir, "out.jpg"), 2)

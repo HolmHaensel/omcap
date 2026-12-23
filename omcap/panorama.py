@@ -19,6 +19,7 @@ JPEG_MAX = 65500     # longest side a JPG can have
 MIN_SCORE = 0.25     # mean correlation of the overlap below this = no match (wrong pairs give 0)
 ALIGN_W = (128, 1024)  # picture widths for the coarse search and the last refinement
 BANDS = 8            # horizontal bands of the overlap that are matched one by one
+LAYER_STEP = 0.03    # neighbouring bands this far apart (picture widths) = a near and a far layer
 DEPTH = 0.14         # near things may shift this much more or less than the rest (picture widths)
 
 
@@ -437,6 +438,94 @@ def _bend(link, following, w):
     return bend
 
 
+def _layers(link):
+    """The link split into (upper, lower) where its bands jump from far to near things, or None without a jump."""
+    np = _np()
+    step = np.abs(np.diff(link["ex"]))
+    if not len(step) or step.max() < LAYER_STEP:
+        return None
+    j = int(step.argmax()) + 1
+    out = []
+    for s in (slice(0, j), slice(j, None)):
+        rows, ex = link["rows"][s], link["ex"][s]
+        # sideways one straight line per layer (median of the slopes): upright edges stay straight, a stray band has
+        # no say. The height stays per band, else level edges get a step at the seam.
+        up, lo = np.triu_indices(len(rows), 1)
+        m = float(np.median((ex[lo] - ex[up]) / (rows[lo] - rows[up]))) if len(rows) > 2 else 0.0
+        part = {"rows": rows, "ex": np.median(ex - m * rows) + m * rows, "ey": link["ey"][s]}
+        out.append({**link, **part})
+    return tuple(out)
+
+
+def _layer_edge(a, b, layers, f_rel, pitch):
+    """Where the lower layer of picture b starts: one height per column of the cylinder, in picture widths.
+
+    A line from left to right that crosses as little as possible: along the outline of near things (a table, a bag) or
+    through plain areas. In the overlap with picture a, the layer that fits a better decides."""
+    np = _np()
+    w = 640
+    a, b = _small(a, w), _small(b, w)
+    h = b.height
+    (pa, ma), (pb, mb) = (_warp(i, f_rel * w, pitch, 0, w, h, w / 2, h / 2) for i in (a, b))
+    pa, pb = np.asarray(pa, dtype=np.float32), np.asarray(pb, dtype=np.float32)
+    ma, mb = np.asarray(ma) > 0, np.asarray(mb) > 0
+    gy, gx = np.mgrid[0:h, 0:w]
+    u, v = gx - w / 2, gy - h / 2
+    diff, both = [], mb
+    for l in layers:
+        c, s = math.cos(l["theta"]), math.sin(l["theta"])
+        x, y = c * u - s * v + l["dx"] * w, s * u + c * v + l["dy"] * w
+        ex, ey = (np.interp(y / w, l["rows"], l[k]) * w for k in ("ex", "ey"))
+        xi, yi = np.round(x + ex + w / 2).astype(int), np.round(y + ey + h / 2).astype(int)
+        ok = (xi >= 0) & (xi < w) & (yi >= 0) & (yi < h)
+        xi, yi = xi.clip(0, w - 1), yi.clip(0, h - 1)
+        both = both & ok & ma[yi, xi]
+        diff.append(np.minimum(np.abs(pa[yi, xi] - pb).mean(axis=2), 40))
+    fit = np.where(both, diff[0] - diff[1], 0.0)  # > 0: the lower layer fits better
+    r = np.arange(h)
+    mid = (layers[0]["rows"][-1] + layers[1]["rows"][0]) / 2 * w + h / 2
+    cost = np.cumsum(np.vstack([np.zeros((1, w)), fit]), axis=0)[:h] * 0.15
+    cost += np.maximum(np.abs(r - mid) - h * 0.06, 0)[:, None] * 0.3  # stays near the jump of the bands
+    acc, back = cost[:, 0], np.zeros((h, w), dtype=int)
+    for x in range(1, w):
+        steps = []
+        for k in range(-6, 7):
+            q = np.clip(r + k, 0, h - 1)
+            steps.append(acc[q] + 3.0 * np.abs(pb[r, x] - pb[q, x - 1]).mean(axis=1) + 0.6 * abs(k))
+        best = np.argmin(steps, axis=0)
+        acc = np.min(steps, axis=0) + cost[:, x]
+        back[:, x] = np.clip(r + best - 6, 0, h - 1)
+    edge, y = np.empty(w), int(acc.argmin())
+    for x in range(w - 1, -1, -1):
+        edge[x], y = y, back[y, x]
+    # highest place nearby: the outline itself belongs to the near thing
+    pad = np.pad(edge, 2, mode="edge")
+    return (np.min([pad[i:i + w] for i in range(5)], axis=0) - 1 - h / 2) / w
+
+
+def _warp_layers(img, f, pitch, theta, out_w, out_h, dx, dy, bends, edge):
+    """_warp of a picture with a far (upper) and a near (lower) layer, each with its own bend; the near one covers."""
+    np = _np()
+    w = img.width
+    at = (np.arange(len(edge)) + 0.5) / len(edge) - 0.5
+    (far, far_ok), (near, near_ok) = (
+        tuple(np.asarray(i) for i in _warp(img, f, pitch, theta, out_w, out_h, dx, dy, b)) for b in bends)
+    c, s = math.cos(theta), math.sin(theta)
+    pick = np.empty((out_h, out_w), dtype=np.float32)
+    gx = np.arange(out_w) - dx
+    for y0 in range(0, out_h, 256):  # in strips: small memory
+        gy = np.arange(y0, min(out_h, y0 + 256))[:, None] - dy
+        u, v = c * gx + s * gy, -s * gx + c * gy
+        du, dv = bends[1](u, v)
+        pick[y0:y0 + 256] = (v - dv) / w > np.interp((u - du) / w, at, edge)
+    soft = np.clip(_blur(pick, max(2.0, w / 1000)), 0, 1)
+    soft[near_ok == 0], soft[(far_ok == 0) & (near_ok > 0)] = 0.0, 1.0
+    out = np.empty_like(far)
+    for ch in range(3):
+        out[..., ch] = far[..., ch] * (1 - soft) + near[..., ch] * soft + 0.5
+    return out, np.where(pick > 0, near_ok, far_ok)
+
+
 def _level(pos):
     """Turn the whole chain so that the centres lie on a horizontal line (the camera was panned, not climbed)."""
     x0, y0, _ = pos[0]
@@ -510,8 +599,14 @@ def stitch(paths, dest, direction=None, quality=95, progress=None):
         cx, cy = (x * w - left) * zoom, (y * w - top) * zoom
         x0 = max(0, math.floor((float(xs[i].min()) - left) * zoom))
         x1 = min(cw, math.ceil((float(xs[i].max()) - left) * zoom))
-        bend = _bend(links[i - 1], links[i] if i < len(links) else None, w * zoom) if i else None
-        rgb, mask = _warp(full, f_px * zoom, pitch, t, x1 - x0, ch, cx - x0, cy, bend)
+        geo = (full, f_px * zoom, pitch, t, x1 - x0, ch, cx - x0, cy)
+        after = links[i] if i < len(links) else None
+        layers = _layers(links[i - 1]) if i else None
+        if layers:
+            edge = _layer_edge(frames[i - 1], frames[i], layers, f_px / w, pitch)
+            rgb, mask = _warp_layers(*geo, [_bend(l, after, w * zoom) for l in layers], edge)
+        else:
+            rgb, mask = _warp(*geo, _bend(links[i - 1], after, w * zoom) if i else None)
         rgb, mask = np.asarray(rgb), np.asarray(mask) > 0
         if i == 0:
             canvas[:, x0:x1][mask], have[:, x0:x1][mask] = rgb[mask], True
