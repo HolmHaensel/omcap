@@ -149,6 +149,26 @@ class Stitch(unittest.TestCase):
         self.assertFalse(os.path.exists(dest))
 
 
+@unittest.skipIf(np is None, "numpy/Pillow missing")
+class KnownWay(unittest.TestCase):
+    def test_each_direction_of_the_guide(self):
+        """The guide names the pan direction in the stored picture: the later frame ends up on that side."""
+        with tempfile.TemporaryDirectory() as d:
+            sc = scene()
+            for way, turn in (("right", None), ("left", None), ("up", "ROTATE_90"), ("down", "ROTATE_90")):
+                pans = (0, .45) if way in ("right", "up") else (.45, 0)  # turned 90° left: scene right = picture up
+                paths = []
+                for n, pan in enumerate(pans):
+                    im = shoot(sc, pan)
+                    im = im.transpose(getattr(Image, turn)) if turn else im
+                    paths.append(save(im, os.path.join(d, "%s%d.jpg" % (way, n)), 0, 0))
+                got = panorama.stitch(paths, os.path.join(d, way + "_pano.jpg"), way=way)
+                long, short = max(got["width"], got["height"]), min(got["width"], got["height"])
+                self.assertEqual(got["width"] > got["height"], turn is None, way)
+                self.assertGreater(got["score"], .8, way)
+                self.assertGreater(long / short, 1.5, way)
+
+
 class ServerFlow(unittest.TestCase):
     """Card series: found by the file heads, loaded, joined; the engine itself is replaced."""
 
@@ -189,7 +209,7 @@ class ServerFlow(unittest.TestCase):
         self.assertEqual([(s["names"], s["direction"], s["local"], s["joined"]) for s in got],
                          [(["P2.JPG", "P3.JPG"], 1, False, False)])
         self.assertEqual(got[0]["id"], "PANO_20261223131741_2.jpg")
-        with mock.patch.object(panorama, "stitch", side_effect=lambda paths, dest, d, progress: open(dest, "wb").close()) as st:
+        with mock.patch.object(panorama, "stitch", side_effect=lambda paths, dest, d, progress, way=None: open(dest, "wb").close()) as st:
             server.start_pano(got[0]["id"])
             self.wait()
         self.assertEqual([os.path.basename(p) for p in st.call_args[0][0]], ["P2.JPG", "P3.JPG"])
@@ -261,6 +281,22 @@ class ServerFlow(unittest.TestCase):
         server.pano_scan()
         with self.assertRaises(ValueError):
             server.start_pano("../x.jpg")
+
+    def test_guide_series(self):
+        card = [{"path": "/DCIM/100OLYMP/P2.JPG", "size": 0}, {"path": "/DCIM/100OLYMP/P3.JPG"}]
+        with mock.patch.object(panorama, "stitch",
+                               side_effect=lambda paths, dest, d, progress, way: open(dest, "wb").close()) as st:
+            server.pano_join_shots(card, "left")
+            self.wait()
+        self.assertEqual(([os.path.basename(p) for p in st.call_args[0][0]], st.call_args[1]["way"]),
+                         (["P2.JPG", "P3.JPG"], "left"))
+        self.assertIsNone(server.pano_state["error"])
+        self.assertTrue(server.pano_state["result"].startswith("PANO_"))
+        server.pano_public()  # the guide series must not break the list
+        for files, way in ((card, "sideways"), (card[:1], "left"), (card * 6, "left"),
+                           ([card[0], {"path": "/DCIM/100OLYMP/P3.ORF"}], "left"), ([{"local": "../x.jpg"}] * 2, "left")):
+            with self.assertRaises((ValueError, KeyError)):
+                server.pano_join_shots(files, way)
 
 
 if __name__ == "__main__":

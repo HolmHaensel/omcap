@@ -397,6 +397,7 @@ def _crop_box(have):
 # ---------- main step ----------
 # How a series is turned so that the pan runs left to right in the picture data (PIL transpose operations).
 _TURN = {"right": (), "left": ("ROTATE_180",), "down": ("ROTATE_90",), "up": ("ROTATE_270",)}
+WAYS = tuple(_TURN)
 _BACK = {"right": (), "left": ("ROTATE_180",), "down": ("ROTATE_270",), "up": ("ROTATE_90",)}
 
 
@@ -536,11 +537,12 @@ def _level(pos):
     return [(c * x - s * y, s * x + c * y, t + a) for x, y, t in pos]
 
 
-def stitch(paths, dest, direction=None, quality=95, progress=None):
+def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
     """Join JPG frames (in shooting order) into dest. Returns {"width", "height", "score", "frames"}.
 
     direction: the camera's code; 1 = left to right (checked on an E-M1). Any other code is not verified, so all
-    four pan directions are tried and the best match wins. Raises StitchError when the frames do not match.
+    four pan directions are tried and the best match wins. way: "right", "left", "up" or "down" in the stored picture
+    (not turned by the orientation tag) when the caller knows it, wins over direction. Raises StitchError when the frames do not match.
     """
     np, Image = _np(), _pil()
     from PIL import ImageFile
@@ -568,6 +570,8 @@ def stitch(paths, dest, direction=None, quality=95, progress=None):
     f_px = focal * max(w, h * 4 / 3) / SENSOR_W_MM  # aspects narrower than 4:3 crop the width
     # held upright (orientation set), code 1 is not verified either
     ways = ["right"] if direction == 1 and orient == 1 else ["right", "left", "down", "up"]
+    if way in _TURN:
+        ways = [way]
     if len(ways) > 1:
         def first(way):
             a, b = (_turn(s, _TURN[way]) for s in small[:2])

@@ -1203,6 +1203,31 @@ def pano_auto():
             return
 
 
+def pano_join_shots(files, way):
+    """Join pictures taken with the Panorama guide of the page, in shooting order. files: [{"path", "size"}] on the
+    card or [{"local": name}] in the save folder; way: pan direction in the stored picture."""
+    from . import panorama
+    if way not in panorama.WAYS:
+        raise ValueError("Unknown pan direction")
+    if not 2 <= len(files) <= panorama.MAX_FRAMES:
+        raise ValueError("A panorama needs 2 to %d frames" % panorama.MAX_FRAMES)
+    rows = []
+    for f in files:
+        name = str(f.get("local") or f.get("path") or "")
+        if not name.lower().endswith((".jpg", ".jpeg")):
+            raise ValueError("The panorama needs JPG pictures")
+        if f.get("local"):
+            in_astro = os.path.join(astro_folder() or "", os.path.basename(name))  # an astro session saves there
+            rows.append({"path": in_astro if astro_folder() and os.path.isfile(in_astro) else capture_path(name), "name": os.path.basename(name), "local": True})
+        else:
+            rows.append({"path": name, "name": name.rsplit("/", 1)[-1], "size": f.get("size") or None, "local": False})
+    sid = "PANO_%s_%d.jpg" % (time.strftime("%Y%m%d%H%M%S"), len(rows))
+    with _pano_lock:
+        pano_series[sid] = {"files": rows, "local": all(r["local"] for r in rows), "direction": None, "way": way,
+                            "datetime": time.strftime("%Y-%m-%d %H:%M:%S")}
+    start_pano(sid)
+
+
 def start_pano(sid):
     """Copy the frames of a series to the computer if needed and join them there; the frames stay unchanged."""
     from . import panorama
@@ -1234,7 +1259,8 @@ def start_pano(sid):
                     raise CameraError("Camera is busy" if cam is c else "Not connected")
                 paths.append(save_capture(f["path"], f.get("size")))
                 pano_state["done"] += 1
-            panorama.stitch(paths, dest, s["direction"], progress=lambda d, t: pano_state.update(done=load + d))
+            panorama.stitch(paths, dest, s["direction"], way=s.get("way"),
+                            progress=lambda d, t: pano_state.update(done=load + d))
             pano_state["result"] = sid
             _pano_tried.add(sid)
             state["latest"] = sid
@@ -2886,6 +2912,8 @@ class Handler(BaseHTTPRequestHandler):
                 pano_scan()
             if b.get("id"):
                 start_pano(str(b["id"]))
+            if b.get("shots"):  # series taken with the Panorama guide of the page
+                pano_join_shots(b["shots"], b.get("way"))
             return {"panorama": pano_public()}
         if path == "/api/position":
             # REQ-F67 variant B: {"enabled": bool} and/or {"lat", "lon", "alt", "accuracy"} from the page
