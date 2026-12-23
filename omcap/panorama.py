@@ -46,10 +46,14 @@ def find_series(items):
     """Group pictures into panorama series. `items`: dicts in shooting order with "pano" = (direction, frame) or None.
 
     A series is frame 1, 2, 3 ... of one direction without a gap; frame 1 starts a new one. Single frames and
-    series without their first frame are left out. Returns a list of lists of the given dicts.
+    series without their first frame are left out. So is a series next to an item with "unread" (its head could not
+    be read: it may be the next frame). Returns a list of lists of the given dicts.
     """
     out, cur = [], []
     for it in items:
+        if it.get("unread"):
+            cur = []
+            continue
         tag = it.get("pano")
         if tag and cur and tag[0] == cur[-1]["pano"][0] and tag[1] == cur[-1]["pano"][1] + 1:
             cur.append(it)
@@ -460,7 +464,7 @@ def stitch(paths, dest, direction=None, quality=95, progress=None):
     for p in paths:
         with Image.open(p) as im:
             if size is None:
-                size, icc, orient = im.size, im.info.get("icc_profile"), im.getexif().get(0x0112, 1)
+                size, icc, orient = im.size, im.info.get("icc_profile"), im.getexif().get(0x0112) or 1
                 with open(p, "rb") as fh:
                     info = exif.picture_info(fh.read(exif.HEAD_BYTES)) or {}
                 src_exif = im.getexif()
@@ -473,7 +477,8 @@ def stitch(paths, dest, direction=None, quality=95, progress=None):
         raise StitchError("No focal length in the picture data")
     w, h = size
     f_px = focal * max(w, h * 4 / 3) / SENSOR_W_MM  # aspects narrower than 4:3 crop the width
-    ways = ["right"] if direction == 1 else ["right", "left", "down", "up"]
+    # held upright (orientation set), code 1 is not verified either
+    ways = ["right"] if direction == 1 and orient == 1 else ["right", "left", "down", "up"]
     if len(ways) > 1:
         def first(way):
             a, b = (_turn(s, _TURN[way]) for s in small[:2])
@@ -529,7 +534,14 @@ def stitch(paths, dest, direction=None, quality=95, progress=None):
     part = dest + ".part"
     try:
         out.save(part, "JPEG", quality=quality, subsampling=0, exif=ex, **extra)
-        os.replace(part, dest)
+        try:
+            os.link(part, dest)  # fails when dest was created meanwhile: nothing is overwritten
+        except FileExistsError:
+            raise StitchError("%s exists already" % os.path.basename(dest))
+        except OSError:  # volume without hard links
+            if os.path.exists(dest):
+                raise StitchError("%s exists already" % os.path.basename(dest))
+            os.rename(part, dest)
     finally:
         if os.path.exists(part):
             os.remove(part)

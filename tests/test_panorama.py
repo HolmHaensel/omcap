@@ -15,6 +15,7 @@ except ImportError:  # optional
     np = None
 
 from omcap import exif, panorama, server
+from omcap.camera import CameraError
 from tests.test_picture_info import build_ifd
 
 
@@ -71,6 +72,8 @@ class Series(unittest.TestCase):
         self.assertEqual(names([(1, 2), (1, 3)]), [])           # first frame missing (erased)
         self.assertEqual(names([(1, 1), (1, 2), (1, 4)]), [[0, 1]])  # gap
         self.assertEqual(names([(1, 1), None, (1, 2)]), [])     # a normal picture in between
+        items = [{"pano": (1, 1)}, {"pano": (1, 2)}, {"pano": None, "unread": True}, {"pano": (1, 4)}]
+        self.assertEqual(panorama.find_series(items), [])        # may go on in the unread file
 
 
 @unittest.skipIf(np is None, "numpy/Pillow not installed")
@@ -102,6 +105,10 @@ class Stitch(unittest.TestCase):
         self.assertNotIn("panorama", info)
         self.assertEqual(info["datetime"], "2026-12-23 13:17:41")
         self.assertFalse(os.path.exists(dest + ".part"))
+        size = os.path.getsize(dest)
+        with self.assertRaisesRegex(panorama.StitchError, "exists already"):
+            panorama.stitch(paths[:2], dest, 1)
+        self.assertEqual(os.path.getsize(dest), size)
         # content: the middle of the panorama shows the middle frame, no double picture at the seams
         got = np.asarray(Image.open(dest).convert("L").resize((400, 100)), np.float32)
         self.assertGreater(got.std(), 10)
@@ -130,7 +137,8 @@ class ServerFlow(unittest.TestCase):
         self.dir = tmp.name
         heads = {"/DCIM/100OLYMP/P%d.JPG" % n: b"\xff\xd8\xff\xe1\0\0" + frame_app1(*tag)
                  for n, tag in ((1, (0, 0)), (2, (1, 1)), (3, (1, 2)))}
-        self.cam = mock.Mock()
+        self.heads = heads
+        self.cam = mock.Mock(stage=0)
         self.cam.read_head.side_effect = lambda p, n: heads[p]
         self.cam.fetch_file.side_effect = lambda p, dest: pathlib.Path(dest).write_bytes(heads[p])
         listing = [{"path": p, "name": os.path.basename(p), "size": len(h)} for p, h in reversed(sorted(heads.items()))]
@@ -146,7 +154,8 @@ class ServerFlow(unittest.TestCase):
             self.addCleanup(p.stop)
         server.save_cfg.update(dir="", scheme="original", prefix="")
         server.pano_state.update(running=False, error=None, result=None, auto=False)
-        server._pano_failed.clear()
+        server._pano_tried.clear()
+        server.state.update(take=None, movie=None, indexing=False)
 
     def wait(self):
         end = time.time() + 5
@@ -179,6 +188,53 @@ class ServerFlow(unittest.TestCase):
         self.assertEqual(st.call_count, 1)
         self.assertIn("overlap", server.pano_state["error"])
         self.assertTrue(server._read_settings_file()["pano_auto"])
+
+    def test_copies_count_once_and_are_not_loaded_again(self):
+        for n in ("2", "3"):  # a second copy as GPS tagging or the date naming leaves it
+            for end in ("", "-1"):
+                pathlib.Path(self.dir, "P%s%s.JPG" % (n, end)).write_bytes(self.heads["/DCIM/100OLYMP/P%s.JPG" % n])
+        got = server.pano_scan()["series"]
+        self.assertEqual([(s["id"], s["local"]) for s in got], [("PANO_20261223131741_2.jpg", True)])
+
+    def test_partly_copied_series_is_the_cards_and_loads_the_rest(self):
+        self.heads["/DCIM/100OLYMP/P1.JPG"] = self.heads["/DCIM/100OLYMP/P2.JPG"]
+        self.heads["/DCIM/100OLYMP/P2.JPG"] = self.heads["/DCIM/100OLYMP/P3.JPG"]
+        self.heads["/DCIM/100OLYMP/P3.JPG"] = b"\xff\xd8\xff\xe1\0\0" + frame_app1(1, 3)
+        for n in "12":
+            pathlib.Path(self.dir, "P%s.JPG" % n).write_bytes(self.heads["/DCIM/100OLYMP/P%s.JPG" % n])
+        got = server.pano_scan()["series"]
+        self.assertEqual([(len(s["names"]), s["local"]) for s in got], [(3, False)])
+        with mock.patch.object(panorama, "stitch"):
+            server.start_pano(got[0]["id"])
+            self.wait()
+        self.assertEqual([c[0][0] for c in self.cam.fetch_file.call_args_list], ["/DCIM/100OLYMP/P3.JPG"])
+
+    def test_busy_camera_is_left_alone(self):
+        sid = server.pano_scan()["series"][0]["id"]
+        self.cam.read_head.reset_mock()
+        server.exif_cache.clear()
+        server.state["movie"] = {"t": 0}
+        with self.assertRaisesRegex(CameraError, "busy"):
+            server.start_pano(sid)
+        got = server.pano_scan()
+        self.assertEqual((got["series"], got["card_skipped"]), ([], True))
+        self.cam.read_head.assert_not_called()
+
+    def test_passing_failure_is_tried_again_and_disconnect_forgets_the_card(self):
+        good = self.cam.fetch_file.side_effect
+        self.cam.fetch_file.side_effect = CameraError("lost")
+        server.pano_set_auto(True)
+        with mock.patch.object(panorama, "stitch") as st:
+            server.pano_scan()
+            self.wait()
+            self.assertEqual(server.pano_state["error"], "lost")
+            self.cam.fetch_file.side_effect = good
+            server.pano_scan()
+            self.wait()
+        self.assertEqual(st.call_count, 1)
+        server.pano_series["x"] = {"local": False}
+        server.pano_forget_card()
+        self.assertNotIn("x", server.pano_series)
 
     def test_unknown_series_is_refused(self):
         server.pano_scan()

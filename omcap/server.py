@@ -280,6 +280,7 @@ def disconnect():
     if conn_type == "usb":
         cam.close()
     cam, live, conn_type = None, None, None
+    pano_forget_card()
     with zoom_lock:
         zoom_state["token"] += 1
         zoom_state["moving"] = None
@@ -1084,16 +1085,29 @@ def start_deflicker(window=15, fps=25, movie=True):
 
 # ---------- Panorama: join the frames of an SCN Panorama series (runs on the computer, USB and Wi-Fi) ----------
 PANO_SCAN = 60  # newest JPGs looked at per place; each needs its file head from the camera once
-pano_state = {"running": False, "done": 0, "total": 0, "error": None, "result": None, "id": None, "auto": False}
-pano_series = {}   # id (= name of the joined picture) -> {"files": [...], "local": bool, "direction": code}
-_pano_failed = set()  # ids the automatic mode does not try again
+pano_state = {"running": False, "done": 0, "total": 0, "error": None, "result": None, "id": None, "auto": False,
+              "card_skipped": False}
+pano_series = {}   # id (= name of the joined picture) -> {"files": [...], "local": all frames on the computer, ...}
+_pano_tried = set()  # ids joined or found not to fit together: the automatic mode leaves them alone
 _pano_lock = threading.Lock()
 _pano_heads = {}   # (path, mtime_ns) -> picture info of a file on the computer
 
 
+def _pano_idle(c):
+    """The same camera is still connected and does nothing a file read would disturb (Playback is fine)."""
+    return (c is not None and cam is c and not (
+        busy.locked() or state["indexing"] or c.stage or state["take"] or state["movie"] or job["running"]
+        or star_af_state["running"] or zoom_state["moving"] is not None))
+
+
+def _pano_key(info):
+    return (info["datetime"],) + tuple(info["panorama"])
+
+
 def _pano_local_items():
-    out = []
-    for e in reversed([e for e in local_files() if e["name"].lower().endswith((".jpg", ".jpeg"))][:PANO_SCAN]):
+    """Frames among the newest JPGs in the save folder, in shooting order, each frame once."""
+    frames = {}
+    for e in [e for e in local_files() if e["name"].lower().endswith((".jpg", ".jpeg"))][:PANO_SCAN]:
         p = os.path.join(captures_dir(), e["name"])
         try:
             key = (p, os.stat(p).st_mtime_ns)
@@ -1102,42 +1116,65 @@ def _pano_local_items():
                     _pano_heads[key] = exif.picture_info(f.read(exif.HEAD_BYTES)) or {}
         except OSError:
             continue
-        out.append({"path": p, "name": e["name"], "info": _pano_heads[key]})
-    # copies are not always saved in shooting order
-    return sorted(out, key=lambda i: (i["info"].get("datetime", ""), (i["info"].get("panorama") or [0, 0])[1]))
+        info = _pano_heads[key]
+        if info.get("panorama") and info.get("datetime"):  # several copies of a frame count once
+            frames[_pano_key(info)] = {"path": p, "name": e["name"], "local": True, "info": info}
+    # files are not always saved in shooting order
+    return [frames[k] for k in sorted(frames, key=lambda k: (k[0], k[2]))]
 
 
 def _pano_card_items():
-    if cam is None or busy.locked() or job["running"] or not (card_cache(conn_type) or []):
+    """The newest JPGs on the card in shooting order; sets card_skipped when the camera could not be asked for all."""
+    c, pano_state["card_skipped"] = cam, False
+    if c is None:
         return []
-    newest = [e for e in card_cache(conn_type) if e["name"].lower().endswith((".jpg", ".jpeg"))][:PANO_SCAN]
+    newest = [e for e in card_cache(conn_type) or [] if e["name"].lower().endswith((".jpg", ".jpeg"))][:PANO_SCAN]
     out = []
     for e in reversed(newest):
+        it = {"path": e["path"], "name": e["name"], "size": e["size"], "local": False, "info": {}}
         try:
-            info = picture_info(e["path"]) or {}
-        except (CameraError, OSError):
-            info = {}
-        out.append({"path": e["path"], "name": e["name"], "size": e["size"], "info": info})
+            if not _pano_idle(c):
+                raise CameraError("Camera is busy")
+            it["info"] = picture_info(e["path"]) or {}
+        except (CameraError, OSError, AttributeError):  # AttributeError: disconnected meanwhile
+            it["unread"] = pano_state["card_skipped"] = True
+        out.append(it)
     return out
 
 
 def pano_scan():
     """Panorama series among the newest pictures on the computer and on the card, newest first."""
     from . import panorama
+    c = cam
+    local, card = _pano_local_items(), _pano_card_items()
+    copies = {_pano_key(i["info"]): i for i in local}
+    for it in local + card:
+        it["pano"] = it["info"].get("panorama") if it["info"].get("datetime") else None
+    best = {}  # first frame -> series; the longer one wins (only some frames copied), on a tie the card's
+    for s in panorama.find_series(card) + panorama.find_series(local):
+        k = _pano_key(s[0]["info"])
+        if k not in best or len(s) > len(best[k]):
+            best[k] = s
     found = {}
-    for local, items in ((False, _pano_card_items()), (True, _pano_local_items())):  # copies win: nothing to load
-        for it in items:
-            it["pano"] = it["info"].get("panorama") if it["info"].get("datetime") else None
-        for s in panorama.find_series(items):
-            found[panorama.series_name(s[0]["info"], len(s))] = {
-                "files": [{k: f[k] for k in ("path", "name", "size") if k in f} for f in s],
-                "local": local, "direction": s[0]["pano"][0], "datetime": s[0]["info"]["datetime"]}
+    for s in best.values():
+        files = [copies.get(_pano_key(f["info"]), f) for f in s]  # what is on the computer is not loaded again
+        found[panorama.series_name(s[0]["info"], len(s))] = {
+            "files": [{k: f[k] for k in ("path", "name", "size", "local") if k in f} for f in files],
+            "local": all(f["local"] for f in files), "direction": s[0]["pano"][0],
+            "datetime": s[0]["info"]["datetime"]}
     with _pano_lock:
         pano_series.clear()
-        pano_series.update(found)
+        pano_series.update({k: s for k, s in found.items() if s["local"] or cam is c})
     if pano_state["auto"]:
         pano_auto()
     return pano_public()
+
+
+def pano_forget_card():
+    """After a disconnect: another camera may have other pictures under the same paths."""
+    with _pano_lock:
+        for k in [k for k, s in pano_series.items() if not s["local"]]:
+            del pano_series[k]
 
 
 def pano_public():
@@ -1150,7 +1187,7 @@ def pano_public():
 
 def pano_set_auto(on):
     pano_state["auto"] = bool(on)
-    _pano_failed.clear()
+    _pano_tried.clear()
     with _settings_lock:
         _write_settings_file({**_read_settings_file(), "pano_auto": bool(on)})
 
@@ -1158,7 +1195,7 @@ def pano_set_auto(on):
 def pano_auto():
     """Join the next series without a result; called after each scan and after each finished picture."""
     for s in pano_public()["series"]:
-        if not s["joined"] and s["id"] not in _pano_failed:
+        if not s["joined"] and s["id"] not in _pano_tried:
             try:
                 start_pano(s["id"])
             except (CameraError, ValueError):
@@ -1178,31 +1215,44 @@ def start_pano(sid):
         dest = os.path.join(captures_dir(), sid)
         if os.path.exists(dest):
             raise ValueError("%s exists already" % sid)
-        n = len(s["files"])
-        load = 0 if s["local"] else n
+        c, n = cam, len(s["files"])
+        load = sum(not f["local"] for f in s["files"])
+        if load and not _pano_idle(c):
+            raise CameraError("Camera is busy" if c else "Not connected")
         total = load + 2 * n - 1
         pano_state.update(running=True, done=0, total=total, error=None, result=None, id=sid)
 
     def run():
+        go_on = True
         try:
             paths = []
-            for i, f in enumerate(s["files"]):
-                paths.append(f["path"] if s["local"] else save_capture(f["path"], f.get("size")))
-                pano_state["done"] = min(i + 1, load)
+            for f in s["files"]:
+                if f["local"]:
+                    paths.append(f["path"])
+                    continue
+                if not _pano_idle(c):
+                    raise CameraError("Camera is busy" if cam is c else "Not connected")
+                paths.append(save_capture(f["path"], f.get("size")))
+                pano_state["done"] += 1
             panorama.stitch(paths, dest, s["direction"], progress=lambda d, t: pano_state.update(done=load + d))
             pano_state["result"] = sid
+            _pano_tried.add(sid)
             state["latest"] = sid
         except ImportError:
             pano_state["error"] = "numpy and Pillow are needed: pip install numpy Pillow"
+            go_on = False
+        except panorama.StitchError as e:
+            pano_state["error"] = str(e)
+            _pano_tried.add(sid)
         except (CameraError, AttributeError) as e:  # AttributeError: disconnected while the frames were loading
             pano_state["error"] = str(e) if isinstance(e, CameraError) else "Not connected"
+            go_on = False  # passing trouble: the next scan tries again
         except (OSError, ValueError, MemoryError) as e:
             pano_state["error"] = str(e) or type(e).__name__
+            go_on = False
         finally:
-            if pano_state["error"]:
-                _pano_failed.add(sid)
             pano_state["running"] = False
-        if pano_state["auto"]:
+        if pano_state["auto"] and go_on:
             pano_auto()
     threading.Thread(target=run, daemon=True).start()
 
@@ -2539,8 +2589,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(astro_status())
             if u.path == "/api/deflicker":
                 return self._send({**deflicker_state, "frames": len(series_frames)})
-            if u.path == "/api/panorama":  # ?scan=1 reads the heads of the newest pictures, else the last result
-                return self._send(pano_scan() if q.get("scan") == "1" else pano_public())
+            if u.path == "/api/panorama":
+                return self._send(pano_public())
             if u.path == "/api/position":
                 return self._send(position.public())
             if u.path == "/api/local":
@@ -2832,6 +2882,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/panorama":
             if "auto" in b:
                 pano_set_auto(b["auto"])
+            if b.get("scan"):  # reads the heads of the newest pictures; may start the automatic joining
+                pano_scan()
             if b.get("id"):
                 start_pano(str(b["id"]))
             return {"panorama": pano_public()}

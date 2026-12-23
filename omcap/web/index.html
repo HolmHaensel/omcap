@@ -773,8 +773,8 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   </div>
   <div id="galPano" hidden>
     <div class="row"><strong data-i18n="pano.title">Panorama</strong>
-      <label class="tog" data-i18n-title="pano.autoTitle" title="Copies new series to the computer and joins them after the card list is read"><input type="checkbox" id="panoAuto"> <span data-i18n="pano.auto">Join automatically</span></label>
-      <span class="mut" data-i18n="pano.hint">Shoot the series on the camera (mode dial SCN, Panorama). The app cannot select SCN, neither over USB nor over Wi-Fi.</span></div>
+      <label class="tog" data-i18n-title="pano.autoTitle" title="Copies and joins every series among the newest 60 pictures that is not joined yet, whenever Playback opens or reloads"><input type="checkbox" id="panoAuto"> <span data-i18n="pano.auto">Join automatically</span></label>
+      <span class="mut" data-i18n="pano.hint">Shoot the series on the camera (mode dial SCN, Panorama), saved as JPG. The app cannot select SCN, neither over USB nor over Wi-Fi.</span></div>
     <div id="panoList"></div>
     <div id="panoMsg" class="mut" role="status"></div>
   </div>
@@ -1413,8 +1413,8 @@ const I18N={en:{
   "card.shareNone": "No shots selected for Share Order.",
   "pano.title": "Panorama",
   "pano.auto": "Join automatically",
-  "pano.autoTitle": "Copies new series to the computer and joins them after the card list is read",
-  "pano.hint": "Shoot the series on the camera (mode dial SCN, Panorama). The app cannot select SCN, neither over USB nor over Wi-Fi.",
+  "pano.autoTitle": "Copies and joins every series among the newest 60 pictures that is not joined yet, whenever Playback opens or reloads",
+  "pano.hint": "Shoot the series on the camera (mode dial SCN, Panorama), saved as JPG. The app cannot select SCN, neither over USB nor over Wi-Fi.",
   "pano.frames": "{first} to {last} · {n} frames",
   "pano.right": "left to right",
   "pano.other": "direction not known",
@@ -1422,6 +1422,8 @@ const I18N={en:{
   "pano.view": "View panorama",
   "pano.busy": "Joining the panorama: {done} of {total}",
   "pano.done": "Panorama saved: {name}",
+  "pano.joinTitle": "{action}: {first} to {last}",
+  "pano.skipped": "The camera was busy, so not every picture on the card was checked. Press Reload to try again.",
   "pano.none": "No panorama series among the newest 60 pictures.",
   "card.shareSave": "Save all to computer",
   "card.shareSaving": "Saving {i}/{n} …",
@@ -2617,14 +2619,16 @@ function renderCal(body){
 }
 /* Panorama series (SCN Panorama, shot on the camera): the frames carry direction and number, the server joins them.
    The scan reads the head of the newest pictures once, so it runs only when Playback opens or reloads. */
-let panoT=null;
+let panoT=null, panoKey=null;
 function renderPano(p){
   $('#galPano').hidden=false; $('#panoAuto').checked=p.auto;
+  const key=JSON.stringify([p.series,p.running]); if(key===panoKey) return; panoKey=key; // unchanged: keep the focus
   const box=$('#panoList'); box.innerHTML='';
   for(const s of p.series){
     const d=document.createElement('div'), n=document.createElement('span'), b=document.createElement('button');
     n.textContent=tr('pano.frames',{first:s.names[0],last:s.names[s.names.length-1],n:s.names.length})+' · '+tr(s.direction===1?'pano.right':'pano.other');
     b.textContent=tr(s.joined?'pano.view':'pano.join'); b.disabled=!s.joined&&p.running;
+    b.setAttribute('aria-label',tr('pano.joinTitle',{action:b.textContent,first:s.names[0],last:s.names[s.names.length-1]}));
     b.onclick=s.joined?()=>window.open('/captures/'+encodeURIComponent(s.id),'_blank')
       :()=>api('/api/panorama',{id:s.id}).then(j=>panoShow(j.panorama)).catch(e=>panoNote(e.message,true));
     d.append(n,b); box.append(d);
@@ -2634,12 +2638,13 @@ function panoNote(t,bad){const m=$('#panoMsg'); m.textContent=t; m.className=bad
 function panoShow(p){
   renderPano(p); clearTimeout(panoT);
   if(p.running){panoNote(tr('pano.busy',{done:p.done,total:p.total}));
-    panoT=setTimeout(()=>api('/api/panorama').then(panoShow).catch(e=>panoNote(e.message,true)),700);return}
+    panoT=setTimeout(panoPoll,700);return}
   if(p.error) panoNote(p.error,true);
   else if(p.result) panoNote(tr('pano.done',{name:p.result}));
-  else panoNote(p.series.length?'':tr('pano.none'));
+  else panoNote(p.card_skipped?tr('pano.skipped'):p.series.length?'':tr('pano.none'));
 }
-async function panoScan(){try{panoShow(await api('/api/panorama?scan=1'))}catch(e){panoNote(e.message,true)}}
+function panoPoll(){api('/api/panorama').then(panoShow).catch(e=>{panoNote(e.message,true);panoT=setTimeout(panoPoll,3000)})}
+async function panoScan(){try{panoShow((await api('/api/panorama',{scan:true})).panorama)}catch(e){panoNote(e.message,true)}}
 $('#panoAuto').onchange=async()=>{try{await api('/api/panorama',{auto:$('#panoAuto').checked});await panoScan()}catch(e){panoNote(e.message,true)}};
 async function openGal(){
   $('#galOv').hidden=false;
@@ -2647,7 +2652,7 @@ async function openGal(){
   if(canWrite&&!isUsb&&!st.play){try{await api('/api/playback',{action:'enter'});await tick()}catch(e){msg(e.message,true)}}
   if(!cardLive){ // show the saved list at once, then the camera's
     if(cardShots) renderGal(); else $('#galCount').textContent=tr('card.reading');
-    try{await loadCard()}catch(e){$('#galCount').textContent=e.message;return}
+    try{await loadCard()}catch(e){$('#galCount').textContent=e.message;panoScan();return}
   }
   renderGal(); panoScan();
 }
