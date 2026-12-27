@@ -22,6 +22,8 @@ ALIGN_W = (128, 1024)  # picture widths for the coarse search and the last refin
 BANDS = 8            # horizontal bands of the overlap that are matched one by one
 LAYER_STEP = 0.03    # neighbouring bands this far apart (picture widths) = a near and a far layer
 EDGE_GAIN = 0.9      # an edge found on evened frames must leave less than this share of the usual one's misfit
+DOUBT, DOUBT_TOL = 0.01, 10.0  # what a seam pays per pixel left to the new picture beside a layer edge, above this difference
+DOUBT_CUT = 1.15     # ... but it may not cut through more than this share of the usual seam's difference
 DEPTH = 0.14         # near things may shift this much more or less than the rest (picture widths)
 
 
@@ -335,10 +337,11 @@ def _blur(arr, radius):
     return np.asarray(Image.fromarray(a).resize((w, h), Image.BICUBIC))
 
 
-def _join(canvas, have, new, mask, x0):
+def _join(canvas, have, new, mask, x0, doubt=None):
     """Blend `new` (its left edge at canvas column x0) into `canvas` in place, along the seam of least difference.
 
-    Two bands: brightness and colour change softly over a wide strip, detail within a few pixels."""
+    Two bands: brightness and colour change softly over a wide strip, detail within a few pixels.
+    `doubt`: where `new` can show things twice, beside the edge of its near layer; the seam then rather keeps `canvas`."""
     np, Image = _np(), _pil()
     h, w = mask.shape
     old, ok_old = canvas[:, x0:x0 + w], have[:, x0:x0 + w]
@@ -357,12 +360,31 @@ def _join(canvas, have, new, mask, x0):
     diff = np.asarray(Image.fromarray(diff).resize(sz, Image.BOX))
     okb = np.asarray(Image.fromarray(b.astype(np.uint8) * 255).resize(sz, Image.BOX)) > 250
     mid = np.abs(np.linspace(-1, 1, sz[0]))[None, :]
-    path = _seam(diff + 1.0 + 4.0 * mid ** 4, okb)  # keeps a little away from the rims
+    cost = diff + 1.0 + 4.0 * mid ** 4  # keeps a little away from the rims
+    path = _seam(cost, okb)
+    if doubt is not None:
+        small = lambda i: np.asarray(Image.fromarray(i.astype(np.uint8)).resize(sz, Image.BOX), dtype=np.float32)
+        full = np.maximum(_blur(okb.astype(np.float32), sz[0] / 12), 1e-3)
+        d = small(n) - small(o)
+        off = np.mean([np.abs(d[..., ch] - _blur(np.where(okb, d[..., ch], 0.0), sz[0] / 12) / full)
+                       for ch in range(3)], axis=0)  # without the difference in brightness
+        near = np.asarray(Image.fromarray(doubt[:, c0:c1].astype(np.uint8) * 255).resize(sz, Image.BOX)) > 127
+        bad = np.where(near & okb, np.maximum(off - DOUBT_TOL, 0.0), 0.0)
+        # a seam pays for what it leaves to the new picture; taken only if it does not cut through more itself
+        other = _seam(cost + DOUBT * np.cumsum(bad[:, ::-1], axis=1)[:, ::-1], okb)
+        ys = np.flatnonzero(okb[np.arange(sz[1]), path] & okb[np.arange(sz[1]), other])
+        if len(ys) and off[ys, other[ys]].mean() <= DOUBT_CUT * off[ys, path[ys]].mean():
+            path = other
     row = np.interp((np.arange(oh) + 0.5) / k, np.arange(sz[1]) + 0.5, path + 0.5) * k
     pick = (np.arange(ow)[None, :] + 0.5 > row[:, None]).astype(np.float32)  # 1 = new picture
     pick[mn & ~mo], pick[mo & ~mn] = 1.0, 0.0
     fine = np.clip(_blur(pick, max(2.0, ow / 200)), 0, 1)
     wide = np.clip(_blur(pick, max(4.0, ow / 6)), 0, 1)
+    # a seam close to the rim cuts the strip off there: end at the full value of the one picture, else a step shows
+    at, first, last = np.arange(ow)[None, :], b.argmax(axis=1)[:, None], ow - 1 - b[:, ::-1].argmax(axis=1)[:, None]
+    ramp = np.clip((last - first) / 2, 1, max(4.0, ow / 4))  # rows with little overlap: both ends still full
+    ease = lambda gap: (lambda t: t * t * (3 - 2 * t))(np.clip(gap / ramp, 0, 1))
+    wide = (1 - (1 - wide * ease(at - first)) * ease(last - at)).astype(np.float32)
     fine[mn & ~mo], fine[mo & ~mn] = 1.0, 0.0
     radius = max(4.0, ow / 12)
     # each picture's own mean difference at low frequency, only from pixels both have
@@ -649,8 +671,9 @@ def _best_edge(a, b, gain, layers, f_rel, pitch):
     return other if new < EDGE_GAIN * old else edge
 
 
-def _warp_layers(img, f, pitch, theta, out_w, out_h, dx, dy, bends, edge):
-    """_warp of a picture with a far (upper) and a near (lower) layer, each with its own bend; the near one covers."""
+def _warp_layers(img, f, pitch, theta, out_w, out_h, dx, dy, bends, edge, spread):
+    """_warp of a picture with a far (upper) and a near (lower) layer, each with its own bend; the near one covers.
+    Also returns where the edge between them is closer than `spread`."""
     np = _np()
     w = img.width
     at = (np.arange(len(edge)) + 0.5) / len(edge) - 0.5
@@ -669,7 +692,9 @@ def _warp_layers(img, f, pitch, theta, out_w, out_h, dx, dy, bends, edge):
     out = np.empty_like(far)
     for ch in range(3):
         out[..., ch] = far[..., ch] * (1 - soft) + near[..., ch] * soft + 0.5
-    return out, np.where(pick > 0, near_ok, far_ok)
+    # beside the edge things can appear twice or be missing: as far as the two layers shift against each other
+    line = np.abs(_blur(pick, spread) - 0.5) < 0.49
+    return out, np.where(pick > 0, near_ok, far_ok), line
 
 
 def _level(pos):
@@ -774,16 +799,19 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
         geo = (full, f_px * zoom, pitch, t, x1 - x0, ch, cx - x0, cy)
         after = links[i] if i < len(links) else None
         layers = _layers(links[i - 1]) if i else None
+        doubt = None
         if layers:
+            jump = abs(layers[1]["ex"][0] - layers[0]["ex"][-1])
             edge = _best_edge(frames[i - 1], frames[i], gains[i - 1] - gains[i], layers, f_px / w, pitch)
-            rgb, mask = _warp_layers(*geo, [_bend(l, after, w * zoom) for l in layers], edge)
+            rgb, mask, doubt = _warp_layers(*geo, [_bend(l, after, w * zoom) for l in layers], edge,
+                                            max(8.0, jump * w * zoom))
         else:
             rgb, mask = _warp(*geo, _bend(links[i - 1], after, w * zoom) if i else None)
         rgb, mask = np.asarray(rgb), np.asarray(mask) > 0
         if i == 0:
             canvas[:, x0:x1][mask], have[:, x0:x1][mask] = rgb[mask], True
         else:
-            _join(canvas, have, rgb, mask, x0)
+            _join(canvas, have, rgb, mask, x0, doubt)
         tell(n + i)
     out = _turn(Image.fromarray(canvas).crop(_crop_box(have)), _BACK[way])
     ex = _exif(src_exif, n, orient, out.size)

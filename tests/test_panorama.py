@@ -274,6 +274,38 @@ class Stitch(unittest.TestCase):
         self.assertGreater(off(usual), 0.3)
         self.assertLess(off(panorama._best_edge(a, b, gain, layers, f_rel, 0.0)), 0.05)
 
+    def joined(self, new, doubt=None, seam=None):
+        """`new` joined to an even grey canvas, 600 columns of overlap from column 200 on."""
+        canvas, have = np.full((400, 1000, 3), 100, np.uint8), np.zeros((400, 1000), bool)
+        have[:, :800] = True
+        with mock.patch.object(panorama, "_seam", seam or panorama._seam):
+            panorama._join(canvas, have, new, np.ones(new.shape[:2], bool), 200, doubt)
+        return canvas.astype(int)
+
+    def test_seam_leaves_out_what_the_new_picture_shows_twice(self):
+        new, doubt = np.full((400, 800, 3), 100, np.uint8), np.zeros((400, 800), bool)
+        new[:, ::2] += 6  # a little difference everywhere, as in real pictures
+        new[:, 340:380], doubt[:, 300:420] = 200, True  # right of the middle: the usual seam leaves it in
+        self.assertGreater(self.joined(new)[:, 550:570].mean(), 150)
+        self.assertLess(self.joined(new, doubt)[:, 550:570].mean(), 110)
+        new[:, 380:600:2] = 150  # but not when that seam would cut through more itself
+        self.assertGreater(self.joined(new, doubt)[:, 550:570].mean(), 150)
+
+    def test_no_brightness_step_where_the_seam_is_close_to_the_rim(self):
+        new = np.full((400, 800, 3), 130, np.uint8)
+        for x in (15, 585):
+            out = self.joined(new, seam=lambda cost, ok, x=x: np.full(cost.shape[0], x))
+            self.assertLessEqual(np.abs(np.diff(out[200, :, 0])).max(), 2)
+            self.assertEqual((out[200, 199, 0], out[200, 801, 0]), (100, 130))
+
+    def test_rows_with_little_overlap_start_and_end_at_the_full_value(self):
+        canvas, have = np.full((400, 1000, 3), 100, np.uint8), np.zeros((400, 1000), bool)
+        have[:200, :800] = have[200:, :240] = True  # below: only 40 of the 600 columns overlap
+        panorama._join(canvas, have, np.full((400, 800, 3), 130, np.uint8), np.ones((400, 800), bool), 200)
+        row = canvas[300, :, 0].astype(int)
+        self.assertLessEqual(abs(row[200] - row[199]), 3)
+        self.assertLessEqual(abs(row[240] - row[239]), 3)
+
     def test_other_direction_is_found_not_assumed(self):
         paths = self.frames((0.75, 0.0), direction=2)
         r = panorama.stitch(paths, os.path.join(self.dir, "out.jpg"), 2)
