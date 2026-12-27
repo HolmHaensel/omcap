@@ -19,6 +19,7 @@ npx playwright test            # --headed to watch, --project=mobile-390 for one
 | B06 responsive | no sideways scrolling; shutter, live view, Disconnect and a setting are on screen and not covered |
 | B08 disconnect/reconnect | lost Wi-Fi shown and cleared; a lost session goes to the start screen without a reconnect loop; reconnecting reads the settings again |
 | Panorama guide (`panorama.spec.js`) | only saved pictures count and are joined; a second press, a failed release and a picture taken on the body; progress in %; Star AF back after every way out; the viewer stops at the edge of the panorama and shows its shooting data and place |
+| Panorama, whole way (`panorama.spec.js`) | over Wi-Fi and over USB: Star AF, three pictures while the live view turns, direction and overlap found, join, viewer, Star AF back; focus held and freed (USB); a failed join can be tried again |
 
 Every test also fails on a JavaScript error in the page.
 
@@ -26,4 +27,4 @@ Found by B06 and fixed: at 390 px the invisible Star AF checkbox covered "Stop l
 (fonts decide whether it happens: seen on macOS, not on the Linux runner). The B06 check now guards against it.
 
 Not covered yet: a visible pending state on a setting (the page has none), a request that never answers, theme
-switching (no themes on main), the selector/return contract (design branch), USB vs Wi-Fi capability profiles.
+switching (no themes on main), the selector/return contract (design branch), USB vs Wi-Fi capability profiles outside the panorama.

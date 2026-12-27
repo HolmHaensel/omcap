@@ -1,7 +1,7 @@
-// Panorama guide (REQ-F78) over the simulated Wi-Fi camera, at 1280 px and 390 px. Each test stands for a fault
-// that was found by hand on 2026-12-27.
+// Panorama guide (REQ-F78, REQ-F24) at 1280 px and 390 px: single faults that were found by hand on 2026-12-27, then
+// the whole way over Wi-Fi and USB with a live view that turns.
 const { test, expect } = require('@playwright/test');
-const { useFake, addShot } = require('./fake');
+const { useFake, addShot, usbCam } = require('./fake');
 
 async function openApp(page, over) {
   const cam = await useFake(page, over);
@@ -71,7 +71,8 @@ test('a picture taken on the body is reported and nothing is joined', async ({ p
   expect(posts(cam, '/api/panorama')).toEqual([]);
 });
 
-for (const [name, end] of [['the Panorama button', '#panoGo'], ['Cancel', '#panoEnd'], ['Finish and join', '#panoJoin']]) {
+// "Finish and join" is part of the whole way below
+for (const [name, end] of [['the Panorama button', '#panoGo'], ['Cancel', '#panoEnd']]) {
   test(`Star AF is back after ${name}`, async ({ page }, info) => {
     info.cam = await openApp(page);
     const on = page.locator('#starAfOn'), label = page.locator('#starAfLab');
@@ -121,4 +122,84 @@ test('viewer stops at the edge of the panorama', async ({ page }, info) => {
     return [vZoom.x - Math.max(0, i.naturalWidth * k - b.width) / 2, vZoom.y - Math.max(0, i.naturalHeight * k - b.height) / 2];
   });
   expect(Math.max(...gap.map(Math.abs))).toBeLessThan(1);
+});
+
+/* The whole way: the live view turns, so the page finds the direction and the overlap itself */
+const W = 640, STEP = Math.round(W * 0.62); // turn per picture: inside the range the page calls good
+
+// live pictures of one wide scene, `n` views from left to right
+async function views(page, n) {
+  const urls = await page.evaluate(([w, step, count]) => {
+    const h = 480, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w + step * count; c.height = h;
+    let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; // the same scene in every run
+    for (let i = 0; i < 900; i++) {
+      g.fillStyle = `hsl(${rnd() * 360} 40% ${10 + rnd() * 80}%)`;
+      g.fillRect(rnd() * c.width - 40, rnd() * h - 40, 20 + rnd() * 90, 20 + rnd() * 90);
+    }
+    return Array.from({ length: count }, (_, i) => {
+      const o = document.createElement('canvas'); o.width = w; o.height = h;
+      o.getContext('2d').drawImage(c, -i * step, 0); return o.toDataURL('image/jpeg', 0.9);
+    });
+  }, [W, STEP, n]);
+  return urls.map(u => Buffer.from(u.split(',')[1], 'base64'));
+}
+
+async function turning(page, info, over) {
+  const cam = info.cam = await openApp(page, over), pics = await views(page, 3);
+  await start(page);
+  return { cam, pics };
+}
+async function series(page, cam, pics) {
+  for (let i = 0; i < pics.length; i++) {
+    cam.frame = pics[i];
+    if (i) await expect(chip(page)).toContainText('Good, take the picture');
+    else await expect.poll(() => page.locator('#live').evaluate(e => e.naturalWidth)).toBe(W);
+    if (!i) await page.waitForTimeout(500); // the first view is on screen
+    await page.locator('#shoot').click();
+    await expect(chip(page)).toContainText(`${i + 1} taken ·`, { timeout: 10000 });
+  }
+}
+
+for (const [name, over] of [['Wi-Fi', () => ({})], ['USB', usbCam]]) {
+  test(`whole way over ${name}: Star AF, three pictures, join, viewer, Star AF is back`, async ({ page }, info) => {
+    const cam = info.cam = await openApp(page, over()), pics = await views(page, 3), body = page.locator('body');
+    if (!await page.locator('#starAfOn').isChecked()) await press(page, '#starAfOn');
+    await expect(body).toHaveClass(/astro/);
+    await start(page);
+    await series(page, cam, pics);
+    await expect(body, 'stays red while Star AF is paused').toHaveClass(/astro/);
+    await expect(page.locator('#props label[data-id=isospeedvalue] select'), 'the controls stay').toBeVisible();
+    await page.locator('#panoJoin').click();
+    await expect(page.locator('#viewer')).toBeVisible({ timeout: 10000 });
+    const [join] = posts(cam, '/api/panorama').filter(l => l.body.shots);
+    expect(join.body.shots.map(s => s.path)).toEqual(cam.card.slice(1).map(f => f.path));
+    expect(join.body.way, 'direction found from the live view').toBe('right');
+    expect(posts(cam, '/api/shoot').length).toBe(3);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#viewer')).toBeHidden();
+    await expect(page.locator('#starAfLab')).toBeVisible();
+    await expect(page.locator('#starAfOn')).toBeChecked();
+    await press(page, '#starAfOn');
+    await expect(body).not.toHaveClass(/astro/);
+    if (name === 'Wi-Fi') expect(posts(cam, '/api/focushold')).toEqual([]); // USB only
+  });
+}
+
+test('USB: the focus is held from the first picture and freed at the end', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info, usbCam());
+  await series(page, cam, pics.slice(0, 1));
+  await expect.poll(() => cam.props.focusmode.value).toBe('1');
+  await press(page, '#panoEnd');
+  await expect.poll(() => cam.props.focusmode.value).toBe('2');
+});
+
+test('a failed join keeps the series and a second try works', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info, { panoFail: 'timed out' });
+  await series(page, cam, pics.slice(0, 2));
+  await press(page, '#panoJoin');
+  await expect(page.locator('#msg')).toContainText('timed out', { timeout: 10000 });
+  await expect(page.locator('#panoJoin')).toHaveText('Try again');
+  cam.panoFail = null;
+  await press(page, '#panoJoin');
+  await expect(page.locator('#viewer')).toBeVisible({ timeout: 10000 });
 });
