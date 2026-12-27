@@ -150,8 +150,7 @@ body.pano #focusChip{max-width:calc(100% - 24px);width:max-content;height:auto;m
 #panoBar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)} #panoBar [hidden],#panoBar[hidden]{display:none}
 #panoJoin{flex:1 0 auto;white-space:nowrap} #panoJoin.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)} #panoUndo{background:transparent}
 /* a running panorama shows only what it needs; the tools come back at its end, or when live view or the magnifier needs them */
-body.pano:not(.panoFix) #lvBar,body.pano #starRow,body.pano #ovlRow,body.pano #half:not(.on),body.pano #timerBox:has([data-t="0"].on){display:none}
-body.pano #shutRow:has(#half:not(.on)){grid-template-columns:minmax(0,1fr)}
+body.pano #starAfLab,body.pano #starRow,body.pano #ovlRow{display:none}
 #aidCv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
 #histCv{position:absolute;left:12px;top:12px;width:160px;height:70px;background:var(--overlay);border-radius:var(--r-sm);pointer-events:none;z-index:2}
 #focusChip{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:16px;background:var(--overlay);border:1px solid var(--accent-line);color:var(--accent);font-weight:600;pointer-events:none;z-index:4}
@@ -1437,6 +1436,7 @@ const I18N={en:{
   "pg.undo": "Leave out last", "pg.finish": "Finish and join", "pg.cancel": "Cancel", "pg.again": "Try again",
   "pg.still": "The panorama needs a photo mode.",
   "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
+  "pg.focal": "Zoomed. Go back to {mm} mm for this series.",
   "pg.count": "Panorama · {n} taken · {tip}", "pg.notJoined": "Not joined, see below",
   "pg.first": "Panorama on. Take a picture, then turn one way.", "pg.near": "Keep some distance to near objects.",
   "pg.more": "Keep turning {arrow}", "pg.good": "Good, take the picture", "pg.back": "Too far. Turn back a little {arrow}",
@@ -5086,15 +5086,20 @@ function pgWay(){
   return Object.keys(PG_VEC).find(k=>PG_VEC[k][0]===u&&PG_VEC[k][1]===v);
 }
 const pgLoupe=()=>vp.classList.contains('loupe');
+const pgFocal=()=>{const f=st&&st.lvinfo&&st.lvinfo.focal; return f?f[2]:null};
+const pgZoomed=()=>{const k=pgKept(), a=k.length&&k[0].focal, b=pgFocal(); return !!(a&&b&&Math.abs(b-a)>a*.02)}; // the pictures only fit at one focal length
+// what the user has to do before the series can go on
+const pgFix=()=>!st.live?'pg.needLive':pgLoupe()?'pg.loupe':pgZoomed()?'pg.focal':null;
+const pgFixText=k=>tr(k,{mm:pgKept().length?pgKept()[0].focal:''});
 const pgUnsure=()=>!!pg.turn&&pg.turn.bad>=PG_UNSURE;
 const pgKept=()=>pg.shots.filter(s=>!s.skip);
 function panoGrab(){
   const i=$('#live'); if(!pg) return null;
   const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0);
-  c.way=pgKept().length?pg.way:pg.dir==='auto'?null:pgWay(); return c; // now: the live view may stop during the release and lose its turn
+  c.way=pgKept().length?pg.way:pg.dir==='auto'?null:pgWay(); c.focal=pgFocal(); return c; // now: the live view may stop during the release and lose its turn
 }
 // a picture without its strip would break the series: say why instead of releasing
-const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length>=10?'pg.full':!st.live||!$('#live').naturalWidth?'pg.needLive':pgLoupe()?'pg.loupe':pgKept().length&&!pg.way?(pgUnsure()?'pg.unsure':'pg.turn'):null;
+const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length>=10?'pg.full':!$('#live').naturalWidth?'pg.needLive':pgFix()||(pgKept().length&&!pg.way?(pgUnsure()?'pg.unsure':'pg.turn'):null);
 // card path of a guide shot, once the camera reports it; never a picture from before the series or of another shot.
 // Wi-Fi guesses the next file name: only certain while every earlier shot has its file, else the card list decides at the end
 function pgPath(mine,s,p){
@@ -5110,7 +5115,7 @@ function pgBefore(){
 async function pgLast(){try{return (await api('/api/lastshot')).path}catch{return null}} // USB
 async function panoTaken(frame,saved,latestBefore){
   if(!pg||!frame) return null;
-  const mine=pg, s={frame,file:null}, before=pgKept().length;
+  const mine=pg, s={frame,file:null,focal:frame.focal}, before=pgKept().length;
   if(before<2) mine.way=frame.way||(before?mine.way:null); // from the second picture on fixed, as it was at the release
   mine.note=null; mine.failed=false; mine.shots.push(s);
   pgDraw();
@@ -5148,7 +5153,7 @@ function pgDraw(){
   const cv=$('#panoCv'), on=!!pg, kept=on?pgKept():[], last=kept[kept.length-1];
   const n=kept.length, show=(id,v)=>{$(id).hidden=!v};
   show('#panoBar',on); cv.hidden=!last||!pg.way;
-  document.body.classList.toggle('pano',on); document.body.classList.toggle('panoFix',on&&pg.fix);
+  document.body.classList.toggle('pano',on);
   if(!on){focusChipUpdate();return}
   // only what can be used now
   show('#panoDir',!pg.busy&&n===1&&(pg.dir!=='auto'||!pg.way&&pgUnsure()));
@@ -5157,7 +5162,7 @@ function pgDraw(){
   $('#panoJoin').textContent=tr(pg.failed?'pg.again':'pg.finish');
   const wrong=!pg.fix&&pgWrong(), good=!pg.note&&!pg.fix&&!pg.busy&&n<10&&!wrong&&pgFarNow()==='good';
   if(pg.note) pgSay(tr('pg.notJoined'),'miss'); // the reason is in the message line
-  else pgSay(pg.fix?tr(pg.fix):pgTip(n),pg.fix||wrong?'miss':good?'ok':'');
+  else pgSay(pg.fix?pgFixText(pg.fix):pgTip(n),pg.fix||wrong?'miss':good?'ok':'');
   if(cv.hidden) return;
   const f=last.frame,w=cv.width=f.width,h=cv.height=f.height,g=cv.getContext('2d'),o=PG_STRIP,[x,y]=PG_VEC[pg.way];
   const sw=x?Math.round(w*o):w, sh=y?Math.round(h*o):h; // strip size
@@ -5222,7 +5227,7 @@ function pgLook(src,sw,sh){
 }
 function pgTick(){
   if(!pg||pg.busy||document.hidden||st.busy) return;
-  const fix=!st.live?'pg.needLive':pgLoupe()?'pg.loupe':null; // the user has to do this first, with the tools shown again
+  const fix=pgFix();
   if(pg.fix!==fix){pg.fix=fix; pgDraw()}
   if(fix) return;
   const kept=pgKept(), last=kept[kept.length-1], i=$('#live'); if(!last||!i.naturalWidth) return;
@@ -5586,7 +5591,7 @@ $('#shoot').onclick=async()=>{ // the panorama guide waits for a picture that is
 };
 const shootNow=async()=>{
   if(timerId!==null){timerStop();timerRes&&timerRes(false);timerRes=null;msg(tr('timer.cancelled'));return}
-  const no=panoBlock(); if(no){msg(tr(no),true);return}
+  const no=panoBlock(); if(no){msg(pgFixText(no),true);return}
   const sec=+$('#timerSel').value;
   if(sec&&!await timerStart(sec)) return;
   msg(tr('msg.shooting'));
