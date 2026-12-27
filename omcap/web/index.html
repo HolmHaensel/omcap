@@ -1450,7 +1450,7 @@ const I18N={en:{
   "pg.still": "The panorama needs a photo mode.",
   "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
   "pg.focal": "Zoomed. Go back to {mm} mm for this series.",
-  "pg.count": "Panorama · {n} taken · {tip}", "pg.notJoined": "Not joined, see below",
+  "pg.count": "Panorama · {n} taken · {tip}", "pg.saving": "Panorama · {n} taken, saving… · {tip}", "pg.taking": "Please wait, the picture is still being taken.", "pg.notJoined": "Not joined, see below",
   "pg.first": "Panorama on. Take a picture, then turn one way.", "pg.near": "Keep some distance to near objects.",
   "pg.more": "Keep turning {arrow}", "pg.good": "Good, take the picture", "pg.back": "Too far. Turn back a little {arrow}",
   "pg.next": "Turn {arrow} until the strip matches",
@@ -1474,7 +1474,7 @@ const I18N={en:{
   "pano.other": "direction not known",
   "pano.join": "Join",
   "pano.view": "View panorama",
-  "pano.busy": "Joining the panorama: {done} of {total}",
+  "pano.busy": "Joining {n} pictures: {pct} %",
   "pano.done": "Panorama saved: {name}",
   "pano.joinTitle": "{action}: {first} to {last}",
   "pano.skipped": "The camera was busy, so not every picture on the card was checked. Press Reload to try again.",
@@ -2691,9 +2691,11 @@ function renderPano(p){
   }
 }
 function panoNote(t,bad){const m=$('#panoMsg'); m.textContent=t; m.className=bad?'warn':'mut'}
+// the steps (loading, comparing, joining) are more than the pictures: never shown as a count of pictures
+function panoBusy(p){const s=p.series.find(x=>x.id===p.id); return tr('pano.busy',{n:s?s.names.length:'',pct:Math.round(100*p.done/Math.max(1,p.total))})}
 function panoShow(p){
   renderPano(p); clearTimeout(panoT);
-  if(p.running){panoNote(tr('pano.busy',{done:p.done,total:p.total}));
+  if(p.running){panoNote(panoBusy(p));
     panoT=setTimeout(panoPoll,700);return}
   if(p.error) panoNote(p.error,true);
   else if(p.result) panoNote(tr('pano.done',{name:p.result}));
@@ -5128,7 +5130,7 @@ const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length>=10?'pg.full':!$(
 function pgPath(mine,s,p){
   if(!s||s.file||!p||!/\.jpe?g$/i.test(p)||mine.known.has(p)||mine.shots.some(x=>x.file&&x.file.path===p)) return;
   if(!isUsb&&mine.shots.slice(0,mine.shots.indexOf(s)).some(x=>!x.file)) return;
-  s.file={path:p};
+  s.file={path:p}; if(pg===mine&&!mine.busy) pgDraw();
 }
 // newest card JPG before the next guide shot (Wi-Fi)
 function pgBefore(){
@@ -5146,7 +5148,7 @@ async function panoTaken(frame,saved,latestBefore){
   if(!loc&&st.transfer==='both'){ // already copied to the computer with the shot
     try{const l=(await api('/api/state')).latest; if(l&&l!==latestBefore&&/\.jpe?g$/i.test(l)) loc=l}catch{}
   }
-  if(loc) s.file={local:loc};
+  if(loc){s.file={local:loc}; pgDraw()}
   else if(isUsb) pgPath(mine,s,await pgLast());
   if(!before){if(isUsb) await pgHold(mine); else msg(tr('pg.notHeld'))} // the first picture is written now
   return s;
@@ -5171,7 +5173,9 @@ function pgLeftSeen(mode){if(mode&&!lastProps) return; if(mode&&mode!==pgLeft) m
 addEventListener('pagehide',()=>{if(pg&&pg.hold) fetch('/api/focushold',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:'{"on":false}'}).catch(()=>{})});
 const PG_BACK={right:'left',left:'right',up:'down',down:'up'};
 const PG_ARROW={right:'→',left:'←',up:'↑',down:'↓'};
-function pgSay(t,cls){const n=pgKept().length; pg.chip={text:n?tr('pg.count',{n,tip:t}):t,cls}; focusChipUpdate()} // the chip on the live view
+// The chip on the live view. A picture counts once the camera has reported its file, not at the release
+function pgText(kept,t){const n=kept.filter(s=>s.file).length; return !kept.length?t:tr(n<kept.length?'pg.saving':'pg.count',{n,tip:t})}
+function pgSay(t,cls){pg.chip={text:pgText(pgKept(),t),cls}; focusChipUpdate()}
 function pgDraw(){
   const cv=$('#panoCv'), on=!!pg, kept=on?pgKept():[], last=kept[kept.length-1];
   const n=kept.length, show=(id,v)=>{$(id).hidden=!v};
@@ -5303,8 +5307,7 @@ $('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=tr
 $('#panoEnd').onclick=()=>pgEnd();
 $('#panoJoin').onclick=async()=>{
   const mine=pg; mine.busy=true; mine.note=null; mine.failed=false; pgDraw(); pgSay(tr('pg.find'));
-  const say=(k,v)=>{if(pg===mine) pgSay(tr(k,v))};
-  try{
+    try{
     while(mine.taking) await sleep(200); // Finish right after the release: that picture belongs to the series
     if(pg!==mine) return;
     const kept=pgKept(), n=mine.shots.length;
@@ -5318,7 +5321,7 @@ $('#panoJoin').onclick=async()=>{
     const have=kept.filter(s=>s.file).length;
     if(have<kept.length){mine.busy=false;mine.note=tr('pg.missing',{have,n:kept.length});msg(mine.note,true);pgDraw();return}
     const id=(await api('/api/panorama',{shots:kept.map(s=>s.file),way:mine.way})).panorama.id;
-    const j=await pgWait(id,p=>say('pano.busy',{done:p.done,total:p.total}));
+    const j=await pgWait(id,p=>{if(pg===mine) pgSay(panoBusy(p))});
     if(j.error) throw new Error(j.error);
     if(pg!==mine||await pgEnd(true)) msg(tr('pano.done',{name:id})); local(); openViewer([localShot({name:id,mtime:Date.now()/1000})],0);
   }catch(e){mine.busy=false; mine.note=e.message; mine.failed=true; if(pg===mine) pgDraw(); msg(e.message,true)}
@@ -5542,6 +5545,7 @@ async function showLast(before,retry,before2,ps){ // ps: shot of the Panorama gu
         shot={name:name.replace(/\.[^.]+$/,''),files:[f],preview:f,dt:parseStamp(f),types:'JPG',size:0}}
     }
   }catch{}
+  if(!isUsb&&pg&&shot&&ps&&ps===pg.shots[pg.shots.length-1]) pgPath(pg,ps,shot.preview.path);
   const src=local||(shot&&thumbUrl(shot.preview));
   // Wi-Fi: the camera lists a new file only after it is written (seen: >12 s): try again for up to a minute
   if(!isUsb&&!local&&!shot&&n<20) setTimeout(()=>showLast(before,n+1,before2,ps),3000);
@@ -5613,6 +5617,7 @@ $('#shoot').onclick=async()=>{ // the panorama guide waits for a picture that is
 };
 const shootNow=async()=>{
   if(timerId!==null){timerStop();timerRes&&timerRes(false);timerRes=null;msg(tr('timer.cancelled'));return}
+  if(pg&&pg.taking>1){msg(tr('pg.taking'));return} // a second press would take a picture nobody turned the camera for
   const no=panoBlock(); if(no){msg(pgFixText(no),true);return}
   const sec=+$('#timerSel').value;
   if(sec&&!await timerStart(sec)) return;

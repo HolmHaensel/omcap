@@ -50,6 +50,28 @@ console.log(JSON.stringify(out))""" % code
 
 
 @unittest.skipUnless(NODE, "node missing")
+class PanoramaCount(unittest.TestCase):
+    """Only pictures the camera has saved are counted, and joining shows no other number of pictures."""
+
+    def test_numbers(self):
+        html = read_html()
+        cut = lambda a, b: html[html.index(a):html.index(b, html.index(a))]
+        js = """
+const tr=(k,v)=>k+JSON.stringify(v); const out=[];
+%s
+%s
+const f={path:'a'};
+out.push(pgText([],'x'),pgText([{file:null}],'x'),pgText([{file:f},{file:null}],'x'),pgText([{file:f},{file:f}],'x'));
+out.push(panoBusy({id:'P',done:4,total:8,series:[{id:'P',names:['1','2','3']}]}));
+console.log(JSON.stringify(out))""" % (cut("function pgText(", "\nfunction pgSay("), cut("function panoBusy(", "\nfunction panoShow("))
+        r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[:500])
+        self.assertEqual(json.loads(r.stdout), [
+            "x", 'pg.saving{"n":0,"tip":"x"}', 'pg.saving{"n":1,"tip":"x"}', 'pg.count{"n":2,"tip":"x"}',
+            'pano.busy{"n":3,"pct":50}'])
+
+
+@unittest.skipUnless(NODE, "node missing")
 class ViewerPan(unittest.TestCase):
     """A zoomed picture can be moved to its own edges, never into the empty part of the box."""
 
