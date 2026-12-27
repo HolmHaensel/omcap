@@ -1,8 +1,11 @@
 """Panorama series: tag in the file head, grouping, joining of synthetic frames, server flow. No user photos."""
+import json
 import math
 import os
 import pathlib
+import shutil
 import struct
+import subprocess
 import tempfile
 import time
 import unittest
@@ -181,6 +184,50 @@ class KnownWay(unittest.TestCase):
                 self.assertEqual(got["width"] > got["height"], turn is None, way)
                 self.assertGreater(got["score"], .8, way)
                 self.assertGreater(long / short, 1.5, way)
+
+
+NODE = shutil.which("node") or ("/opt/homebrew/bin/node" if os.path.exists("/opt/homebrew/bin/node") else None)
+
+
+@unittest.skipUnless(NODE, "needs node")
+class GuideDirection(unittest.TestCase):
+    """The page's own functions that find the pan direction from two small live pictures."""
+
+    def test_directions_shake_and_uncertain(self):
+        html = (pathlib.Path(server.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
+        start = html.index("const PG_W=48")
+        code = html[start:html.index("const pgSmall=document", start)]
+        js = code + """
+const W=48,H=36; let seed=7; const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
+const S=200, big=new Float32Array(S*S).fill(90);                       // a room: boxes of different brightness
+for(let k=0;k<260;k++){const x=rnd()*S|0,y=rnd()*S|0,w=3+rnd()*14|0,h=3+rnd()*14|0,v=rnd()*220;
+  for(let j=y;j<Math.min(S,y+h);j++) for(let i=x;i<Math.min(S,x+w);i++) big[j*S+i]=v}
+const cut=(x,y,gain=1,noise=0)=>{const o=new Float32Array(W*H);
+  for(let j=0;j<H;j++) for(let i=0;i<W;i++) o[j*W+i]=big[(80+y+j)*S+80+x+i]*gain+(rnd()-.5)*noise; return pgDetail(o,W,H)};
+const run=(steps,first=cut(0,0))=>{const t={now:null,cand:null,n:0,bad:0}; for(const d of steps) pgTurn(t,pgShift(first,d,W,H)); return t};
+const out={};
+for(const [k,x,y] of [['right',1,0],['left',-1,0],['up',0,-1],['down',0,1]])
+  for(const part of [.15,.35,.6]) out[k+part]=run([1,2].map(()=>cut(Math.round(x*part*W),Math.round(y*part*H),.6,6))).now; // darker and noisy
+out.shake=run([cut(2,1),cut(-3,0),cut(1,-2),cut(3,2)]).now;
+out.once=run([cut(12,0)]).now;
+out.back=run([cut(12,0),cut(12,0),cut(-12,0),cut(-12,0)]).now;
+out.home=run([cut(12,0),cut(12,0),cut(1,0),cut(1,0)]).now;
+out.diagonal=run([cut(12,10),cut(12,10)]).now;
+const flat=pgDetail(new Float32Array(W*H).fill(12),W,H), dark=pgDetail(Float32Array.from({length:W*H},()=>3+rnd()*2),W,H);
+out.flat=[flat,run([cut(12,0),cut(12,0)],flat).bad]; out.dark=dark;
+const bars=o=>pgDetail(Float32Array.from({length:W*H},(_,i)=>((i%W+o)>>2)%2?200:40),W,H); out.bars=pgShift(bars(0),bars(3),W,H);
+out.far=0; for(let k=0;k<60;k++) if(pgShift(cut(-80,-80+k*2),cut(20+k%30,k),W,H)) out.far++;   // nothing in common: never a guess
+console.log(JSON.stringify(out));
+"""
+        r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        for way in ("right", "left", "up", "down"):
+            for part in ("0.15", "0.35", "0.6"):
+                self.assertEqual(out[way + part], way, (way, part))
+        self.assertEqual((out["shake"], out["once"], out["home"], out["diagonal"]), (None,) * 4)
+        self.assertEqual(out["back"], "left")
+        self.assertEqual((out["flat"], out["dark"], out["bars"], out["far"]), ([None, 2], None, None, 0))
 
 
 class ServerFlow(unittest.TestCase):

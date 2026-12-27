@@ -552,7 +552,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   <div class="tb" id="panoRow" hidden>
     <span id="panoTip" role="status"></span>
     <div class="seg" id="panoDir" role="group" data-i18n-aria="pg.dir" aria-label="Pan direction">
-      <button data-pd="right" data-i18n-aria="pg.right" aria-label="Pan to the right">→</button><button data-pd="left" data-i18n-aria="pg.left" aria-label="Pan to the left">←</button><button data-pd="up" data-i18n-aria="pg.up" aria-label="Pan upwards">↑</button><button data-pd="down" data-i18n-aria="pg.down" aria-label="Pan downwards">↓</button>
+      <button data-pd="auto" data-i18n="pg.dirAuto" data-i18n-title="pg.dirAutoTitle" title="The app sees from the live view which way you turn after the first picture">Auto</button><button data-pd="right" data-i18n-aria="pg.right" aria-label="Pan to the right">→</button><button data-pd="left" data-i18n-aria="pg.left" aria-label="Pan to the left">←</button><button data-pd="up" data-i18n-aria="pg.up" aria-label="Pan upwards">↑</button><button data-pd="down" data-i18n-aria="pg.down" aria-label="Pan downwards">↓</button>
     </div>
     <label class="lab"><span data-i18n="pg.overlap">Overlap</span> <input type="range" id="panoOv" min="20" max="60" step="5" value="35"></label>
     <label class="lab"><span data-i18n="pg.opacity">Opacity</span> <input type="range" id="panoOp" min="20" max="100" step="5" value="55"></label>
@@ -1430,6 +1430,14 @@ const I18N={en:{
   "pano.title": "Panorama",
   "pg.start": "Panorama", "pg.startTitle": "Shows the edge of the last picture over the live view, so the next one lines up",
   "pg.dir": "Pan direction", "pg.right": "Pan to the right", "pg.left": "Pan to the left", "pg.up": "Pan upwards", "pg.down": "Pan downwards",
+  "pg.dirAuto": "Auto", "pg.dirAutoTitle": "The app sees from the live view which way you turn after the first picture",
+  "pg.to.right": "to the right", "pg.to.left": "to the left", "pg.to.up": "upwards", "pg.to.down": "downwards",
+  "pg.firstAuto": "Take the first picture with the shutter button of the app.",
+  "pg.turn": "Now turn the camera to the side you want to add. The app finds the direction and then shows the strip.",
+  "pg.unsure": "The app cannot see which way you turn (picture too dark, too plain, or turned too far). Choose the direction with the arrows, or turn back a little.",
+  "pg.found": "Direction: {to}.",
+  "pg.wrong": "You are turning {now}, but the panorama goes {to}. Turn back, or choose another direction.",
+  "pg.wrongFixed": "You are turning {now}, but the panorama goes {to}. Turn back.",
   "pg.overlap": "Overlap", "pg.opacity": "Opacity", "pg.undo": "Leave out last", "pg.finish": "Finish and join", "pg.cancel": "Cancel",
   "pg.hold": "Hold settings",
   "pg.holdTitle": "After the first picture the app holds what the connection allows (Wi-Fi: exposure and ISO, USB: focus as MF). When the panorama ends, it sets the earlier values again.",
@@ -5070,7 +5078,8 @@ addEventListener('orientationchange',()=>{
 
 /* Panorama guide: the live frame of the last release stays as a strip on the side where the next picture joins on.
    It comes from the live view itself, so it is there at once and works the same over USB and Wi-Fi. */
-let pg=null; // {dir, shots:[{frame, file, skip}], known: JPGs on the card at the start (Wi-Fi),
+let pg=null; // {dir: the button, auto = found from the live view; way: pan direction in the stored picture, null = not known yet;
+   // turn: how the camera has moved since the last picture; shots:[{frame, file, skip}], known: JPGs on the card at the start (Wi-Fi),
    // back: settings to set back [prop, value, name], held: names of the held ones}
 const PG_VEC={right:[1,0],left:[-1,0],up:[0,-1],down:[0,1]};
 // direction on the screen -> direction in the stored picture (the live view may be shown turned, REQ-F32)
@@ -5081,10 +5090,10 @@ function pgWay(){
 const pgKept=()=>pg.shots.filter(s=>!s.skip);
 function panoGrab(){
   const i=$('#live'); if(!pg) return null;
-  const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0); return c;
+  const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0); c.way=pg.way; return c;
 }
 // a picture without its strip would break the series: say why instead of releasing
-const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length>=10?'pg.full':!st.live||!$('#live').naturalWidth?'pg.needLive':vp.classList.contains('loupe')?'pg.loupe':null;
+const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length===1&&!pg.way?(pg.turn&&pg.turn.bad>=PG_UNSURE?'pg.unsure':'pg.turn'):pgKept().length>=10?'pg.full':!st.live||!$('#live').naturalWidth?'pg.needLive':vp.classList.contains('loupe')?'pg.loupe':null;
 // card path of a guide shot, once the camera reports it; never a picture from before the series or of another shot.
 // Wi-Fi guesses the next file name: only certain while every earlier shot has its file, else the card list decides at the end
 function pgPath(mine,s,p){
@@ -5100,7 +5109,10 @@ function pgBefore(){
 async function pgLast(){try{return (await api('/api/lastshot')).path}catch{return null}} // USB
 async function panoTaken(frame,saved,li,latestBefore){
   if(!pg||!frame) return null;
-  const mine=pg, s={frame,way:pgWay(),file:null}; mine.shots.push(s);
+  const mine=pg, s={frame,file:null}, before=pgKept().length;
+  if(!before) mine.way=mine.dir==='auto'?null:pgWay(); // the live view can be turned until here
+  else if(before===1) mine.way=frame.way; // fixed for the series as it was at the release
+  mine.shots.push(s);
   pgDraw();
   let loc=(saved||[]).map(p=>p.split(/[\\/]/).pop()).find(n=>/\.jpe?g$/i.test(n));
   if(!loc&&st.transfer==='both'){ // already copied to the computer with the shot
@@ -5116,21 +5128,88 @@ async function panoTaken(frame,saved,li,latestBefore){
 }
 function pgDraw(){
   const cv=$('#panoCv'), on=!!pg, kept=on?pgKept():[], last=kept[kept.length-1];
-  $('#panoRow').hidden=!on; $('#panoGo').classList.toggle('on',on); cv.hidden=!last;
+  $('#panoRow').hidden=!on; $('#panoGo').classList.toggle('on',on); cv.hidden=!last||!pg.way;
   if(!on) return;
-  document.querySelectorAll('[data-pd]').forEach(b=>{b.classList.toggle('on',b.dataset.pd===pg.dir); b.setAttribute('aria-pressed',b.dataset.pd===pg.dir); b.disabled=pg.shots.length>0});
+  document.querySelectorAll('[data-pd]').forEach(b=>{b.classList.toggle('on',b.dataset.pd===pg.dir); b.setAttribute('aria-pressed',b.dataset.pd===pg.dir); b.disabled=kept.length>1||pg.busy});
   $('#panoCount').textContent=tr('pg.count',{n:kept.length});
   $('#panoUndo').disabled=!last; $('#panoJoin').disabled=kept.length<2||pg.busy;
   $('#panoHold').disabled=pg.shots.length>0;
   const held=pg.held.map(k=>tr('pg.'+k)).join(', '), list=pgLoose().map(k=>tr('pg.'+k)).join(', ');
-  $('#panoTip').textContent=[tr(kept.length>=10?'pg.full':last?'pg.next':'pg.first'),held&&tr('pg.held',{list:held}),list&&tr('pg.auto',{list})].filter(Boolean).join(' ');
-  if(!last) return;
-  const f=last.frame,w=cv.width=f.width,h=cv.height=f.height,g=cv.getContext('2d'),o=$('#panoOv').value/100,[x,y]=PG_VEC[last.way];
+  $('#panoTip').textContent=[pgTip(kept.length),held&&tr('pg.held',{list:held}),list&&tr('pg.auto',{list})].filter(Boolean).join(' ');
+  $('#panoTip').classList.toggle('warn',pgWrong());
+  if(cv.hidden) return;
+  const f=last.frame,w=cv.width=f.width,h=cv.height=f.height,g=cv.getContext('2d'),o=$('#panoOv').value/100,[x,y]=PG_VEC[pg.way];
   const sw=x?Math.round(w*o):w, sh=y?Math.round(h*o):h; // strip size
   const from=[x>0?w-sw:0,y>0?h-sh:0], to=[x<0?w-sw:0,y<0?h-sh:0];
   g.globalAlpha=$('#panoOp').value/100; g.drawImage(f,...from,sw,sh,...to,sw,sh);
   g.globalAlpha=1; g.fillStyle='#fff'; // edge of the strip
   if(x) g.fillRect(x>0?sw-1:w-sw,0,2,h); else g.fillRect(0,y>0?sh-1:h-sh,w,2);
+}
+/* Which way the camera turns: the live picture is compared with the one of the last release, small and by its local
+   contrast, so exposure does not matter. Works the same over USB and Wi-Fi. */
+const PG_W=48, PG_MIN=.12, PG_UNSURE=10; // width compared; smallest movement that counts (part of the picture); failed looks (4 per second) before asking
+function pgDetail(gray,w,h){ // grey minus its surroundings; null when there is too little to see
+  const R=4, sum=new Float64Array((w+1)*(h+1)), d=new Float32Array(w*h); let e=0;
+  for(let y=0;y<h;y++) for(let x=0,row=0;x<w;x++){row+=gray[y*w+x]; sum[(y+1)*(w+1)+x+1]=sum[y*(w+1)+x+1]+row}
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1),y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
+    const m=(sum[y1*(w+1)+x1]-sum[y0*(w+1)+x1]-sum[y1*(w+1)+x0]+sum[y0*(w+1)+x0])/((x1-x0)*(y1-y0));
+    e+=(d[y*w+x]=gray[y*w+x]-m)**2;
+  }
+  return Math.sqrt(e/(w*h))<2?null:d;
+}
+function pgShift(a,b,w,h){ // how far the camera moved from a to b: {x, y} in parts of the picture, or null when not certain
+  if(!a||!b) return null;
+  const mx=Math.round(w*.7),my=Math.round(h*.7),all=[]; let top=null;
+  for(let sy=-my;sy<=my;sy++) for(let sx=-mx;sx<=mx;sx++){
+    if(Math.min(Math.abs(sx)/w,Math.abs(sy)/h)>.25) continue; // a pan goes along one side
+    let ab=0,aa=0,bb=0;
+    const x0=Math.max(0,sx),x1=Math.min(w,w+sx),y0=Math.max(0,sy),y1=Math.min(h,h+sy);
+    for(let y=y0;y<y1;y++) for(let x=x0,i=y*w+x0,j=(y-sy)*w+x0-sx;x<x1;x++,i++,j++){ab+=a[i]*b[j];aa+=a[i]*a[i];bb+=b[j]*b[j]}
+    const r=aa&&bb?ab/Math.sqrt(aa*bb):0, v=r*Math.sqrt((x1-x0)*(y1-y0)/(w*h)); // small overlaps match by chance
+    all.push([sx,sy,v]); if(!top||v>top[2]) top=[sx,sy,v];
+  }
+  if(top[2]<.35) return null; // measured on camera pictures: neighbours 0.35 to 0.8, unrelated ones up to 0.26
+  if(all.some(([x,y,v])=>v>top[2]*.7&&(Math.abs(x-top[0])>4||Math.abs(y-top[1])>4))) return null; // a pattern that repeats
+  return {x:top[0]/w,y:top[1]/h};
+}
+function pgTurn(t,m){ // one more look; t.now: the direction seen twice in a row, null while the camera only shakes
+  if(!m){t.bad++; t.n=0; return t}
+  const ax=Math.abs(m.x),ay=Math.abs(m.y),big=Math.max(ax,ay);
+  const way=big<PG_MIN||Math.min(ax,ay)>big/2?null:ax>ay?(m.x>0?'right':'left'):(m.y>0?'down':'up');
+  t.n=way===t.cand?t.n+1:1; t.cand=way; t.bad=0;
+  if(t.n>=2) t.now=way;
+  return t;
+}
+const pgSmall=document.createElement('canvas'), pgSmallCtx=pgSmall.getContext('2d',{willReadFrequently:true});
+function pgLook(src,sw,sh){
+  const w=PG_W,h=Math.round(PG_W*sh/sw); pgSmall.width=w; pgSmall.height=h;
+  pgSmallCtx.imageSmoothingQuality='high'; pgSmallCtx.drawImage(src,0,0,w,h);
+  return {w,h,d:pgDetail(grayOf(pgSmallCtx.getImageData(0,0,w,h).data),w,h)};
+}
+function pgTick(){
+  if(!pg||pg.busy||document.hidden||!st.live||st.busy||vp.classList.contains('loupe')) return;
+  const kept=pgKept(), last=kept[kept.length-1], i=$('#live'); if(!last||!i.naturalWidth) return;
+  if(!pg.turn||pg.turn.shot!==last) pg.turn={shot:last,ref:pgLook(last.frame,last.frame.width,last.frame.height),now:null,cand:null,n:0,bad:0};
+  const t=pg.turn, was=[pg.way,t.now,t.bad>=PG_UNSURE].join(), cur=pgLook(i,i.naturalWidth,i.naturalHeight);
+  if(cur.h!==t.ref.h) return;
+  pgTurn(t,pgShift(t.ref.d,cur.d,cur.w,cur.h));
+  if(pg.dir==='auto'&&kept.length===1&&t.now) pg.way=t.now; // may still change until the second picture
+  if([pg.way,t.now,t.bad>=PG_UNSURE].join()!==was) pgDraw();
+}
+setInterval(()=>{try{pgTick()}catch{}},250);
+// the other way round than pgWay: stored picture -> screen, for the words
+function pgTo(way){
+  const [x,y]=PG_VEC[way], a=lvRot*Math.PI/180, u=Math.round(x*Math.cos(a)-y*Math.sin(a)), v=Math.round(x*Math.sin(a)+y*Math.cos(a));
+  return tr('pg.to.'+Object.keys(PG_VEC).find(k=>PG_VEC[k][0]===u&&PG_VEC[k][1]===v));
+}
+const pgWrong=()=>!!(pg.way&&pg.turn&&pg.turn.now&&pg.turn.shot===pgKept().pop()&&pg.turn.now!==pg.way);
+function pgTip(n){
+  if(!n) return tr(pg.dir==='auto'?'pg.firstAuto':'pg.first');
+  if(n>=10) return tr('pg.full');
+  if(!pg.way) return tr(pg.turn&&pg.turn.bad>=PG_UNSURE?'pg.unsure':'pg.turn');
+  if(pgWrong()) return tr(n>1?'pg.wrongFixed':'pg.wrong',{now:pgTo(pg.turn.now),to:pgTo(pg.way)});
+  return (pg.dir==='auto'?tr('pg.found',{to:pgTo(pg.way)})+' ':'')+tr('pg.next');
 }
 /* Hold settings (off by default): after the first picture set the camera to what that picture used, as far as the
    connection allows: Wi-Fi exposure (mode M) and ISO, USB focus (MF). USB has the mode on the dial and no live ISO. */
@@ -5183,8 +5262,8 @@ $('#panoGo').onclick=async()=>{
   if(pg){pgEnd();return}
   if(!st.live){msg(tr('pg.needLive'),true);return}
   if(isMovie()){msg(tr('pg.still'),true);return}
-  let dir='right'; try{dir=localStorage.getItem('omcap.panoDir')||dir}catch{}
-  const mine=pg={dir:PG_VEC[dir]?dir:'right',shots:[],known:new Set(),busy:false,holding:false,holdDone:false,back:[],held:[]}; pgDraw();
+  let dir='auto'; try{dir=localStorage.getItem('omcap.panoPan')||dir}catch{}
+  const mine=pg={dir:PG_VEC[dir]?dir:'auto',way:null,turn:null,shots:[],known:new Set(),busy:false,holding:false,holdDone:false,back:[],held:[]}; pgDraw();
   if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
   // Wi-Fi reports no file names of a shot: remember what is on the card now (times are too coarse to sort by)
   mine.busy=true; pgDraw(); $('#panoTip').textContent=tr('pg.reading');
@@ -5198,7 +5277,8 @@ async function pgEnd(quiet){const mine=pg; pg=null; pgDraw();
   if(mine.back.length&&!mine.holding&&!await pgBack(mine)) return false; // during the hold panoTaken sets back
   if(!quiet) msg(tr('pg.cancelled')); return true}
 addEventListener('beforeunload',e=>{if(pg&&connected&&pg.shots.length) e.preventDefault()}); // the series and the held settings would be lost
-document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd;try{localStorage.setItem('omcap.panoDir',pg.dir)}catch{} pgDraw()});
+document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd;try{localStorage.setItem('omcap.panoPan',pg.dir)}catch{}
+  pg.way=pg.dir!=='auto'?pgWay():pg.turn?pg.turn.now:null; pgDraw()});
 $('#panoOv').oninput=$('#panoOp').oninput=pgDraw;
 $('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=true;pgDraw()}};
 $('#panoEnd').onclick=()=>pgEnd();
@@ -5216,7 +5296,7 @@ $('#panoJoin').onclick=async()=>{
     }
     const have=kept.filter(s=>s.file).length;
     if(have<kept.length){mine.busy=false;pgDraw();say('pg.missing',{have,n:kept.length});return}
-    const id=(await api('/api/panorama',{shots:kept.map(s=>s.file),way:kept[0].way})).panorama.id;
+    const id=(await api('/api/panorama',{shots:kept.map(s=>s.file),way:mine.way})).panorama.id;
     const j=await pgWait(id,p=>say('pano.busy',{done:p.done,total:p.total}));
     if(j.error) throw new Error(j.error);
     if(pg!==mine||await pgEnd(true)) msg(tr('pano.done',{name:id})); local(); openViewer([localShot({name:id,mtime:Date.now()/1000})],0);
