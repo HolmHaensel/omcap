@@ -71,6 +71,16 @@ console.log(JSON.stringify(out))""" % code
                                                 [0, 0], [0, 150], [-175, 600]])      # upright
 
 
+class AstroColours(unittest.TestCase):
+    def test_every_colour_token_has_an_astro_value(self):
+        html = read_html()
+        root = html[html.index(":root {"):html.index("/* Type */")]
+        astro = html[html.index("body.astro {"):]
+        names = set(re.findall(r"(--[\w-]+):", root))
+        self.assertGreater(len(names), 15)
+        self.assertEqual(names - set(re.findall(r"(--[\w-]+):", astro[:astro.index("}")])), set())
+
+
 class LiveAids(unittest.TestCase):
     """Live view aids: functions and texts are present in index.html (no node needed)."""
 

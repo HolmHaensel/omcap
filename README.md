@@ -27,7 +27,7 @@ cameras taking pictures for many years.
 ## Highlights
 
 - **Shoot from the computer, cable or no cable:** live view at 30 fps, tap to focus in about half a second, all main settings in the LV super control panel.
-- **Star AF for the night sky:** measures star size live, focuses by itself over USB and locks the focus.
+- **Star AF for the night sky:** measures star size live, focuses by itself over USB and locks the focus. The page turns dark red meanwhile.
 - **No card? No problem:** over USB pictures go straight to the computer.
 - **Looks & HSL color wheel and RAW AI Denoise** – 100 % on your computer, no cloud, no account.
 - **Phone, second monitor and webcam for OBS**, Zoom and Teams.

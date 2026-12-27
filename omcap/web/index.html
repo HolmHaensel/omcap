@@ -26,6 +26,8 @@
   --sel-line: #5AA2FF;
   --rec: #FF5A4F;             /* recording, turn off camera; never decoration */
   --rec-text: #FF7A70;
+  --rec-ink: #FFF;            /* text on --rec */
+  --hi: #FFF;                 /* brightest text and lines */
   --overlay: rgba(14, 15, 17, 0.78); /* chips on top of the live view */
 
   /* Type */
@@ -43,8 +45,18 @@
   --t-fast: 120ms;            /* state changes */
   --t-sheet: 200ms;           /* sheets, panels */
 }
+/* Astro Red (values of the design system V2.6): on by itself while Star AF is on, so the page does not spoil night vision; pictures keep their colours */
+body.astro {
+  --ground: #100000; --surface: #1A0000; --surface-raised: #401111; --line: #551713; --line-strong: #551713;
+  --text: #FF6660; --muted: #E45752; --disabled: #B84A4A; --hi: #FF6660;
+  --accent: #FF938E; --accent-ink: #100000; --accent-line: #551713; --accent-soft: rgba(255, 147, 142, 0.12);
+  --focus: #EF625E; --focus-line: #551713; --sel: #401111; --sel-line: #FF938E;
+  --rec: #EF625E; --rec-text: #FFA4A4; --rec-ink: #100000; --overlay: rgba(16, 0, 0, 0.78);
+  accent-color: var(--accent);
+}
+body.astro #shoot:not(.armed),body.astro .seg button.on{background:var(--sel)!important;color:var(--accent)!important;box-shadow:inset 0 0 0 1px var(--accent)} /* outlined: no large bright areas at night */
 /* legacy names used further down, mapped to the tokens */
-:root{--bg:var(--ground);--panel:var(--surface);--fg:var(--text);--mut:var(--muted);--acc:var(--accent);--warn:var(--rec-text);color-scheme:dark}
+body,:root{--bg:var(--ground);--panel:var(--surface);--fg:var(--text);--mut:var(--muted);--acc:var(--accent);--warn:var(--rec-text);color-scheme:dark}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%} /* no font inflation when the phone turns */
 [hidden]{display:none!important}
@@ -66,7 +78,7 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 .bat.low{color:var(--rec-text)}
 .hbtn{height:36px;padding:0 14px;font-weight:500}
 .hbtn.quiet{background:transparent}
-.armed{background:var(--rec)!important;color:#fff!important;border-color:var(--rec)!important}
+.armed{background:var(--rec)!important;color:var(--rec-ink)!important;border-color:var(--rec)!important}
 .hbtn.icon{width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--rec-text)}
 #localDlg{width:min(560px,calc(100vw - 32px))}
 .tb{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;min-height:40px}
@@ -94,7 +106,7 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 #viewport.loupe #afGrid,#viewport.loupe #afMark,#viewport.loupe #grid,#viewport.loupe #aidCv,#viewport.loupe #ovl,#viewport.loupe #panoCv{display:none} /* magnified picture: they would not match, and only the picture should be scaled (REQ-F54) */
 #viewport.loupe.star #aidCv{display:block} /* keep Star AF HFR reticle visible while zoomed (REQ-F24) */
 #starRow{flex-wrap:wrap;overflow-x:visible}
-#starAuto.rec{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:600}
+#starAuto.rec{background:var(--rec);border-color:var(--rec);color:var(--rec-ink);font-weight:600}
 #statusLine{display:flex;gap:var(--s4);flex-wrap:wrap;font-size:13px;color:var(--muted)}
 #statusLine #msg{margin:0;min-height:0}
 #mcpBox{font-size:13px;color:var(--muted);margin-top:var(--s1)}
@@ -119,7 +131,7 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #viewport.loupe #zoomMap{display:block;pointer-events:auto;cursor:pointer;touch-action:none}
 #zoomMap{min-width:96px}@media(pointer:coarse){#zoomMap{width:28%}}
 #zoomMap img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.75}
-#zoomMap i{position:absolute;box-sizing:border-box}#zoomMap .mv{border:1px solid #fff;background:rgba(255,255,255,.12)}#zoomMap .mc{border:1px dashed var(--accent)}
+#zoomMap i{position:absolute;box-sizing:border-box}#zoomMap .mv{border:1px solid var(--hi);background:rgba(255,255,255,.12)}#zoomMap .mc{border:1px dashed var(--accent)}
 #blackout{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:5}
 #blackout.flash{animation:blackout .18s steps(1,end)}
 @keyframes blackout{0%{opacity:1}100%{opacity:0}}
@@ -164,7 +176,7 @@ body.pano #starAfLab,body.pano #starRow,body.pano #ovlRow{display:none}
 #valStrip .sub{color:var(--muted);font-size:.8em;margin-left:-14px} /* ISO the camera picks at ISO AUTO */
 .isoAuto{display:block;font:12px var(--font-value);color:var(--muted);margin-top:2px}
 #valStrip{position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;align-items:center;gap:22px;padding:0 18px;background:linear-gradient(0deg,rgba(0,0,0,.78),rgba(0,0,0,0));font-family:var(--font-value);font-size:17px;font-weight:500;pointer-events:none;z-index:2;white-space:nowrap;overflow:hidden}
-#valStrip .m{color:var(--accent);font-weight:600} #valStrip .saf{color:var(--accent);font-weight:600} #valStrip .saf.run{color:#fff;text-shadow:0 0 8px var(--accent)} #valStrip .sz{margin-left:auto;color:var(--muted);font-size:14px}
+#valStrip .m{color:var(--accent);font-weight:600} #valStrip .saf{color:var(--accent);font-weight:600} #valStrip .saf.run{color:var(--hi);text-shadow:0 0 8px var(--accent)} #valStrip .sz{margin-left:auto;color:var(--muted);font-size:14px}
 #start{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px 16px}
 #stopped{min-height:100vh;display:flex;align-items:center;justify-content:center;font-size:18px}
 #start h1{font-size:30px;font-weight:300;letter-spacing:.02em}
@@ -179,9 +191,9 @@ body.pano #starAfLab,body.pano #starRow,body.pano #ovlRow{display:none}
 #startMsg{min-height:1.3em}
 #afMark{display:none;position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;border:2px solid var(--accent);border-radius:4px;pointer-events:none}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);pointer-events:none}
-#timerCount{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20vmin;font-weight:700;color:#fff;text-shadow:0 0 12px #000;pointer-events:none;z-index:2}
+#timerCount{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20vmin;font-weight:700;color:var(--hi);text-shadow:0 0 12px #000;pointer-events:none;z-index:2}
 #lastShot.faded{opacity:0;pointer-events:none}
-#lastShot{transition:opacity .6s;position:absolute;right:12px;bottom:56px;width:14%;min-width:96px;max-height:30%;object-fit:contain;background:#000;border:2px solid rgba(236,238,240,.85);border-radius:var(--r-sm);cursor:pointer;z-index:3}
+#lastShot{transition:opacity .6s;position:absolute;right:12px;bottom:56px;width:14%;min-width:96px;max-height:30%;object-fit:contain;background:#000;border:2px solid var(--text);border-radius:var(--r-sm);cursor:pointer;z-index:3}
 #msg{margin:8px 0 0;min-height:1.3em}
 #props{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
 #props label{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-label);color:var(--muted);min-width:0;padding:8px 10px;background:var(--ground);border:1px solid var(--line);border-radius:var(--r-md);transition:background var(--t-fast),border-color var(--t-fast)}
@@ -200,7 +212,7 @@ body.pano #starAfLab,body.pano #starRow,body.pano #ovlRow{display:none}
 .csat{width:100%;margin:4px 0 2px;accent-color:var(--accent);cursor:pointer}
 .cring .seg{stroke:var(--ground);stroke-width:1;cursor:pointer}
 .cring .seg:hover{opacity:.8}
-.cring .seg.on{stroke:#fff;stroke-width:3}
+.cring .seg.on{stroke:var(--hi);stroke-width:3}
 .cring text{fill:var(--muted);font:500 7px var(--font-ui,system-ui);text-anchor:middle} /* colour name in the centre, small and grey, one word per line */
 #modeBox{margin-bottom:var(--s2)}
 #modeBox .seg{flex-wrap:wrap}
@@ -245,7 +257,7 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #shutRow #shoot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-size:var(--fs-shutter)}
 #shutRow #shoot:disabled{background:var(--surface-raised);border-color:var(--line);color:var(--disabled)}
 #shutRow #shoot.cancel{background:transparent;color:var(--accent);border-color:var(--accent)}
-#movStop{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:600}
+#movStop{background:var(--rec);border-color:var(--rec);color:var(--rec-ink);font-weight:600}
 #movTime{color:var(--rec-text);font-family:var(--font-value)}
 #movQuality{font-family:var(--font-value);font-size:var(--fs-label)}
 #afModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -257,7 +269,7 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #vHslPanel button,#vHslPanel select{min-height:var(--touch)}
 #hslUndo,#hslRedo{min-width:var(--touch)}
 #hslBrightWrap,#hslTiffWrap{min-height:var(--touch);display:inline-flex;align-items:center;gap:6px}
-#vHslPanel button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:#fff}
+#vHslPanel button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:var(--hi)}
 #vHslPanel button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .hsl-hdr{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .hsl-hdr .sp{flex:1}
@@ -273,17 +285,17 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #vImgAfter{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%}
 #vImgBox.full #vHslCmp{display:none}
 #hslHandle{position:absolute;top:0;bottom:0;left:50%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;pointer-events:auto;outline:none}
-#hslHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #0009}
-#hslHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#fff;color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
+#hslHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:var(--hi);box-shadow:0 0 4px #0009}
+#hslHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:var(--hi);color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
 #hslHandle:focus-visible::after{outline:2px solid var(--sel-line);outline-offset:2px}
 #vHslCmp .lbl{position:absolute;top:12px;padding:2px 8px;border-radius:var(--r-pill);background:var(--overlay);color:var(--text);font-size:12px;line-height:1.5;pointer-events:none}
 .hsl-tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:12px}
 .hsl-tabs button{flex:1;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:12px}
-.hsl-tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--sel-line)}
+.hsl-tabs button[aria-selected=true]{color:var(--hi);border-bottom-color:var(--sel-line)}
 .hsl-pane{display:flex;flex-direction:column;gap:12px}
 #hslFilter{display:flex;gap:6px;flex-wrap:wrap}
 #hslFilter button{min-height:30px;padding:3px 10px;border-radius:var(--r-pill);font-size:11px;letter-spacing:.04em;background:var(--surface-raised);color:var(--muted);border:1px solid var(--line)}
-#hslFilter button[aria-pressed=true]{background:var(--sel-bg,var(--surface-raised));color:#fff;border-color:var(--sel-line)}
+#hslFilter button[aria-pressed=true]{background:var(--sel-bg,var(--surface-raised));color:var(--hi);border-color:var(--sel-line)}
 .hsl-strip{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x proximity}
 .hsl-card{flex:0 0 112px;scroll-snap-align:start;background:var(--surface-raised);border:1px solid var(--line);border-radius:var(--r-sm);padding:0;text-align:left;overflow:hidden;min-height:0;display:flex;flex-direction:column}
 .hsl-card img{width:100%;height:84px;object-fit:cover;background:#000;display:block}
@@ -299,10 +311,10 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #hslWheel .gl{fill:none;stroke:#3a3e43;stroke-width:.7}
 #hslWheel .ray{stroke:#2a2d31;stroke-width:.7}
 #hslWheel .sg{cursor:pointer;stroke:#000;stroke-width:1.2;transition:transform .12s}
-#hslWheel .sg.sel{stroke:#fff;stroke-width:2}
-#hslWheel .nm{fill:#b5bbc2;font:600 12px var(--font-ui);text-anchor:middle;letter-spacing:.05em;text-transform:uppercase;pointer-events:none}
-#hslWheel .nm.sel{fill:#fff}
-#hslWheel .vl{fill:#fff;font:11px var(--font-value);text-anchor:middle;pointer-events:none}
+#hslWheel .sg.sel{stroke:var(--hi);stroke-width:2}
+#hslWheel .nm{fill:var(--muted);font:600 12px var(--font-ui);text-anchor:middle;letter-spacing:.05em;text-transform:uppercase;pointer-events:none}
+#hslWheel .nm.sel{fill:var(--hi)}
+#hslWheel .vl{fill:var(--hi);font:11px var(--font-value);text-anchor:middle;pointer-events:none}
 .hsl-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .hsl-tile{background:var(--surface-raised);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 8px}
 .hsl-tile .v{font:20px var(--font-value);text-align:center;margin:2px 0 4px}
@@ -357,7 +369,7 @@ dialog h2{margin-top:12px}
 .gidx{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:4px}
 .tile{position:relative;aspect-ratio:4/3;background:var(--panel);cursor:pointer;overflow:hidden;border-radius:3px}
 .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.tile .cap{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:11px;color:#fff;background:#0009;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .cap{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:11px;color:var(--hi);background:#0009;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #galPano{padding:var(--s2) var(--s3);border-bottom:1px solid var(--line)}
 #galPano .row,#panoList>div{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin-bottom:var(--s1)}
 #panoList{max-height:22vh;overflow:auto}
@@ -367,7 +379,7 @@ dialog h2{margin-top:12px}
 .calgrid{max-width:1100px;margin:0 auto}
 .calhead{max-width:1100px;margin:0 auto}
 .cal0{aspect-ratio:4/3;background:var(--panel);opacity:.45;border-radius:3px;padding:3px 6px;font-size:12px;color:var(--mut)}
-.tile .dn{position:absolute;left:0;top:0;padding:2px 8px;font-size:15px;font-weight:700;color:#fff;background:#000b;border-bottom-right-radius:var(--r-sm)} /* calendar: day of the month */
+.tile .dn{position:absolute;left:0;top:0;padding:2px 8px;font-size:15px;font-weight:700;color:var(--hi);background:#000b;border-bottom-right-radius:var(--r-sm)} /* calendar: day of the month */
 .tile .ct{position:absolute;right:6px;bottom:6px;padding:1px 8px;font-size:11px;font-weight:600;color:var(--accent-ink);background:var(--accent);border-radius:var(--r-pill)} /* calendar: number of shots that day */
 @media(max-width:700px),(orientation:landscape) and (max-height:520px) and (max-width:1100px){.tile .ct{right:2px;bottom:2px;padding:0 5px;font-size:10px}.tile .dn{padding:1px 5px;font-size:12px}} /* phone: the day stays visible */
 #vBody{flex:1;min-height:0;display:flex}
@@ -383,8 +395,8 @@ dialog h2{margin-top:12px}
 #vAiBefore,#vAiAfter{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;-webkit-user-drag:none;user-select:none}
 #vImgBox.full #vAiCmp{display:none}
 #aiHandle{position:absolute;top:0;bottom:0;left:50%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;pointer-events:auto;outline:none}
-#aiHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #0009}
-#aiHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#fff;color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
+#aiHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:var(--hi);box-shadow:0 0 4px #0009}
+#aiHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:var(--hi);color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
 #aiHandle:focus-visible::after{outline:2px solid var(--accent);outline-offset:2px}
 #vAiCmp .lbl{position:absolute;top:12px;padding:2px 8px;border-radius:var(--r-pill);background:var(--overlay);color:var(--text);font-size:12px;line-height:1.5;pointer-events:none}
 #vAiPanel{width:340px;max-width:45vw;flex-shrink:0;overflow:auto;padding:12px 14px;border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:10px}
@@ -392,7 +404,7 @@ dialog h2{margin-top:12px}
 #vAiPanel input[type=range]{flex:1;min-width:100px;accent-color:var(--accent);height:var(--touch)}
 #vAiPanel .ai-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #aiModels:not([hidden]){display:flex;flex-direction:column;gap:6px}
-#vAiPanel .seg button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:#fff}
+#vAiPanel .seg button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:var(--hi)}
 #vPanel{width:320px;flex-shrink:0;overflow:auto;padding:var(--s3) var(--s4);border-left:1px solid var(--line);background:var(--surface)}
 #vPanel canvas{width:100%;height:80px;background:var(--ground);border-radius:var(--r-sm);display:block;margin-bottom:var(--s3)}
 #vPanel dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}
@@ -2834,7 +2846,7 @@ function drawVHist(){
     o.width=w;o.height=h; const x=o.getContext('2d'); x.drawImage(im,0,0,w,h);
     const hist=lumaHistogram(x.getImageData(0,0,w,h).data);
     let mx=1; for(let i=1;i<255;i++) if(hist[i]>mx) mx=hist[i];
-    g.fillStyle='rgba(236,238,240,.7)';
+    g.fillStyle=uiCol('rgba(236,238,240,.7)');
     for(let i=0;i<256;i++){const hh=Math.min(1,hist[i]/mx)*(c.height-3);g.fillRect(i/255*(c.width-1),c.height-hh,Math.max(1,c.width/256),hh)}
   }catch{}
 }
@@ -4539,20 +4551,20 @@ function drawLevel(){
   const v=lvlShown||lvl, W=c.width,H=c.height,cx=W/2,cy=H/2,len=W*.2;
   g.lineCap='round';
   // reference marks left and right, the movable line tilts with the camera
-  g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=2*d;
+  g.strokeStyle=uiCol('rgba(255,255,255,.75)'); g.lineWidth=2*d;
   g.beginPath(); g.moveTo(cx-len-30*d,cy); g.lineTo(cx-len-6*d,cy); g.moveTo(cx+len+6*d,cy); g.lineTo(cx+len+30*d,cy); g.stroke();
   if(lvlTarget){  // the held angle as a dashed guide
     g.save(); g.translate(cx,cy); g.rotate(t.a*Math.PI/180); g.setLineDash([8*d,6*d]);
-    g.strokeStyle='rgba(255,255,255,.6)'; g.lineWidth=2*d; g.beginPath(); g.moveTo(-len,0); g.lineTo(len,0); g.stroke(); g.restore();
+    g.strokeStyle=uiCol('rgba(255,255,255,.6)'); g.lineWidth=2*d; g.beginPath(); g.moveTo(-len,0); g.lineTo(len,0); g.stroke(); g.restore();
   }
   g.save(); g.translate(cx,cy); g.rotate(v.a*Math.PI/180);
-  g.strokeStyle=okA?'#3DDC84':'#F5B841'; g.lineWidth=(okA?5:3)*d;
+  g.strokeStyle=okA?uiCol('#3DDC84'):uiCol('#F5B841'); g.lineWidth=(okA?5:3)*d;
   g.beginPath(); g.moveTo(-len,0); g.lineTo(len,0); g.stroke(); g.restore();
   // forward/backward tilt as a dot on a vertical scale; the held tilt as a short mark
   const sx=W-24*d,sh=H*.3,pos=p=>cy-Math.max(-20,Math.min(20,p))/20*sh;
-  g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=2*d;
+  g.strokeStyle=uiCol('rgba(255,255,255,.75)'); g.lineWidth=2*d;
   g.beginPath(); g.moveTo(sx,cy-sh); g.lineTo(sx,cy+sh); g.moveTo(sx-10*d,pos(t.b)); g.lineTo(sx+10*d,pos(t.b)); g.stroke();
-  g.fillStyle=okB?'#3DDC84':'#F5B841';
+  g.fillStyle=okB?uiCol('#3DDC84'):uiCol('#F5B841');
   g.beginPath(); g.arc(sx,pos(v.b),(okB?8:6)*d,0,7); g.fill();
 }
 $('#lvlOn').onchange=()=>{aidSave();if(!$('#lvlOn').checked){lvl=null;lvlShown=null}drawLevel()};
@@ -4656,7 +4668,7 @@ function drawAf(){
   const [row,col]=fieldRC(af.field);
   if(tapOnly){
     // green in focus, red without focus, white while focusing
-    g.strokeStyle=focusHit&&Date.now()<focusHit.until?'#3DDC84':focusMiss>Date.now()?'#FF5A4F':'#fff'; g.lineWidth=2*d;
+    g.strokeStyle=focusHit&&Date.now()<focusHit.until?uiCol('#3DDC84'):focusMiss>Date.now()?uiCol('#FF5A4F'):uiCol('#fff'); g.lineWidth=2*d;
     if(af.mode===33024){
       if(focusHit&&Date.now()<focusHit.until){const [r,k]=fieldRC(focusHit.field);g.strokeRect(X+k*cw,Y+r*ch,cw,ch)}
       else g.strokeRect(X,Y,W,H);
@@ -4667,19 +4679,19 @@ function drawAf(){
     g.strokeRect(X+c0*cw,Y+r0*ch,(c1-c0+1)*cw,(r1-r0+1)*ch);
     return;
   }
-  g.strokeStyle='rgba(255,255,255,.7)'; g.lineWidth=d; g.setLineDash([3*d,3*d]);
+  g.strokeStyle=uiCol('rgba(255,255,255,.7)'); g.lineWidth=d; g.setLineDash([3*d,3*d]);
   if(af.mode===33027){
     // Small Target: 81 individual small squares, as on the camera display
     const s=Math.min(cw,ch)*.75, box=(r,k)=>[X+(k+.5)*cw-s/2,Y+(r+.5)*ch-s/2,s,s];
     for(let r=0;r<9;r++)for(let k=0;k<9;k++) if(r!==row||k!==col) g.strokeRect(...box(r,k));
-    g.setLineDash([]); g.strokeStyle='#3DDC84'; g.lineWidth=3*d;
+    g.setLineDash([]); g.strokeStyle=uiCol('#3DDC84'); g.lineWidth=3*d;
     g.strokeRect(...box(row,col));
     return;
   }
   g.beginPath();
   for(let i=0;i<=9;i++){g.moveTo(X+i*cw,Y);g.lineTo(X+i*cw,Y+H);g.moveTo(X,Y+i*ch);g.lineTo(X+W,Y+i*ch)}
   g.stroke();
-  g.setLineDash([]); g.strokeStyle='#3DDC84'; g.lineWidth=2*d;
+  g.setLineDash([]); g.strokeStyle=uiCol('#3DDC84'); g.lineWidth=2*d;
   if(af.mode===33024){
     if(focusHit&&Date.now()<focusHit.until){
       const [r,k]=fieldRC(focusHit.field);
@@ -4706,7 +4718,7 @@ function drawGrid(){
   const g=c.getContext('2d'),W=c.width,H=c.height,t=$('#gridType').value;
   document.querySelectorAll('.gridAdj').forEach(e=>e.hidden=!t);
   const ox=+$('#gridX').value/100,oy=+$('#gridY').value/100;
-  g.strokeStyle='rgba(255,255,255,.65)'; g.lineWidth=d;
+  g.strokeStyle=uiCol('rgba(255,255,255,.65)'); g.lineWidth=d;
   const line=(a,b,e,f)=>{g.beginPath();g.moveTo(a,b);g.lineTo(e,f);g.stroke()};
   const v=x=>line(x*W,0,x*W,H), h=y=>line(0,y*H,W,y*H);
   if(t==='thirds'){v(1/3+ox);v(2/3+ox);h(1/3+oy);h(2/3+oy)}
@@ -4775,7 +4787,7 @@ function drawHist(data){
   if($('#aidRgb').checked){const r=rgbHistogram(data);curve(r[0],'rgba(255,70,70,.9)');curve(r[1],'rgba(70,255,70,.9)');curve(r[2],'rgba(90,130,255,.9)')}
   const l=lumaHistogram(data);
   let mx=1; for(let i=1;i<255;i++) if(l[i]>mx) mx=l[i];
-  g.fillStyle='rgba(255,255,255,.55)';
+  g.fillStyle=uiCol('rgba(255,255,255,.55)');
   for(let i=0;i<256;i++){const hh=Math.min(1,l[i]/mx)*(H-3);g.fillRect(i/255*(W-1),H-hh,Math.max(1,W/256),hh)}
 }
 let starBestHfr=null, starPt=null, starSwitchedMf=false, starWasRunning=false;
@@ -4783,6 +4795,13 @@ const isMovie=()=>!!(lastProps&&lastProps.takemode&&lastProps.takemode.value==='
 // Movie mode has its own AF mode (d0c5, manual p.75); the still AF mode (d003) does not apply there
 const curFm=()=>{const p=lastProps; if(!p) return undefined; const mvf=p.moviefocusmode, tm=p.takemode&&p.takemode.value; return tm==='movie'&&mvf?mvf.value:(p.focusmode&&p.focusmode.value)};
 const isStarMfReady=()=>features.has('mf_drive')&&['1','32769'].includes(curFm());
+// Astro Red while Star AF is on; it stays through a live view that pauses, and ends with Star AF or the connection
+function astroUi(){
+  const on=connected&&isStarActive()&&(!!(st&&st.live)||document.body.classList.contains('astro'));
+  if(document.body.classList.contains('astro')!==on){document.body.classList.toggle('astro',on);drawAf()}
+}
+const ASTRO={'#3DDC84':'#EF625E','#F5B841':'#FF938E','#FF5A4F':'#FFA4A4','#FFB020':'#FFA4A4','#6fe08a':'#EF625E','#fff':'#FF6660'};
+const uiCol=c=>!document.body.classList.contains('astro')?c:ASTRO[c]||c.replace(/^rgba\((255,255,255|236,238,240)/,'rgba(255,102,96'); // lines drawn over the picture
 function isStarActive(){return !isMovie()&&!!($('#starAfOn').checked||(st&&st.star_af&&st.star_af.running))}
 function isStarLocked(){return !isMovie()&&isStarMfReady()&&!!$('#starLock').checked}
 function hyperfocalText(){
@@ -4875,6 +4894,7 @@ function starStatusText(sa){
   return tr('star.manualHint');
 }
 function updateStarAfUi(){
+  astroUi();
   const mv=isMovie(), mfReady=isStarMfReady();
   const sa=(st&&st.star_af)||{}, run=!!sa.running;
   // Auto-lock focus once Auto Star AF finishes sharply so accidental taps/MF presses keep focus (user 2026-11-23)
@@ -5030,7 +5050,7 @@ function aidTick(){
       chip.textContent=tr(res.saturated?'star.hfrClip':'star.hfr',{v:res.hfr.toFixed(2)});
       chip.classList.toggle('ok',!res.saturated&&res.hfr<=starBestHfr*1.1);
       $('#starBest').textContent=tr('star.best',{v:starBestHfr.toFixed(2)});
-      og.strokeStyle=res.saturated?'#FFB020':'#3DDC84'; og.lineWidth=1.5;
+      og.strokeStyle=res.saturated?uiCol('#FFB020'):uiCol('#3DDC84'); og.lineWidth=1.5;
       og.beginPath(); og.arc(res.x,res.y,Math.max(8,res.hfr*2.5),0,Math.PI*2); og.stroke();
       starAid(res.saturated?null:res.hfr); // a clipped star says nothing about focus
     }else{
@@ -5168,7 +5188,7 @@ function pgDraw(){
   const sw=x?Math.round(w*o):w, sh=y?Math.round(h*o):h; // strip size
   const from=[x>0?w-sw:0,y>0?h-sh:0], to=[x<0?w-sw:0,y<0?h-sh:0];
   g.globalAlpha=PG_SHOW; g.drawImage(f,...from,sw,sh,...to,sw,sh);
-  g.globalAlpha=1; g.fillStyle=good?'#6fe08a':'#fff'; const e=good?6:2; // edge of the strip
+  g.globalAlpha=1; g.fillStyle=good?uiCol('#6fe08a'):uiCol('#fff'); const e=good?6:2; // edge of the strip
   if(x) g.fillRect(x>0?sw-e/2:w-sw-e/2,0,e,h); else g.fillRect(0,y>0?sh-e/2:h-sh-e/2,w,e);
 }
 /* Which way the camera turns: the live picture is compared with the one of the last release, small and by its local
