@@ -42,6 +42,8 @@ function newCam(over = {}) {
     shootFail: null,        // error text: /api/shoot takes no picture
     pano: null,             // answer of GET /api/panorama while a panorama is joined
     panoFail: null,         // error text: joining ends with it
+    clock: { auto: true, set_at: null, diff: null, error: null },  // the server sets the camera clock (USB)
+    clockFail: null,        // error text: the option cannot be saved
     log: [],                // every request: {method, path, body}
     ...over,
   };
@@ -54,6 +56,7 @@ function state(cam) {
     hsl_auto: null, take: null, movie: null, lvinfo: null, mode_at: null, fast_n: 0, loupe: false,
     loupe_ratio: 5, loupe_x: null, loupe_y: null, loupe_owner: null, loupe_owner_live: false,
     power_zoom: null, power_zoom_gave_up: 0, star_af: {}, props_rev: 0, mcp_n: 0, mcp_log: [],
+    clock: cam.clock,
   };
 }
 
@@ -91,7 +94,10 @@ async function answer(cam, method, p, body, query) {
     return json({ type: cam.type || 'wifi', features: cam.features || WIFI_FEATURES, model: 'E-M1', host: '192.168.0.10', cgis: [],
       allow_write: true, om_workspace: false, open_apps: [], open_app: null, lan: false, usb_backend: null });
   }
-  if (p === '/api/clock' && method === 'GET') return json({ diff: cam.clockDiff ?? null });
+  if (p === '/api/clock' && body && 'auto' in body) {
+    if (cam.clockFail) return json({ error: cam.clockFail }, 502);
+    cam.clock.auto = body.auto; return json({ ok: true, clock: cam.clock });
+  }
   if (p === '/api/state') return json(state(cam));
   if (p === '/api/props') return json(cam.props);
   if (p === '/api/device') return json({ card: 8e9, battery: null });

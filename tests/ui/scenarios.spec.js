@@ -128,30 +128,35 @@ test('B08 disconnect/reconnect: lost Wi-Fi shown, lost session goes to the start
   expect(cam.log.slice(m).some(l => l.path === '/api/props')).toBe(true);
 });
 
-const clockSets = cam => cam.log.filter(l => l.path === '/api/clock' && l.method === 'POST');
-
-test('clock suggestion: only for a difference, sets only on click, can be switched off', async ({ page }, info) => {
-  const cam = info.cam = await openApp(page, { type: 'usb', clockDiff: -25 });
-  await expect(page.locator('#sgClockText')).toContainText('25 s behind');
-  expect(clockSets(cam)).toEqual([]);
-  await page.locator('#sgClockYes').click();
-  await expect(page.locator('#sgClock')).toBeHidden();
-  expect(clockSets(cam).length).toBe(1);
-  await page.evaluate(() => { const c = document.querySelector('#sgOptClock'); c.checked = false; c.onchange(); });
+test('camera clock: set by itself, shown once, can be switched off', async ({ page }, info) => {
+  const cam = info.cam = await openApp(page, { type: 'usb', clock: { auto: true, set_at: 1, diff: -25, error: null } });
+  await expect(page.locator('#clkInfo')).toHaveText('Camera clock set (was 25 s behind)');
+  await expect(page.locator('#msg')).toHaveText('Camera clock set (was 25 s behind)');
+  const opt = page.locator('#clkAuto');
+  await expect(opt).toBeChecked();
+  const change = on => page.evaluate(v => { const c = document.querySelector('#clkAuto'); c.checked = v; return c.onchange(); }, on);
+  await change(false);
+  expect(cam.log.filter(l => l.path === '/api/clock').map(l => l.body)).toEqual([{ auto: false }]);
   await page.reload();
   await expect(page.locator('#app')).toBeVisible();
-  await expect(page.locator('#sgClock')).toBeHidden();
+  await expect(opt).not.toBeChecked();
+  cam.clockFail = 'disk full';
+  await change(true);
+  await expect(opt).not.toBeChecked();
 });
 
-test('clock suggestion: none when the clocks agree', async ({ page }, info) => {
-  info.cam = await openApp(page, { type: 'usb', clockDiff: 1 });
-  await page.waitForTimeout(500);
-  await expect(page.locator('#sgClock')).toBeHidden();
-});
-
-test('clock suggestion: not over Wi-Fi (the clock cannot be read)', async ({ page }, info) => {
-  const cam = info.cam = await openApp(page, { clockDiff: -25 });
-  await page.waitForTimeout(500);
-  await expect(page.locator('#sgClock')).toBeHidden();
-  expect(cam.log.filter(l => l.path === '/api/clock')).toEqual([]);
+test('GPS: off by default, no question and no location request until it is switched on', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    window.geoAsked = 0;
+    navigator.geolocation.watchPosition = ok => { window.geoAsked++; ok({ coords: { latitude: 1, longitude: 2, altitude: null, accuracy: 9 } }); return 1; };
+  });
+  const cam = info.cam = await openApp(page);
+  await expect(page.locator('#gpsTag')).not.toBeChecked();
+  expect(await page.evaluate(() => window.geoAsked)).toBe(0);
+  expect(cam.log.filter(l => l.path === '/api/position')).toEqual([]);
+  await page.evaluate(() => { const c = document.querySelector('#gpsTag'); c.checked = true; return c.onchange(); });
+  await page.reload(); // switched on once: from then on by itself
+  await expect(page.locator('#gpsTag')).toBeChecked();
+  await expect.poll(() => page.evaluate(() => window.geoAsked)).toBe(1);
+  await expect.poll(() => cam.log.filter(l => l.path === '/api/position' && l.body.lat === 1).length).toBeGreaterThan(0);
 });
