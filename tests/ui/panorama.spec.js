@@ -299,6 +299,16 @@ test('Wi-Fi: a file that comes very late counts after all', async ({ page }, inf
   await expect(chip(page)).not.toContainText('No picture');
 });
 
+test('turned the wrong way: the arrow points along the series', async ({ page }, info) => {
+  const cam = info.cam = await openApp(page), v = await views(page, 6, { steps: [0, 0.31, 0.62, 0.31, 0.75, 0.9].map(t => Math.round(t * W)) });
+  await start(page);
+  await series(page, cam, [v[0], Object.assign(v[2], { half: v[1] })]);
+  cam.frame = v[3];
+  await expect(chip(page)).toContainText('Wrong way, turn forward →', { timeout: 10000 });
+  for (const t of [v[4], v[5]]) { cam.frame = t; await page.waitForTimeout(700); }
+  await expect(chip(page)).toContainText('Keep turning →', { timeout: 10000 });
+});
+
 /* Wi-Fi cannot hold the focus (camera test 2026-12-28: 1.44 / 0.32 / 0.27 m in one series) */
 const card = n => `/DCIM/100OLYMP/P${String(n).padStart(7, '0')}.JPG`; // 1 is from before the series
 test('Wi-Fi: a jump of the focus is reported and the picture can be repeated', async ({ page }, info) => {

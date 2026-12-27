@@ -1434,7 +1434,7 @@ const I18N={en:{
   "pg.dir": "Pan direction", "pg.right": "Pan to the right", "pg.left": "Pan to the left", "pg.up": "Pan upwards", "pg.down": "Pan downwards",
   "pg.turn": "Turn left or right ↔",
   "pg.unsure": "Direction not clear. Choose it below.",
-  "pg.wrong": "Wrong way, turn back {arrow}",
+  "pg.wrong": "Wrong way, turn forward {arrow}",
   "pg.undo": "Leave out last", "pg.finish": "Finish and join", "pg.cancel": "Cancel", "pg.again": "Try again",
   "pg.still": "The panorama needs a photo mode.",
   "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
@@ -5374,7 +5374,7 @@ function pgTip(n){
   if(!pg.way) return tr(pgUnsure()?'pg.unsure':'pg.turn');
   const side=pgSide(pg.way), far=pgFarNow(), wrong=pgWrong(), jump=far!=='good'&&pgJump();
   if(jump) return tr('pg.jump',{...jump,arrow:PG_ARROW[side]});
-  return tr(wrong?'pg.wrong':far==='good'&&!pg.turn.tried&&!pg.turn.doubt?'pg.hold':far?'pg.'+far:'pg.next',{arrow:PG_ARROW[wrong||far==='back'?PG_BACK[side]:side]});
+  return tr(wrong?'pg.wrong':far==='good'&&!pg.turn.tried&&!pg.turn.doubt?'pg.hold':far?'pg.'+far:'pg.next',{arrow:PG_ARROW[!wrong&&far==='back'?PG_BACK[side]:side]});
 }
 $('#panoGo').onclick=async()=>{
   if(pg){pgEnd();return}
