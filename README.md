@@ -13,9 +13,9 @@ Big live view, tap to focus, all main settings and playback, in your browser, of
 > Olympus. "Olympus", "OM-D" and "OI.Share" are trademarks of their respective owners.
 > Use at your own risk.
 
-![E-M1 Capture over USB: live view with the 9×9 AF grid and the focused field in green, LV super control panel, AF target, movie, shooting options and the shutter buttons](design/screenshots/app-usb-live-view.jpg)
+![E-M1 Capture over USB: live view with the 9×9 AF grid, LV super control panel, the buttons for Star AF and Panorama, and the shutter buttons](design/screenshots/app-usb-live-view.jpg)
 
-*E-M1 Capture with the E-M1 Mark I over USB: live view, AF grid (focused field in green) and the LV super control panel.*
+*The main screen over USB: live view, AF grid (AF target in green) and the LV super control panel. Shown with a simulated camera and a drawn scene.*
 
 ## Why
 
@@ -72,6 +72,14 @@ Built and tested on the E-M1 Mark I; a user runs it with a **PEN-F**. Tell us ab
 [Discussions](https://github.com/HolmHaensel/omcap/discussions).
 
 ## Gallery
+
+| Star AF in Astro Red | Panorama guide |
+|---|---|
+| ![Star AF: dark red page, a star marked in the live view, its size (HFR) and Auto Star AF below](design/screenshots/star-af-astro-red.jpg) | ![Panorama guide: the edge of the last picture lies over the live view, a green line and "Good, take the picture"](design/screenshots/panorama-guide.jpg) |
+
+![Panorama of three pictures, joined by the app](design/screenshots/panorama-joined.jpg)
+
+*Three pictures, joined with **Finish and join**. These three images: simulated camera, drawn scenes.*
 
 | Looks & HSL | HSL color wheel | Film and B&W looks |
 |---|---|---|
