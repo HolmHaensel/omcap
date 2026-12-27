@@ -1,4 +1,5 @@
 """Static markup and JS checks for omcap/web/index.html (live view aids and Partial Color ring drag)."""
+import json
 import os
 import re
 import shutil
@@ -25,6 +26,28 @@ class Syntax(unittest.TestCase):
                 f.write(script)
             r = subprocess.run([NODE, "--check", path], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr[:500])
+
+
+@unittest.skipUnless(NODE, "node missing")
+class ViewerPan(unittest.TestCase):
+    """A zoomed picture can be moved to its own edges, never into the empty part of the box."""
+
+    def test_stops_at_the_picture(self):
+        html = read_html()
+        i = html.index("function vZoomClamp(){")
+        code = html[i:html.index("addEventListener('resize'", i)]
+        js = """
+const out=[]; let im, vZoom; const $=id=>id==='#vImg'?im:{getBoundingClientRect:()=>({width:1000,height:600})};
+%s
+for(const [w,h] of [[9744,2946],[4608,3456],[3456,4608]]) for(const s of [1,1.5,3]){
+  im={naturalWidth:w,naturalHeight:h}; vZoom={s,x:-1e5,y:1e5}; vZoomClamp(); out.push([vZoom.x,vZoom.y].map(v=>Math.round(v)+0));
+}
+console.log(JSON.stringify(out))""" % code
+        r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[:500])
+        self.assertEqual(json.loads(r.stdout), [[0, 0], [-250, 0], [-1000, 154],     # panorama
+                                                [0, 0], [-100, 150], [-700, 600],    # 4:3
+                                                [0, 0], [0, 150], [-175, 600]])      # upright
 
 
 class LiveAids(unittest.TestCase):
