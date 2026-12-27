@@ -252,7 +252,7 @@ class UsbRefreshAndTakeStop(unittest.TestCase):
             srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
             port = srv.server_address[1]
             server.allowed_hosts.add("127.0.0.1:%d" % port)
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
             t.start()
             try:
                 c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
@@ -307,7 +307,7 @@ class UsbRefreshAndTakeStop(unittest.TestCase):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         port = srv.server_address[1]
         server.allowed_hosts.add("127.0.0.1:%d" % port)
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         t.start()
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
@@ -350,7 +350,7 @@ class UsbRefreshAndTakeStop(unittest.TestCase):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         port = srv.server_address[1]
         server.allowed_hosts.add("127.0.0.1:%d" % port)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             c.request("POST", "/api/take", json.dumps({"action": "stop"}).encode("utf-8"),
@@ -388,7 +388,7 @@ class WifiTakeStop(unittest.TestCase):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         port = srv.server_address[1]
         server.allowed_hosts.add("127.0.0.1:%d" % port)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             c.request("POST", "/api/take", json.dumps({"action": "stop"}).encode("utf-8"),

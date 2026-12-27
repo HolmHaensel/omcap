@@ -340,7 +340,7 @@ def serve(host="127.0.0.1", port=0, cam=None):
     handler = type("SimHandler", (Handler,), {"cam": cam})
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     return srv, cam
 
 

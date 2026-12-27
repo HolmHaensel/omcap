@@ -5319,7 +5319,7 @@ $('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=tr
 $('#panoEnd').onclick=()=>pgEnd();
 $('#panoJoin').onclick=async()=>{
   const mine=pg; mine.busy=true; mine.note=null; mine.failed=false; pgDraw(); pgSay(tr('pg.find'));
-    try{
+  try{
     while(mine.taking) await sleep(200); // Finish right after the release: that picture belongs to the series
     if(pg!==mine) return;
     const kept=pgKept(), n=mine.shots.length;

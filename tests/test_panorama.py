@@ -219,6 +219,17 @@ class Stitch(unittest.TestCase):
         got = np.asarray(Image.open(dest).convert("L").resize((400, 100)), np.float32)
         self.assertGreater(got.std(), 10)
 
+    def test_one_band_scores_like_the_same_band_among_all(self):
+        """The search asks for one band at a time and only its rows are summed up: same result, also at the rim."""
+        a, ma = panorama._detail(shoot(scene(), 0.0, 160, 120), 0.8 * 160, 0.0)
+        b, mb = panorama._detail(shoot(scene(), 0.3, 160, 120), 0.8 * 160, 0.0)
+        e = panorama._edges(120)
+        for dx, dy in ((40, 0), (38, 9), (45, -70), (20, 100), (158, 0)):
+            r, n = panorama._band_scores(a, ma, b, mb, dx, dy, e, 20)
+            one = [panorama._band_scores(a, ma, b, mb, dx, dy, e[k:k + 2], 20) for k in range(len(e) - 1)]
+            np.testing.assert_allclose([o[0][0] for o in one], r, atol=1e-5)
+            np.testing.assert_array_equal([o[1][0] for o in one], n)
+
     def test_near_and_far_things_get_their_own_shift(self):
         """Lower part near (moves more), upper part far: two layers, split at the outline of the near thing."""
         far, near = scene(), scene().transpose(Image.FLIP_LEFT_RIGHT)
@@ -400,7 +411,7 @@ class LoadAgain(unittest.TestCase):
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         cam = camera.Camera("127.0.0.1:%d" % srv.server_port)
         with tempfile.TemporaryDirectory() as d, mock.patch.object(camera.time, "sleep"):
             dest = os.path.join(d, "a.JPG")

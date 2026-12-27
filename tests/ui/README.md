@@ -18,6 +18,7 @@ npx playwright test            # --headed to watch, --project=mobile-390 for one
 | B04 zoom/drag | 2× zooms, a drag pans without setting an AF target (a plain click does), no page scroll, 1× returns to fit |
 | B06 responsive | no sideways scrolling; shutter, live view, Disconnect and a setting are on screen and not covered |
 | B08 disconnect/reconnect | lost Wi-Fi shown and cleared; a lost session goes to the start screen without a reconnect loop; reconnecting reads the settings again |
+| Panorama guide (`panorama.spec.js`) | only saved pictures count and are joined; a second press, a failed release and a picture taken on the body; progress in %; Star AF back after every way out; the viewer stops at the edge of the panorama and shows its shooting data and place |
 
 Every test also fails on a JavaScript error in the page.
 

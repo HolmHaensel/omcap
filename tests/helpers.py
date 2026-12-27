@@ -3,6 +3,7 @@ import contextlib
 import functools
 import socket
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -15,6 +16,23 @@ HTML_PATH = Path(__file__).resolve().parent.parent / "omcap" / "web" / "index.ht
 @functools.lru_cache(maxsize=1)
 def read_html():
     return HTML_PATH.read_text(encoding="utf-8")
+
+
+class FakeTime:
+    """Stands in for the `time` module of one omcap module: every look at the clock lets `step` seconds pass."""
+
+    def __init__(self, step=0.05):
+        self.now, self.step = 1000.0, step
+
+    def monotonic(self):
+        self.now += self.step
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+    def __getattr__(self, name):
+        return getattr(time, name)
 
 
 def free_port():

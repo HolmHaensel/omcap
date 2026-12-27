@@ -5,6 +5,7 @@ import unittest
 from unittest import mock
 
 from omcap import usb_camera
+from tests.helpers import FakeTime
 
 
 class AfResult(unittest.TestCase):
@@ -39,18 +40,21 @@ class EarlyStop(unittest.TestCase):
         cam._c = type("C", (), {"wait_for_event": None})()
         return cam
 
+    def wait(self, cam, seconds):
+        """Seconds that pass on the simulated clock."""
+        with mock.patch.object(usb_camera, "time", FakeTime()) as t:
+            t0 = t.now
+            cam._events(seconds, "quiet")
+            return t.now - t0
+
     def test_saf_stops_after_about_a_second(self):
         cam = self.make(saf=True)
-        t0 = time.monotonic()
-        cam._events(5.0, "quiet")
-        self.assertLess(time.monotonic() - t0, 2.0)
+        self.assertAlmostEqual(self.wait(cam, 5.0), 1.0, delta=0.3)
         self.assertTrue(cam.af_failed)
 
     def test_caf_keeps_waiting(self):
         cam = self.make(saf=False)
-        t0 = time.monotonic()
-        cam._events(1.2, "quiet")  # longer than the 1 s early stop of S-AF
-        self.assertGreaterEqual(time.monotonic() - t0, 1.2)
+        self.assertGreaterEqual(self.wait(cam, 5.0), 5.0)
         self.assertFalse(cam.af_failed)
 
 

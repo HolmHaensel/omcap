@@ -362,8 +362,9 @@ class Shoot(unittest.TestCase):
     def test_bulb_stop_with_a_card_reads_nothing(self):
         fake = Fake([(".ORF", b"ORF")], [C004], card=True)
         cam = make_cam(fake, [])
-        cam.take_start()
-        cam.take_stop()
+        with mock.patch.object(usb_camera, "TAKE_STOP_EVENTS", 0.1), mock.patch.object(usb_camera, "TAKE_STOP_NR_BASE", 0.1):
+            cam.take_start()
+            cam.take_stop()
         self.assertEqual(fake.fetched, [])
 
 

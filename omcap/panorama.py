@@ -144,6 +144,8 @@ def _band_scores(a, ma, b, mb, dx, dy, edges, min_px):
     x0, x1, y0, y1 = max(0, dx), min(w, w + dx), max(0, dy), min(h, h + dy)
     if x1 - x0 < 4 or y1 - y0 < 4:
         return np.zeros(k), np.zeros(k)
+    y0 = min(max(y0, edges[0]), h)  # only the rows of the bands: most of the time goes into these sums
+    y1 = max(y0, min(y1, edges[-1]))
     sa, sb = np.s_[y0:y1, x0:x1], np.s_[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
     ok = ma[sa] & mb[sb]
     p, q = a[sa] * ok, b[sb] * ok

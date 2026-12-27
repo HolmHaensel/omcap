@@ -167,7 +167,7 @@ class TestAiServer(unittest.TestCase):
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         self.port = self.srv.server_address[1]
         server.allowed_hosts.add("127.0.0.1:%d" % self.port)
-        self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.t = threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.t.start()
 
     def tearDown(self):
@@ -380,7 +380,7 @@ class TestAiModels(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), _ModelHandler)
-        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=cls.srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
         cls.base = "http://127.0.0.1:%d" % cls.srv.server_address[1]
 
     @classmethod
