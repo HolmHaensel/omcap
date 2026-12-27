@@ -441,7 +441,8 @@ def _gains(frames, links, exposures, f_rel, pitch):
 
     The neighbours' common part decides; the exposure data stand in where it is burnt out, black or contradicts them
     by more than one stop. Colour (automatic white balance) follows by at most 15 %. The brightness of the whole lies
-    between those of the frames, where the middle of the panorama comes closest to a normal exposure."""
+    between those of the frames, where the middle of the panorama comes closest to a normal exposure; when even the
+    brightest frame is too dark for that, up to one stop above it."""
     np = _np()
     stop, total = math.log(2), [np.zeros(3)]
     for a, b, link, ea, eb in zip(frames, frames[1:], links, exposures, exposures[1:]):
@@ -464,8 +465,8 @@ def _gains(frames, links, exposures, f_rel, pitch):
         lum = np.concatenate([np.log(np.maximum(_linear(np.asarray(_small(i, 128).convert("L")) / 255.0), 1e-4)).ravel()
                               + l for i, l in zip(frames, light)])
         want = math.log(0.16) - float(np.median(lum))
-        light = light + min(max(want, -float(light.max())), -float(light.min()))
-        light = np.clip(light, -2 * stop, 2 * stop)
+        light = light + min(max(want, -float(light.max())), stop - float(light.min()))
+        light = np.clip(light, -3 * stop, 3 * stop)
     return light[:, None] + colour - colour.mean(axis=0)
 
 

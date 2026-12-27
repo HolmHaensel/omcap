@@ -164,7 +164,7 @@ class Stitch(unittest.TestCase):
             gains = panorama._gains(frames, links, [e * math.log(2) if told else None for e in stops], f, pitch)
             total = gains.mean(axis=1) / math.log(2) + stops  # stops of every frame after the correction
             self.assertLess(np.ptp(total), .15, stops)
-            self.assertTrue(min(stops) - .1 <= total.mean() <= max(stops) + .1, stops)
+            self.assertTrue(min(stops) - .1 <= total.mean() <= max(stops) + 1.1, stops)
             if not any(stops):
                 self.assertLess(np.abs(gains).max(), .01)
                 self.assertIs(panorama._brighten(frames[0], gains[0]), frames[0])  # not touched at all
