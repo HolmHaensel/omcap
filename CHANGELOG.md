@@ -7,7 +7,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 
 ### Changed
 - **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. ✅ over USB and Wi-Fi (one series of 3 each) (REQ-F78)
-- **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. ✅ over USB and Wi-Fi (REQ-F78)
+- **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. ✅ over USB and Wi-Fi (REQ-F78) The start hint now names a distance: at least 2 m to the nearest object.
 - **Camera clock sets itself:** when the camera connects over USB and its clock is 3 s or more off, the app sets it to the computer's time and says so. On by default; switch it off under "Save to". **USB only** (Wi-Fi cannot read the clock), needs write access. Replaces the question after connecting. ✅ over USB (REQ-F33)
 - **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under "Save to", it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
 
