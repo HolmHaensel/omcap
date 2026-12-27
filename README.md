@@ -13,9 +13,9 @@ Big live view, tap to focus, all main settings and playback, in your browser, of
 > Olympus. "Olympus", "OM-D" and "OI.Share" are trademarks of their respective owners.
 > Use at your own risk.
 
-![E-M1 Capture over USB: live view with the 9×9 AF grid and the focused field in green, LV super control panel, AF target, movie, shooting options and the shutter buttons](design/screenshots/app-usb-live-view.jpg)
+![E-M1 Capture over USB: live view with the 9×9 AF grid, LV super control panel, the buttons for Star AF and Panorama, and the shutter buttons](design/screenshots/app-usb-live-view.jpg)
 
-*E-M1 Capture with the E-M1 Mark I over USB: live view, AF grid (focused field in green) and the LV super control panel.*
+*The main screen over USB: live view, AF grid (AF target in green) and the LV super control panel. Shown with a simulated camera; photo: [Ales Krivec](https://commons.wikimedia.org/wiki/File:Clouds_mirrored_in_a_mountain_lake_%28Unsplash%29.jpg), CC0.*
 
 ## Why
 
@@ -72,6 +72,14 @@ Built and tested on the E-M1 Mark I; a user runs it with a **PEN-F**. Tell us ab
 [Discussions](https://github.com/HolmHaensel/omcap/discussions).
 
 ## Gallery
+
+| Star AF in Astro Red | Panorama guide |
+|---|---|
+| ![Star AF: dark red page, a star marked in the live view, its size (HFR) and Auto Star AF below](design/screenshots/star-af-astro-red.jpg) | ![Panorama guide: the edge of the last picture lies over the live view, a green line and "Good, take the picture"](design/screenshots/panorama-guide.jpg) |
+
+![Panorama of three pictures, joined by the app](design/screenshots/panorama-joined.jpg)
+
+*Three pictures, joined with **Finish and join**. All three shown with a simulated camera; the panorama pictures are cut from one photo. Photos: [Nathan Anderson](https://commons.wikimedia.org/wiki/File:Purple_Milky_Way_Silverthorne_%28Unsplash%29.jpg) (stars) and [Ales Krivec](https://commons.wikimedia.org/wiki/File:Clouds_mirrored_in_a_mountain_lake_%28Unsplash%29.jpg) (lake), both CC0.*
 
 | Looks & HSL | HSL color wheel | Film and B&W looks |
 |---|---|---|
@@ -149,6 +157,7 @@ Camera test reports, bug reports, ideas, translations and code are welcome. See
 - **Time lapse deflicker:** `omcap/deflicker.py` follows the method of [struffel/simple-deflicker](https://github.com/struffel/simple-deflicker) (MIT licence), written anew in Python.
 - **Map:** [Leaflet](https://leafletjs.com) 1.9.4 is bundled unchanged in `omcap/web/vendor/leaflet/` (BSD-2-Clause, licence file alongside). Map tiles © OpenStreetMap contributors, loaded only on click.
 - **INDI server:** the protocol handling in `omcap/indi.py` follows the idea of `indi.py` from [n0p/om-tether](https://github.com/n0p/om-tether) (MIT licence), written anew.
+- **Photos in the screenshots:** Lake Bohinj, Slovenia, by [Ales Krivec](https://commons.wikimedia.org/wiki/File:Clouds_mirrored_in_a_mountain_lake_%28Unsplash%29.jpg) ([Unsplash](https://unsplash.com/photos/gV-BfIHK1pE)); Milky Way over Silverthorne, USA, by [Nathan Anderson](https://commons.wikimedia.org/wiki/File:Purple_Milky_Way_Silverthorne_%28Unsplash%29.jpg) ([Unsplash](https://unsplash.com/photos/ohx4v80mJm8)). Both [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), taken from Wikimedia Commons, cropped and shown as the live view.
 
 ## License
 
