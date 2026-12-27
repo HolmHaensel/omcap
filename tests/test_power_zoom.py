@@ -159,7 +159,7 @@ class ServerPowerZoomTest(unittest.TestCase):
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         self.port = self.httpd.server_address[1]
         server.allowed_hosts = {"127.0.0.1:%d" % self.port, "localhost:%d" % self.port}
-        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
 
     def tearDown(self):

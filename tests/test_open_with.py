@@ -35,7 +35,7 @@ class TestOpenWith(unittest.TestCase):
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         self.port = self.srv.server_address[1]
         server.allowed_hosts.add("127.0.0.1:%d" % self.port)
-        self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.t = threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.t.start()
 
     def tearDown(self):
