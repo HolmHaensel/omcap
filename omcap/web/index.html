@@ -5290,6 +5290,8 @@ $('#panoJoin').onclick=async()=>{
   const mine=pg; mine.busy=true; mine.note=null; mine.failed=false; pgDraw(); pgSay(tr('pg.find'));
   const say=(k,v)=>{if(pg===mine) pgSay(tr(k,v))};
   try{
+    while(mine.taking) await sleep(200); // Finish right after the release: that picture belongs to the series
+    if(pg!==mine) return;
     const kept=pgKept(), n=mine.shots.length;
     if(isUsb) pgPath(mine,mine.shots[n-1],await pgLast()); // reported late
     else if(kept.some(s=>!s.file||s.file.path)){ // Wi-Fi: the new JPGs on the card, by name, are the shots in order
@@ -5590,7 +5592,11 @@ let lastFadeT=null;
 function lastShotFade(){const i=$('#lastShot');i.classList.remove('faded');clearTimeout(lastFadeT);lastFadeT=setTimeout(()=>i.classList.add('faded'),6000)}
 /* Short black frame on release, like the viewfinder of a film camera (REQ-F39) */
 function shutterBlackout(){const b=$('#blackout');b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')}
-$('#shoot').onclick=async()=>{
+$('#shoot').onclick=async()=>{ // the panorama guide waits for a picture that is still being taken
+  const mine=pg; if(mine) mine.taking=(mine.taking||0)+1;
+  try{await shootNow()}finally{if(mine) mine.taking--}
+};
+const shootNow=async()=>{
   if(timerId!==null){timerStop();timerRes&&timerRes(false);timerRes=null;msg(tr('timer.cancelled'));return}
   const no=panoBlock(); if(no){msg(tr(no),true);return}
   const sec=+$('#timerSel').value;
