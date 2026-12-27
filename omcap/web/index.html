@@ -2871,7 +2871,7 @@ function loadLeaflet(){
 }
 async function vGpsShow(s,token){
   const box=$('#vGps'); box.hidden=true; $('#vMap').hidden=true; vGpsPos=null;
-  const local=s.localUrl?s.name:((s.files||[]).find(x=>x.local)||{}).local;
+  const local=((s.files||[]).find(x=>x.local)||{}).local;
   if(!local) return;
   let j; try{j=await api('/api/gps?name='+encodeURIComponent(local))}catch(e){return}
   if(token!==vToken||!j.gps) return;
