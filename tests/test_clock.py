@@ -101,6 +101,22 @@ class AutoClock(unittest.TestCase):
         self.run_with(cam)
         self.assertEqual((waits, cam.sets), ([0, 0, 0], 1))
 
+    def test_a_sequence_that_starts_during_the_read_is_waited_for(self):
+        cam = FakeCam(off=60)
+        read, seen = cam.get_clock, []
+
+        def get_clock():
+            if not cam.reads:
+                server.state["take"] = 1.0
+            return read()
+
+        def finish():
+            seen.append(cam.sets)
+            server.state["take"] = None
+        cam.get_clock, self.on_sleep = get_clock, finish
+        self.run_with(cam)
+        self.assertEqual((seen, cam.sets), ([0], 1))
+
     def test_ends_when_disconnected_or_switched_off_while_waiting(self):
         for end in (lambda: setattr(server, "cam", None), lambda: server.clock_sync.update(auto=False)):
             server.state["indexing"], self.on_sleep = True, end

@@ -329,20 +329,29 @@ def start_clock_sync():
         threading.Thread(target=_clock_sync_run, args=(cam,), daemon=True).start()
 
 
+def _clock_idle(c):
+    """True while nothing runs on the camera, it is still connected and the option is on."""
+    try:
+        ensure_idle()
+    except (CameraError, AttributeError):  # AttributeError: disconnected in between
+        return False
+    return (cam is c and clock_sync["auto"]
+            and not (busy.locked() or state["pressing"] or getattr(c, "gone", False)))
+
+
 def _clock_sync_run(c):
     """Waits while the camera is busy (card index, exposure, sequence), then sets a clock that is off, once."""
     with _clock_lock:  # a run of the connection before ends at its next look
         failed = 0
         while cam is c and clock_sync["auto"]:
-            try:
-                ensure_idle()
-                idle = not (busy.locked() or state["pressing"] or getattr(c, "gone", False))
-            except (CameraError, AttributeError):  # AttributeError: disconnected in between
-                idle = False
-            if idle:
+            if _clock_idle(c):
                 try:
                     diff = clock_diff(c)
                     if abs(diff) >= CLOCK_MIN_DIFF:
+                        # Something may have started during the read. "busy" is not taken for this short write:
+                        # a release at that moment would be refused.
+                        if not _clock_idle(c):
+                            continue
                         c.set_clock()
                         clock_sync.update(set_at=time.time(), diff=diff)
                         print("Camera clock was off by %d s: set to the computer's time" % diff, flush=True)
