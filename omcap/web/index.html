@@ -4797,14 +4797,15 @@ const isMovie=()=>!!(lastProps&&lastProps.takemode&&lastProps.takemode.value==='
 const curFm=()=>{const p=lastProps; if(!p) return undefined; const mvf=p.moviefocusmode, tm=p.takemode&&p.takemode.value; return tm==='movie'&&mvf?mvf.value:(p.focusmode&&p.focusmode.value)};
 const isStarMfReady=()=>features.has('mf_drive')&&['1','32769'].includes(curFm());
 // Astro Red while Star AF is on; it stays through a live view that pauses, and ends with Star AF or the connection
-let astroKeep=false; // a panorama pauses Star AF: the page stays red
 function astroUi(){
-  const on=connected&&(astroKeep||isStarActive())&&(!!(st&&st.live)||document.body.classList.contains('astro'));
+  const on=connected&&(isStarActive()||$('#starAfOn').checked&&!isMovie())&&(!!(st&&st.live)||document.body.classList.contains('astro'));
   if(document.body.classList.contains('astro')!==on){document.body.classList.toggle('astro',on);drawAf()}
 }
 const ASTRO={'#3DDC84':'#EF625E','#F5B841':'#FF938E','#FF5A4F':'#FFA4A4','#FFB020':'#FFA4A4','#6fe08a':'#FF938E','#fff':'#FF6660'};
 const uiCol=c=>!document.body.classList.contains('astro')?c:ASTRO[c]||c.replace(/^rgba\((255,255,255|236,238,240)/,'rgba(255,102,96'); // lines drawn over the picture
-function isStarActive(){return !isMovie()&&!!($('#starAfOn').checked||(st&&st.star_af&&st.star_af.running))}
+// a panorama pauses Star AF without touching its switch, so it is back however the panorama ends, also after a reload
+const starOn=()=>$('#starAfOn').checked&&!document.body.classList.contains('pano');
+function isStarActive(){return !isMovie()&&!!(starOn()||(st&&st.star_af&&st.star_af.running))}
 function isStarLocked(){return !isMovie()&&isStarMfReady()&&!!$('#starLock').checked}
 function hyperfocalText(){
   // MFT circle of confusion 0.015 mm: H = f^2 / (N * c) + f, sharp from H/2 to infinity
@@ -4902,7 +4903,7 @@ function updateStarAfUi(){
   // Auto-lock focus once Auto Star AF finishes sharply so accidental taps/MF presses keep focus (user 2026-11-23)
   if(starWasRunning&&!run&&sa.phase==='done'&&features.has('mf_drive')) $('#starLock').checked=true;
   const locked=isStarLocked();
-  const on=!!(st&&st.live&&$('#starAfOn').checked&&!mv);
+  const on=!!(st&&st.live&&starOn()&&!mv);
   const active=on||run;
   $('#starRow').hidden=!active;
   $('#viewport').classList.toggle('star',active);
@@ -5011,7 +5012,7 @@ $('#starAfOn').addEventListener('change',async()=>{
 function aidTick(){
   if(quitting) return;
   const mv=isMovie();
-  const wantH=$('#aidHist').checked,wantC=$('#aidClip').checked,wantP=$('#aidPeak').checked,wantS=$('#starAfOn').checked&&!mv;
+  const wantH=$('#aidHist').checked,wantC=$('#aidClip').checked,wantP=$('#aidPeak').checked,wantS=starOn()&&!mv;
   const hc=$('#histCv'),oc=$('#aidCv'),img=$('#live'),nw=img.naturalWidth,nh=img.naturalHeight;
   hc.hidden=!(wantH&&st.live);
   updateStarAfUi();
@@ -5175,7 +5176,7 @@ function pgDraw(){
   const cv=$('#panoCv'), on=!!pg, kept=on?pgKept():[], last=kept[kept.length-1];
   const n=kept.length, show=(id,v)=>{$(id).hidden=!v};
   show('#panoBar',on); cv.hidden=!last||!pg.way;
-  document.body.classList.toggle('pano',on);
+  if(document.body.classList.contains('pano')!==on){document.body.classList.toggle('pano',on); applyContext(); drawAf(); renderStrip(); updateStarAfUi()} // Star AF pauses or comes back
   if(!on){focusChipUpdate();return}
   // only what can be used now
   show('#panoDir',!pg.busy&&n===1&&(pg.dir!=='auto'||!pg.way&&pgUnsure()));
@@ -5282,9 +5283,8 @@ $('#panoGo').onclick=async()=>{
   if(!st.live){msg(tr('pg.needLive'),true);return}
   if(isMovie()){msg(tr('pg.still'),true);return}
   if(pgLoupe()){msg(tr('pg.loupe'),true);return}
-  const star=$('#starAfOn').checked; if(star){astroKeep=true; $('#starAfOn').click()} // back on at the end
   setZoom(1,undefined,undefined,true); // the strip sits at the edge of the picture
-  const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,failed:false,star,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
+  const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,failed:false,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
   if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
   // Wi-Fi reports no file names of a shot: remember what is on the card now (times are too coarse to sort by)
   mine.busy=true; pgDraw(); pgSay(tr('pg.reading'));
@@ -5296,8 +5296,6 @@ $('#panoGo').onclick=async()=>{
 const pgJpgs=()=>(cardShots||[]).filter(s=>isJpg(s.preview)).map(s=>s.preview);
 async function pgEnd(quiet){const mine=pg; pg=null; pgDraw(); $('#panoGo').focus({preventScroll:true});
   await pgFree(mine);
-  if(mine.star&&!$('#starAfOn').checked) $('#starAfOn').click();
-  astroKeep=false; astroUi();
   if(!quiet) msg(tr('pg.cancelled')); return true}
 addEventListener('beforeunload',e=>{if(pg&&connected&&pg.shots.length) e.preventDefault()}); // the series would be lost
 document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd; pg.note=null; pg.way=pgWay(); pgDraw()});

@@ -87,18 +87,23 @@ class AstroSwitch(unittest.TestCase):
 
     def test_states(self):
         html = read_html()
-        i = html.index("let astroKeep=false")
+        i = html.index("function astroUi(){")
         code = html[i:html.index("const ASTRO=", i)]
+        i = html.index("const starOn=")
+        code += html[i:html.index("function isStarLocked(", i)]
         js = """
-let connected=true, st={live:true}, star=false, cls=false; const drawAf=()=>{}, isStarActive=()=>star;
-const document={body:{classList:{contains:()=>cls,toggle:(n,v)=>{cls=v}}}}; const out=[], see=()=>{astroUi(); out.push(cls)};
+let connected=true, st={live:true}; const drawAf=()=>{}, isMovie=()=>false, box={checked:false}, $=()=>box, cl=new Set(), out=[];
+const document={body:{classList:{contains:c=>cl.has(c),toggle:(c,v)=>v?cl.add(c):cl.delete(c)}}};
+const see=()=>{astroUi(); out.push([cl.has('astro'),isStarActive()])};
 %s
-see(); star=true; see(); astroKeep=true; star=false; see(); st.live=false; see(); st.live=true;
-star=true; astroKeep=false; see(); star=false; see(); star=true; st.live=false; see();
+see(); box.checked=true; see(); cl.add('pano'); see(); st.live=false; see(); st.live=true;
+cl.delete('pano'); see(); box.checked=false; see(); cl.add('pano'); see();
 console.log(JSON.stringify(out))""" % code
         r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr[:500])
-        self.assertEqual(json.loads(r.stdout), [False, True, True, True, True, False, False])
+        self.assertEqual(json.loads(r.stdout), [
+            [False, False], [True, True], [True, False], [True, False], [True, True], [False, False], [False, False]])
+        self.assertNotRegex(html[html.index("$('#panoGo').onclick"):html.index("async function pgWait")], "starAfOn")  # the switch is never touched
 
 
 class LiveAids(unittest.TestCase):
