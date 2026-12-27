@@ -306,6 +306,66 @@ def connect(kind):
     conn_type = kind
     if kind == "usb" and options["allow_write"]:
         _focus_free_quiet()  # left over from a series that lost the camera
+    start_clock_sync()
+
+
+# --- Camera clock (REQ-F33) --------------------------------------------------
+CLOCK_MIN_DIFF = 3  # seconds; the camera clock has whole seconds, so 1-2 s are not a difference
+CLOCK_RETRY = 5  # seconds until the next look while the camera is busy
+CLOCK_TRIES = 3  # failed reads or writes before giving up until the next connection
+# auto: saved in the settings file. set_at/diff: last automatic setting and how far the clock was off before
+clock_sync = {"auto": True, "set_at": None, "diff": None, "error": None}
+_clock_lock = threading.Lock()  # one automatic setting at a time
+
+
+def clock_diff(c):
+    """Camera clock minus computer clock in whole seconds (USB only: Wi-Fi has no command that reads it)."""
+    return round(c.get_clock() - time.time())
+
+
+def start_clock_sync():
+    """Set the camera clock by itself after connecting, unless switched off. USB only, needs --allow-write."""
+    if clock_sync["auto"] and conn_type == "usb" and cam.allow_write:
+        threading.Thread(target=_clock_sync_run, args=(cam,), daemon=True).start()
+
+
+def _clock_sync_run(c):
+    """Waits while the camera is busy (card index, exposure, sequence), then sets a clock that is off, once."""
+    with _clock_lock:  # a run of the connection before ends at its next look
+        failed = 0
+        while cam is c and clock_sync["auto"]:
+            try:
+                ensure_idle()
+                idle = not (busy.locked() or state["pressing"] or getattr(c, "gone", False))
+            except (CameraError, AttributeError):  # AttributeError: disconnected in between
+                idle = False
+            if idle:
+                try:
+                    diff = clock_diff(c)
+                    if abs(diff) >= CLOCK_MIN_DIFF:
+                        c.set_clock()
+                        clock_sync.update(set_at=time.time(), diff=diff)
+                        print("Camera clock was off by %d s: set to the computer's time" % diff, flush=True)
+                    clock_sync["error"] = None
+                    return
+                except Exception as e:  # noqa: BLE001 - camera libraries raise their own errors
+                    failed += 1
+                    if failed >= CLOCK_TRIES:
+                        if cam is c:
+                            clock_sync["error"] = str(e)
+                        print("Camera clock could not be set: %s" % e, flush=True)
+                        return
+            time.sleep(CLOCK_RETRY)
+
+
+def set_clock_auto(on):
+    if not isinstance(on, bool):
+        raise ValueError("auto must be true or false")
+    with _settings_lock:
+        _write_settings_file({**_read_settings_file(), "clock_auto": on})
+    clock_sync["auto"] = on
+    if on and cam is not None:
+        start_clock_sync()
 
 
 http_server = None  # set by main(), used by /api/quit
@@ -369,6 +429,7 @@ def disconnect():
         movtime_cache.clear()
     device.update(at=0.0, card=None, battery=None)
     stop_index()
+    clock_sync.update(set_at=None, diff=None, error=None)
     state.update(play=None, indexing=False, card_index=None)
     state.update(transfer="sd", latest=None, transfer_error=None, take=None, movie=None,
                  resume_live=False, seen=None, wifi_field=41, wifi_af=None, last_shot=None,
@@ -991,6 +1052,7 @@ def load_save_cfg():
         if isinstance(c.get("open_app"), str) and c["open_app"].strip():
             open_app_cfg["id"] = c["open_app"].strip()
         pano_state["auto"] = c.get("pano_auto") is True
+        clock_sync["auto"] = c.get("clock_auto") is not False  # on unless switched off
         cfg = {"dir": validate_save_dir(c.get("dir")), "scheme": c.get("scheme", "original"),
                "prefix": str(c.get("prefix") or "")}
         if cfg["scheme"] not in SAVE_SCHEMES:
@@ -2534,6 +2596,7 @@ def public_state():
         "card": getattr(cam, "card", None) if conn_type == "usb" else None,
         "transfer_error": state["transfer_error"],
         "hsl_auto": _hsl_auto_snapshot(),
+        "clock": dict(clock_sync),
         "take": now - state["take"] if state["take"] else None,
         "movie": now - state["movie"]["since"] if state["movie"] else None,
         # Wi-Fi: values with every live view frame (REQ-F29); USB: current focal length via PTP 0x1015 on d04a (REQ-F08)
@@ -2749,7 +2812,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Wi-Fi has no CGI that reads the clock; without write access it could not be set anyway.
                 if conn_type != "usb" or not cam.allow_write:
                     return self._send({"diff": None})
-                return self._send({"diff": round(cam.get_clock() - time.time())})
+                return self._send({"diff": clock_diff(cam)})
             if u.path == "/api/level":
                 if conn_type != "usb":
                     raise CameraError("Level gauge: the camera reports no live tilt over Wi-Fi")
@@ -3008,6 +3071,9 @@ class Handler(BaseHTTPRequestHandler):
             if b.get("lat") is not None and b.get("lon") is not None:
                 position.update(b["lat"], b["lon"], b.get("alt"), b.get("accuracy"))
             return {"position": position.public()}
+        if path == "/api/clock" and "auto" in b:  # the option only; without "auto" the clock is set now (below)
+            set_clock_auto(b["auto"])
+            return {"clock": dict(clock_sync)}
         if path == "/api/pickfolder":
             if not self._local():  # a phone over --lan must not open dialogs on the computer
                 raise Forbidden("The folder dialog only opens from the computer itself")

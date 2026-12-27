@@ -3,6 +3,12 @@
 What changed for you in each version. ✅ tested on the camera · 🟡 not tested on the camera yet (offline or browser only).
 Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-log.md).
 
+## Unreleased
+
+### Changed
+- **Camera clock sets itself:** when the camera connects over USB and its clock is 3 s or more off, the app sets it to the computer's time and says so. On by default; switch it off under "Save to". **USB only** (Wi-Fi cannot read the clock), needs write access. Replaces the question after connecting. 🟡 (REQ-F33)
+- **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under "Save to", it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
+
 ## 0.12.0 – 2026-12-27
 
 ### Added

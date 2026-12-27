@@ -3,6 +3,10 @@
 Full change notes with test details (camera body, lens, connection, date, measurements) for 0.8.0 and later.
 Short version: [CHANGELOG.md](../CHANGELOG.md).
 
+## Unreleased
+
+- Camera clock set by itself over USB, GPS off by default without a question (REQ-F33, REQ-F67), 2026-12-27: offline tests with a simulated camera (clock off, clock right, busy camera, disconnect while waiting, errors, Wi-Fi and read-only do nothing) and browser tests at 1280 and 390 px. Not tested on the camera yet.
+
 ## 0.12.0 – 2026-12-27
 
 - Panorama (REQ-F78). Tag read 2026-12-23 on an E-M1 (body 2, fw 4.6, 14 mm): SCN Panorama writes MakerNote CameraSettings 0x0601 = (direction, frame); three frames gave (1,1) (1,2) (1,3), panned left to right; normal pictures have (0,0). The real series was joined on the computer (3 frames, 10955 x 2877 px, about 20 s). First version: posts behind a near bag were bent (parallax of a hand-held pan); now near and far things are placed as two layers, split along the outline of the near one, and the posts are straight. Left over: small flaws at the outline and at cables crossing the seam. In the app: found, loaded and joined over the Wi-Fi simulator, 1211 and 375 px wide. Camera-tested 2026-12-23, body 2, USB, app started read-only: 19 shots on the card, the series found 0.8 s after opening Playback, three frames copied in under 1 s, panorama saved about 20 s after Join; copies identical to the card files read before. Not tested: Wi-Fi with the camera, automatic joining with the camera, other pan directions, upright frames, more than 3 frames.
