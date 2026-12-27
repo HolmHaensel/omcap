@@ -6,12 +6,13 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ## Unreleased
 
 ### Changed
-- **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. ✅ over USB (one series of 3), Wi-Fi 🟡 (REQ-F78)
-- **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. Simulator only 🟡 (REQ-F78)
+- **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. ✅ over USB and Wi-Fi (one series of 3 each) (REQ-F78)
+- **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. ✅ over USB and Wi-Fi (REQ-F78)
 - **Camera clock sets itself:** when the camera connects over USB and its clock is 3 s or more off, the app sets it to the computer's time and says so. On by default; switch it off under "Save to". **USB only** (Wi-Fi cannot read the clock), needs write access. Replaces the question after connecting. ✅ over USB (REQ-F33)
 - **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under "Save to", it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
 
 ### Fixed
+- **Panorama guide over Wi-Fi:** a release that took no picture (mostly: no focus) no longer counts. The guide waits until the file is on the card, says so when none comes, and goes on from the picture before; before, such a series could not be joined. Simulator only 🟡 (REQ-F78)
 - **Panorama, joining:** with a large brightness step between two pictures, the background beside near things could appear twice; the line between near and far is now also looked for on equally bright pictures. Checked with 15 real series on the computer; near things at very different distances can still show a visible edge. 🟡 (REQ-F78)
 
 ## 0.12.0 – 2026-12-27

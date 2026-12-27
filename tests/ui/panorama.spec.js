@@ -260,3 +260,41 @@ test('a view that jumps is a guess: green, but released by hand', async ({ page 
   await page.locator('#shoot').click();
   await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
 });
+
+/* Wi-Fi: the camera reports a release as done even when it took nothing, e.g. without focus (camera test 2026-12-27) */
+test('Wi-Fi: a release without a file does not count, the series goes on from the picture before', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info);
+  await series(page, cam, pics.slice(0, 1));
+  cam.noPicture = true;
+  cam.frame = pics[1].half;
+  await page.waitForTimeout(700);
+  cam.frame = pics[1];
+  await expect(chip(page)).toContainText('1 taken, saving… · Wait, do not turn yet', { timeout: 10000 });
+  await expect(page.locator('#panoJoin')).toBeHidden();
+  await press(page, '#shoot'); // not before it is known what became of the last one
+  await expect(chip(page)).toContainText('1 taken · No picture, probably no focus', { timeout: 20000 });
+  await expect(page.locator('#msg')).toContainText('does not count');
+  await page.waitForTimeout(1500);
+  expect(posts(cam, '/api/shoot').length, 'no second try by itself at this place').toBe(2);
+  cam.noPicture = false;
+  await press(page, '#shoot');
+  await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
+  cam.frame = pics[2].half;
+  await page.waitForTimeout(700);
+  cam.frame = pics[2]; // the next one comes by itself again
+  await expect(chip(page)).toContainText('3 taken ·', { timeout: 10000 });
+  await press(page, '#panoJoin');
+  await expect(page.locator('#viewer')).toBeVisible({ timeout: 10000 });
+  const [join] = posts(cam, '/api/panorama').filter(l => l.body.shots);
+  expect(join.body.shots.map(s => s.path)).toEqual(cam.card.slice(1).map(f => f.path));
+  expect(join.body.shots.length).toBe(3);
+});
+
+test('Wi-Fi: a file that comes very late counts after all', async ({ page }, info) => {
+  const cam = info.cam = await openApp(page, { saveDelayMs: 15500 });
+  await start(page);
+  await press(page, '#shoot');
+  await expect(chip(page)).toContainText('No picture, probably no focus', { timeout: 20000 });
+  await expect(chip(page)).toContainText('1 taken ·', { timeout: 10000 });
+  await expect(chip(page)).not.toContainText('No picture');
+});
