@@ -71,6 +71,31 @@ class ConnectOnce(ServerTestCase):
             server.cam, server.conn_type = old
 
 
+class StayOff(ServerTestCase):
+    """After Disconnect no open page connects by itself until somebody connects again."""
+
+    def post(self, path, body):
+        req = urllib.request.Request(self.url(path), json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.load(r)
+
+    def test_set_by_disconnect_and_cleared_by_connect(self):
+        with mock.patch.dict(server.stay_off, on=False), mock.patch.object(server, "connect") as connect, \
+                mock.patch.object(server, "disconnect"), mock.patch.object(server, "conn_type", None), \
+                mock.patch.object(server, "wifi_name", return_value="E-M1"), \
+                mock.patch.object(server.usb_camera, "detect_name", return_value=None):
+            self.assertFalse(server.connections()["stay_off"])
+            self.post("/api/disconnect", {})
+            self.assertTrue(server.connections()["stay_off"])
+            connect.side_effect = server.CameraError("no answer")
+            with self.assertRaises(urllib.error.HTTPError):
+                self.post("/api/connect", {"type": "wifi"})
+            self.assertTrue(server.connections()["stay_off"])  # a failed connect changes nothing
+            connect.side_effect = None
+            self.post("/api/connect", {"type": "wifi"})
+            self.assertFalse(server.connections()["stay_off"])
+
+
 class _VanishingCam:
     """Camera whose connection is dropped by a parallel disconnect during the first call."""
     features = []

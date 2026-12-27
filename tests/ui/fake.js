@@ -75,17 +75,18 @@ async function answer(cam, method, p, body, query) {
   if (p === '/api/app') return json({ app: 'omcap', version: 'test', allow_write: true });
   if (p === '/api/mcpwait') { await sleep(20000); return json({ mcp_n: 0 }); }
   if (p === '/api/connections') {
+    if (cam.connectionsDelayMs) await sleep(cam.connectionsDelayMs);
     const c = cam.connected;
     return json(c ? { connected: c, wifi: c === 'wifi', usb: c === 'usb', names: {}, lan: false }
-      : { connected: null, ...cam.found, names: { wifi: cam.found.wifi ? 'E-M1' : null, usb: null }, lan: false });
+      : { connected: null, ...cam.found, names: { wifi: cam.found.wifi ? 'E-M1' : null, usb: null }, lan: false, stay_off: !!cam.stayOff });
   }
   if (p === '/api/savecfg') return json({ dir: '/tmp/captures', pattern: '' });
   if (p === '/api/local') return json([]);
   if (p === '/api/ai/status') return json({});
   if (p === '/api/ai/models') return json({ models: [], dir: '' });
   if (p === '/api/hsl/presets') return json({ presets: [], looks: [] });
-  if (p === '/api/connect') { cam.connected = body.type; cam.lost = false; return json({ ok: true }); }
-  if (p === '/api/disconnect') { cam.connected = null; return json({ ok: true }); }
+  if (p === '/api/connect') { if (cam.connectDelayMs) await sleep(cam.connectDelayMs); cam.connected = body.type; cam.lost = false; cam.stayOff = false; return json({ ok: true }); }
+  if (p === '/api/disconnect') { cam.connected = null; cam.stayOff = true; return json({ ok: true }); }
   if (p.startsWith('/captures/')) return { status: 200, contentType: 'image/svg+xml', body: PANO };
   if (p === '/api/exif' && query.get('name')) return json({ exif: (cam.local[query.get('name')] || {}).exif || null });
   if (p === '/api/gps') return json({ gps: (cam.local[query.get('name')] || {}).gps || null });
