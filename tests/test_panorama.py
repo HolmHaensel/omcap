@@ -3,6 +3,7 @@ import json
 import math
 import os
 import pathlib
+import re
 import shutil
 import struct
 import subprocess
@@ -236,7 +237,7 @@ class GuideDirection(unittest.TestCase):
         html = (pathlib.Path(server.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
         start = html.index("const PG_W=48")
         code = html[start:html.index("const pgSmall=document", start)]
-        js = code + """
+        js = re.search(r"const PG_VEC=.*", html).group(0) + "\n" + code + """
 const W=48,H=36; let seed=7; const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
 const S=200, big=new Float32Array(S*S).fill(90);                       // a room: boxes of different brightness
 for(let k=0;k<260;k++){const x=rnd()*S|0,y=rnd()*S|0,w=3+rnd()*14|0,h=3+rnd()*14|0,v=rnd()*220;
@@ -247,6 +248,9 @@ const run=(steps,first=cut(0,0))=>{const t={now:null,cand:null,n:0,bad:0}; for(c
 const out={};
 for(const [k,x,y] of [['right',1,0],['left',-1,0],['up',0,-1],['down',0,1]])
   for(const part of [.15,.35,.6]) out[k+part]=run([1,2].map(()=>cut(Math.round(x*part*W),Math.round(y*part*H),.6,6))).now; // darker and noisy
+const far=(xs,way='right')=>{const t={bad:0,far:null},l=[]; for(const x of xs){const m=x===null?null:pgShift(cut(0,0),cut(Math.round(x*W),1),W,H); t.bad=m?0:t.bad+1; pgFar(t,m,way); l.push(t.far)} return l};
+out.far1=far([.2,.2,.6,.6,.7,.7]); out.left=far([-.2,-.2,-.6,-.6],'left');
+out.passed=far([.65,.65,null,null,null,null]).slice(-3); out.unsure=far([.3,.3,null,null,null,null]).slice(-2); out.never=far([null,null,null,null,null]);
 out.shake=run([cut(2,1),cut(-3,0),cut(1,-2),cut(3,2)]).now;
 out.once=run([cut(12,0)]).now; out.lost=run([cut(12,0),cut(12,0),...Array(PG_UNSURE).fill(null)]).now;
 out.back=run([cut(12,0),cut(12,0),cut(-12,0),cut(-12,0)]).now;
@@ -266,6 +270,10 @@ console.log(JSON.stringify(out));
                 self.assertEqual(out[way + part], way, (way, part))
         self.assertEqual((out["shake"], out["once"], out["home"], out["diagonal"]), (None,) * 4)
         self.assertEqual((out["back"], out["lost"]), ("left", None))
+        self.assertEqual(out["far1"], [None, "more", "more", "good", "good", "back"])
+        self.assertEqual(out["left"], [None, "more", "more", "good"])
+        self.assertEqual((out["passed"], out["unsure"]), (["good", "good", "back"], ["more", None]))  # lost after nearly there: too far
+        self.assertEqual(out["never"], [None] * 5)  # not certain: never a "good"
         self.assertEqual((out["flat"], out["dark"], out["bars"], out["far"]), ([None, 2], None, None, 0))
 
 

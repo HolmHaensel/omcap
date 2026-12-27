@@ -1,11 +1,30 @@
 """Static markup and JS checks for omcap/web/index.html (live view aids and Partial Color ring drag)."""
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 from tests.helpers import read_html
 
 AIDS_KEYS = ["lv.hist", "lv.histRgb", "lv.clip", "lv.peak", "lv.peakColor",
              "lv.peakWhite", "lv.peakBlack", "lv.peakRed", "lv.peakYellow"]
+
+
+NODE = shutil.which("node") or ("/opt/homebrew/bin/node" if os.path.exists("/opt/homebrew/bin/node") else None)
+
+
+@unittest.skipUnless(NODE, "node missing")
+class Syntax(unittest.TestCase):
+    def test_page_script_parses(self):
+        script = max(re.findall(r"<script>(.*?)</script>", read_html(), re.S), key=len)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "page.js")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(script)
+            r = subprocess.run([NODE, "--check", path], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[:500])
 
 
 class LiveAids(unittest.TestCase):
