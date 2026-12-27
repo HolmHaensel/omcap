@@ -201,6 +201,9 @@ def wifi_name():
         return None
 
 
+stay_off = {"on": False}  # after "Disconnect" no page connects by itself (another open tab did); a connect ends it
+
+
 def connections():
     """Detected connections with camera names for the start screen."""
     if conn_type is not None:
@@ -208,7 +211,7 @@ def connections():
                 "names": {}, "lan": bool(lan["key"])}
     names = {"wifi": wifi_name(), "usb": usb_camera.detect_name()}
     return {"connected": None, "wifi": names["wifi"] is not None, "usb": names["usb"] is not None,
-            "names": names, "lan": bool(lan["key"])}
+            "names": names, "lan": bool(lan["key"]), "stay_off": stay_off["on"]}
 
 
 # Panorama guide (REQ-F78, USB only): MF from the first picture to the end, so the AF does not pick another distance.
@@ -3036,9 +3039,11 @@ class Handler(BaseHTTPRequestHandler):
             with connecting:  # a second request waits and keeps the connection the first one made
                 if not (cam is not None and conn_type == b["type"]):
                     connect(b["type"])
+                stay_off["on"] = False
             return {"type": conn_type}
         if path == "/api/disconnect":
             with connecting:  # a Disconnect during a slow connect waits for it, then really disconnects
+                stay_off["on"] = True  # first: another tab may ask as soon as the camera is gone
                 disconnect()
             return None
         if path == "/api/quit":

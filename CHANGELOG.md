@@ -13,6 +13,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 - **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under "Save to", it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
 
 ### Fixed
+- **Disconnect stays disconnected:** with a second tab (or the phone) open, that page connected to the camera again a few seconds later. Now no page connects by itself after **Disconnect** until you connect again or restart the app. ✅ over USB, Wi-Fi 🟡
 - **Panorama guide over Wi-Fi:** a release that took no picture (mostly: no focus) no longer counts. The guide waits until the file is on the card, says so when none comes, and goes on from the picture before; before, such a series could not be joined. Simulator only 🟡 (REQ-F78)
 - **Panorama, joining:** with a large brightness step between two pictures, the background beside near things could appear twice; the line between near and far is now also looked for on equally bright pictures. Checked with 15 real series on the computer; near things at very different distances can still show a visible edge. 🟡 (REQ-F78)
 - **Panorama, doubled edges:** where the line between near and far cuts through a thing, one picture shows its edge twice; the seam now goes around it when that costs nothing elsewhere. The faint vertical brightness step beside a seam is gone. Checked with 17 real series on the computer (USB and Wi-Fi pictures); near things can still show a seam. 🟡 (REQ-F78)
