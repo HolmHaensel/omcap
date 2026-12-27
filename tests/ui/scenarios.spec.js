@@ -160,3 +160,16 @@ test('GPS: off by default, no question and no location request until it is switc
   await expect.poll(() => page.evaluate(() => window.geoAsked)).toBe(1);
   await expect.poll(() => cam.log.filter(l => l.path === '/api/position' && l.body.lat === 1).length).toBeGreaterThan(0);
 });
+
+test('Disconnect in another tab: this tab goes to the start screen and does not connect again', async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('omcap.connection', 'wifi'));
+  const cam = info.cam = await openApp(page);
+  cam.connected = null; cam.stayOff = true; // the other tab pressed Disconnect, the camera is still in reach
+  await expect(page.locator('#start')).toBeVisible({ timeout: 10000 });
+  const n = cam.log.length;
+  await page.waitForTimeout(6000); // two polls and the countdown
+  expect(cam.log.slice(n).filter(l => l.path === '/api/connect')).toEqual([]);
+  await page.locator('#startGo').click(); // a click connects as before
+  await expect(page.locator('#app')).toBeVisible();
+  expect(cam.stayOff).toBe(false);
+});

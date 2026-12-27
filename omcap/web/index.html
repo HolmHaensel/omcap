@@ -5894,12 +5894,14 @@ async function pollConn(){
   }finally{polling=false}
 }
 /* Auto-connect (user 2026-11-14): when the connection used last time finds the camera again, connect after a short
-   countdown that can be stopped. Not right after "Disconnect" (sessionStorage) and only once per page load. */
+   countdown that can be stopped. Not after "Disconnect", in this tab (sessionStorage) or any other (stay_off of the
+   server, until the next connect), and only once per page load. */
 let autoTimer=null,autoDone=false;
 const AUTO_OFF='omcap.noAutoConnect', AUTO_SECONDS=2;
 function autoConnect(c,last){
   let off=false; try{off=!!sessionStorage.getItem(AUTO_OFF)}catch{}
-  if(autoDone||autoTimer||off||!last||!c[last]||selected!==last) return;
+  if(c.stay_off&&autoTimer) stopAuto(); // disconnected in another tab during the countdown
+  if(autoDone||autoTimer||off||c.stay_off||!last||!c[last]||selected!==last) return;
   let n=AUTO_SECONDS;
   const name=(c.names&&c.names[last])||tr('start.foundCamera'), conn=last==='usb'?'USB':'Wi-Fi';
   const show=()=>{$('#startAuto').hidden=false;$('#startAutoText').textContent=tr('start.auto',{name,conn,n})};
