@@ -28,6 +28,7 @@ cameras taking pictures for many years.
 
 - **Shoot from the computer, cable or no cable:** live view at 30 fps, tap to focus in about half a second, all main settings in the LV super control panel.
 - **Star AF for the night sky:** measures star size live, focuses by itself over USB and locks the focus. The page turns dark red meanwhile.
+- **Panorama guide:** the live view shows where the next picture has to start, the computer joins the series.
 - **No card? No problem:** over USB pictures go straight to the computer.
 - **Looks & HSL color wheel and RAW AI Denoise** – 100 % on your computer, no cloud, no account.
 - **Phone, second monitor and webcam for OBS**, Zoom and Teams.
@@ -40,7 +41,7 @@ cameras taking pictures for many years.
 git clone https://github.com/HolmHaensel/omcap.git
 cd omcap
 python3 -m venv .venv
-.venv/bin/pip install ".[usb]"     # Wi-Fi and USB (Wi-Fi only: .venv/bin/pip install .)
+.venv/bin/pip install ".[usb,panorama]"     # Wi-Fi only: ".[panorama]"
 ```
 
 1. Connect the camera [over Wi-Fi](docs/setup.md#using-wi-fi) or [over USB](docs/setup.md#using-usb).
@@ -57,6 +58,7 @@ python3 -m venv .venv
 | LV super control panel (exposure, ISO, WB, Picture Mode, drive) | ✅ | ✅ |
 | Take picture, self-timer, BULB / LIVE TIME / LIVECOMP, movie | ✅ | ✅ |
 | Star AF focus aid · automatic Star AF with Focus Lock | 🟡 · – | ✅ · ✅ |
+| Panorama guide, joined on the computer · focus held during the series | ✅ · – | ✅ · ✅ |
 | Focus ring, Focus Stacking, AF Area, level gauge | – | ✅ |
 | Playback, shooting data, save to computer | ✅ | ✅ |
 | Shoot without a card, straight to the computer | – | ✅ |
@@ -95,7 +97,7 @@ All measurements: [docs/speed.md](docs/speed.md).
 - The app **never writes firmware**.
 - It starts **read only**. Taking pictures and changing settings needs `--allow-write` (the double-click launchers start with it).
 - It only listens on `127.0.0.1` (with `--lan` also in the home network, with a key) and refuses requests from other web pages.
-- It works **offline** and loads nothing from the internet (internet is needed once for the installation).
+- It works **offline** and loads nothing from the internet by itself (internet is needed once for the installation; map tiles in the picture info and the AI model download load only after a click).
 
 ## Optional firmware patches
 

@@ -3,31 +3,35 @@
 What changed for you in each version. ✅ tested on the camera · 🟡 not tested on the camera yet (offline or browser only).
 Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-log.md).
 
-## Unreleased
+## 0.12.0 – 2026-12-27
 
 ### Added
-- **Panorama:** series shot on the camera (mode dial SCN, Panorama) are found by the tag in their pictures and joined on the computer with **Join** in Playback, or by themselves with "Join automatically" (off by default; runs when Playback opens or reloads). The frames stay unchanged. Needs numpy and Pillow. SCN itself cannot be selected from the app, neither over USB nor over Wi-Fi. ✅ over USB (one 3-frame series, left to right); Wi-Fi only with the simulator (REQ-F78)
-- **Viewer:** a zoomed picture moves only to its own edges (a panorama could be moved far into the black area), and the 100 % view ends at the picture.
-- **Shooting data for pictures on the computer:** the preview shows them for a joined panorama ("3 pictures, values of the first one") and every other saved JPG, also without a camera; the place is read from the EXIF too and no longer vanishes when it arrives first (REQ-F78, REQ-F40)
-- **Panorama, honest count:** a picture counts once the camera has saved it ("saving…" until then), a second press while a picture is being taken does nothing, and joining shows a percentage ("Joining 3 pictures: 40 %") instead of work steps that looked like pictures ("5 of 8"). confirmed on the camera over USB, Wi-Fi in the simulator (REQ-F78)
-- **Star AF in Astro Red:** while Star AF is on, the page turns dark red, so it does not spoil night vision, also during a panorama that pauses Star AF, and back when Star AF ends. Live view and pictures keep their colours. Same over USB and Wi-Fi. 🟡 simulator only (REQ-F24)
-- **Panorama guide in the live view:** **Panorama** shows the edge of the last picture as a strip over the live view, so the next one lines up; the app finds the pan direction itself after the first picture (arrows appear only when it cannot) and warns when you turn the wrong way; "Finish and join" joins up to 10 pictures. The message on the live picture that also shows "In focus" says that Panorama is on, how many pictures are taken, which way to turn and when the overlap is right ("Keep turning", "Good, take the picture", "Too far"). The controls under the live view stay (Star AF is hidden and paused until the end); zooming the lens during a series is noticed ("Go back to 40 mm") and the shutter waits. Nothing to set; the camera settings stay as they are. ✅ over USB and Wi-Fi (both directions); the lens zoom check only with the simulator. Over USB the focus is held from the second picture on (AF mode MF, set back at the end; ✅ camera-tested); over Wi-Fi it is not (no camera command), so a seam can show when the AF picks another distance. The panorama carries the shooting data of the first picture (now also mode, exposure compensation, metering, flash, white balance, position, size and the Adobe RGB mark, which was missing: such panoramas looked paler than the pictures).
-- **Panorama, even brightness:** pictures exposed or coloured differently are matched before joining (automatic modes such as P); a series that is too dark as a whole is lifted by up to one stop; bright areas like a window keep their own exposure. A series with one exposure stays practically unchanged.
-- **Loading over Wi-Fi:** a picture that stalls or breaks off on a weak link is loaded again by itself (twice at most); a second "Finish and join" loads only what is missing. 🟡 (REQ-F78)
-- **Fix:** the viewer did not show the GPS position of pictures opened from "On the computer" (asked without the file extension). 🟡
-- **Panorama fix:** a pair that overlaps well was refused with "do not overlap enough" when the camera tilt of the series was estimated wrongly.
-- **Sync suggestions:** after connecting, the app offers to set a camera clock that is 3 s or more off (USB; Wi-Fi cannot read the clock) and to write your location into saved photos; nothing without a click, both can be switched off. ✅ over USB, browser location and Wi-Fi not tested (REQ-F33, REQ-F67)
-- **USB quick recovery:** when live view keeps failing, a USB device reset (as INDIGO does) and a new session come first (0.6–0.7 s, card list and zoom kept, stopped polls back on); the full rebuild (2.6 s) stays the fallback. ✅ on a healthy session, a real hang not provoked (REQ-F30)
-- **USB light poll:** AF frame and AF state read every 0.1 s (0x948B/0x948A, as OM Capture) next to the 0.6 s change poll; falls back to the change poll alone when the camera lacks it. No UI yet. ✅ (REQ-F30)
-- INDI server `em1-capture-indi`: KStars/Ekos uses the E-M1 as a CCD camera through the running app (idea from n0p/om-tether, MIT). 🟡
-- Camera clock: `POST /api/clock` sets the camera to the computer's time (Wi-Fi `set_utctimediff` as in joergmlpts/olympus-wifi, MIT; USB PTP DateTime). 🟡
-- GPS: the browser's position goes into the copies saved on the computer (XMP in JPG, `.xmp` next to ORF); the camera is not changed (REQ-F67 variant B). 🟡
-- Map in the picture info: shows where a geotagged copy was shot (Leaflet 1.9.4, BSD-2, bundled; OpenStreetMap tiles load only after a click). GPS is now also written as EXIF GPS beside XMP, without moving existing EXIF data. 🟡
-- Camera simulator `em1-capture-sim`: all 23 Wi-Fi commands of the E-M1, card, RTP live view; used by new end-to-end tests. 🟡
-- Time lapse deflicker: "Deflicker + movie" after a series evens out brightness jumps and writes an MP4 (method of struffel/simple-deflicker, MIT; needs numpy, imageio, ffmpeg). 🟡
-- Astro sessions: frames sorted into lights/darks/flats/biases, stacked with Siril or DeepSkyStacker (`/api/astro`, MCP `astro_session`); Coach workflows `aurora_session` and `night_series`. 🟡
-- Coach: `last_picture` returns `local_file` (the copy on the computer); `critique_last_shot` uses photographi-mcp's `analyze_photo` on it when that server is installed (docs/mcp.md). 🟡
-- **Windows webcam without OBS (experimental):** sender for the "DirectShow Softcam" camera (`E-M1 Webcam.bat`, tshino/softcam, MIT; DLL from the `webcam` workflow). Reads the live view over loopback, 1280×720, portrait turned upright. 🟡 not tested on a Windows PC yet (U4)
+- **Panorama guide in the live view:** press **Panorama**, take the first picture and turn the camera. The app finds the direction, shows the edge of the last picture over the live view and says when the overlap is right; **Finish and join** joins up to 10 pictures on the computer. Brightness and colour are matched, the shooting data of the first picture is kept, the originals stay unchanged. Needs numpy and Pillow (`pip install ".[usb,panorama]"`). ✅ over USB and Wi-Fi with up to 4 pictures, left and right; upright camera, up and down 🟡 (REQ-F78)
+  - **USB only:** the focus of the first picture is held (AF mode MF, set back at the end). ✅ Over Wi-Fi the camera focuses for every picture, so a seam can show on near things.
+  - A picture counts once the camera has saved it; joining shows a percentage. ✅ over USB, Wi-Fi 🟡
+  - A changed lens zoom stops the shutter with a message; over Wi-Fi a picture that stalls while loading is loaded again. 🟡
+- **Panoramas shot in the camera's SCN mode** are found in Playback and joined with **Join**, or by themselves with "Join automatically" (off by default). ✅ over USB (one series of 3), Wi-Fi and "Join automatically" 🟡 (REQ-F78)
+- **Star AF in Astro Red:** the page turns dark red while Star AF is on, live view and pictures keep their colours. ✅ over USB, Wi-Fi 🟡 (REQ-F24)
+- **Camera clock:** the app offers to set a clock that is 3 s or more off (**USB only**: Wi-Fi cannot read the clock); nothing without a click, can be switched off. `POST /api/clock` sets it over both connections. ✅ over USB, Wi-Fi 🟡 (REQ-F33)
+- **GPS in saved pictures:** your position goes into the copies on the computer (EXIF and XMP in JPG, `.xmp` next to ORF), the camera is not changed. The picture info shows the place on a map (OpenStreetMap, loaded only after a click). ✅ over USB with a position set by hand; the browser's own location, ORF and Wi-Fi 🟡 (REQ-F40, REQ-F67)
+- **Shooting data for pictures on the computer:** also for joined panoramas and without a camera. 🟡 (REQ-F40, REQ-F78)
+- **Camera simulator** `em1-capture-sim`: try the app without a camera (Wi-Fi commands, card, live view).
+
+### Experimental
+Built and tested offline, never used with a real camera, telescope software or Windows PC. Reports are welcome. All 🟡
+- **KStars/Ekos:** `em1-capture-indi` offers the E-M1 as a CCD camera (INDI).
+- **Time lapse deflicker:** "Deflicker + movie" evens out brightness jumps and writes an MP4 (needs numpy, imageio, ffmpeg).
+- **Astro sessions:** frames sorted into lights, darks, flats and biases, stacked with Siril or DeepSkyStacker; Coach workflows `aurora_session` and `night_series`.
+- **Coach:** `critique_last_shot` can use photographi-mcp on the copy on the computer ([docs/mcp.md](docs/mcp.md)).
+- **Windows webcam without OBS:** `E-M1 Webcam.bat` with the "DirectShow Softcam" camera.
+
+### Changed
+- **USB quick recovery:** when the live view keeps failing, a device reset comes first (0.6–0.7 s instead of 2.6 s). ✅ on a healthy session, a real hang not provoked (REQ-F30)
+- **USB:** AF frame and AF state are read every 0.1 s (before 0.6 s). ✅ (REQ-F30)
+
+### Fixed
+- **Viewer:** a zoomed picture moves only to its own edges, and the 100 % view ends at the picture. 🟡
+- **Viewer:** the GPS position of pictures opened from "On the computer" was not shown. 🟡
 
 ## 0.11.0 – 2026-12-16
 

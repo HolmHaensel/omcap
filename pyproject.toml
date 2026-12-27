@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "em1-capture"
-version = "0.11.0"
+version = "0.12.0"
 description = "Local web app to control an Olympus OM-D E-M1 (Mark I) over Wi-Fi or USB"
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }
@@ -21,6 +21,8 @@ classifiers = [
 [project.optional-dependencies]
 # USB (tethering) through libgphoto2
 usb = ["gphoto2"]
+# Joining panoramas on the computer (omcap.panorama)
+panorama = ["numpy", "Pillow"]
 # RAW development / focus stacking helper (tools/develop.py, experimental)
 develop = ["rawpy", "numpy", "opencv-python"]
 # Software HSL colour profiles (omcap.hsl)
