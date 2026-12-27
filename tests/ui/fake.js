@@ -40,6 +40,7 @@ function newCam(over = {}) {
     local: {},              // pictures on the computer: name -> {exif, gps}
     saveDelayMs: 0,         // time from a release until the card lists the picture
     shootFail: null,        // error text: /api/shoot takes no picture
+    focus: null,            // focus distances (m) in the pictures on the card: path -> distance
     noPicture: false,       // Wi-Fi: the release is reported as done, but no picture comes
     pano: null,             // answer of GET /api/panorama while a panorama is joined
     panoFail: null,         // error text: joining ends with it
@@ -103,6 +104,10 @@ async function answer(cam, method, p, body, query) {
   if (p === '/api/props') return json(cam.props);
   if (p === '/api/device') return json({ card: 8e9, battery: null });
   if (p === '/api/images') return json([...cam.card].reverse());
+  if (p === '/api/exif') {  // picture on the card
+    const d = cam.focus && cam.focus[query.get('path')];
+    return json({ exif: { focal: 14, aperture: 3.5, ...(d === Infinity ? { focus_infinity: true } : d ? { focus_distance: d } : {}) } });
+  }
   if (p === '/api/newshot') return json({ error: 'not found' }, 404);  // the page then reads the card list
   if (p === '/api/lastshot') {  // USB: the camera reports the file of a shot
     const last = cam.card[cam.card.length - 1];

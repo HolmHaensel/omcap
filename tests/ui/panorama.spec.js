@@ -298,3 +298,37 @@ test('Wi-Fi: a file that comes very late counts after all', async ({ page }, inf
   await expect(chip(page)).toContainText('1 taken ·', { timeout: 10000 });
   await expect(chip(page)).not.toContainText('No picture');
 });
+
+/* Wi-Fi cannot hold the focus (camera test 2026-12-28: 1.44 / 0.32 / 0.27 m in one series) */
+const card = n => `/DCIM/100OLYMP/P${String(n).padStart(7, '0')}.JPG`; // 1 is from before the series
+test('Wi-Fi: a jump of the focus is reported and the picture can be repeated', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info, { focus: { [card(2)]: 1.44, [card(3)]: 0.32, [card(4)]: 1.38, [card(5)]: 0.4 } });
+  await series(page, cam, pics.slice(0, 2));
+  await expect(chip(page)).toContainText('2 taken · Focus jumped 1.4 m to 0.32 m', { timeout: 10000 });
+  await expect(page.locator('#msg')).toContainText('sharpness will change');
+  await press(page, '#panoUndo');
+  await expect(chip(page)).toContainText('1 taken · Good, take the picture', { timeout: 10000 }); // time to choose the AF point
+  await press(page, '#shoot');
+  await expect.poll(() => cam.card.length, { timeout: 10000 }).toBe(4);
+  await expect(chip(page)).toContainText('2 taken · Keep turning', { timeout: 10000 });
+  cam.frame = pics[2].half;
+  await page.waitForTimeout(700);
+  cam.frame = pics[2];
+  await expect(chip(page)).toContainText('3 taken · Focus jumped 1.4 m to 0.40 m', { timeout: 10000 });
+  await press(page, '#panoJoin'); // only a warning
+  await expect(page.locator('#viewer')).toBeVisible({ timeout: 10000 });
+  const [join] = posts(cam, '/api/panorama').filter(l => l.body.shots);
+  expect(join.body.shots.map(s => s.path)).toEqual([card(2), card(4), card(5)]);
+});
+
+test('Wi-Fi: changes of the focus that do not show stay silent, the series goes on by itself', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info, { focus: { [card(2)]: 1.38, [card(3)]: 0.9, [card(4)]: Infinity } });
+  const seen = [];
+  await page.exposeFunction('seen', t => seen.push(t));
+  await page.evaluate(() => new MutationObserver(() => window.seen(document.querySelector('#focusChipText').textContent + document.querySelector('#msg').textContent))
+    .observe(document.body, { childList: true, characterData: true, subtree: true }));
+  await series(page, cam, pics);
+  await page.waitForTimeout(1000);
+  expect(cam.log.filter(l => l.path === '/api/exif').length).toBe(3);
+  expect(seen.filter(t => /ocus jumped/.test(t))).toEqual([]);
+});
