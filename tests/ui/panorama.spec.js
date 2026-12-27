@@ -128,41 +128,53 @@ test('viewer stops at the edge of the panorama', async ({ page }, info) => {
 const W = 640, STEP = Math.round(W * 0.62); // turn per picture: inside the range the page calls good
 
 // live pictures of one wide scene, `n` views from left to right
-async function views(page, n) {
-  const urls = await page.evaluate(([w, step, count]) => {
-    const h = 480, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w + step * count; c.height = h;
+// near: big plain things in front that move 15 % further than the background (parallax); steps: turn of each view
+async function views(page, n, { near = false, steps = Array.from({ length: n }, (_, i) => i * STEP) } = {}) {
+  const urls = await page.evaluate(([w, turns, near]) => {
+    const h = 480, c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 2 * w + Math.max(...turns); c.height = h;
     let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; // the same scene in every run
     for (let i = 0; i < 900; i++) {
       g.fillStyle = `hsl(${rnd() * 360} 40% ${10 + rnd() * 80}%)`;
       g.fillRect(rnd() * c.width - 40, rnd() * h - 40, 20 + rnd() * 90, 20 + rnd() * 90);
     }
-    return Array.from({ length: count }, (_, i) => {
-      const o = document.createElement('canvas'); o.width = w; o.height = h;
-      o.getContext('2d').drawImage(c, -i * step, 0); return o.toDataURL('image/jpeg', 0.9);
+    return turns.map(t => {
+      const o = document.createElement('canvas'), k = o.getContext('2d'); o.width = w; o.height = h;
+      k.drawImage(c, -t, 0);
+      if (near) for (let x = 60, i = 0; x < 3 * c.width; x += 330, i++) {
+        k.fillStyle = ['#ddd', '#222', '#b33'][i % 3]; k.fillRect(x - t * 1.15, 200 + i % 2 * 60, 190 + i % 4 * 20, h);
+      }
+      return o.toDataURL('image/jpeg', 0.9);
     });
-  }, [W, STEP, n]);
+  }, [W, steps, near]);
   return urls.map(u => Buffer.from(u.split(',')[1], 'base64'));
+}
+// n pictures, each with the view half way to it
+async function pictures(page, n) {
+  const v = await views(page, 2 * n - 1, { steps: Array.from({ length: 2 * n - 1 }, (_, i) => Math.round(i * STEP / 2)) });
+  return Array.from({ length: n }, (_, i) => Object.assign(v[2 * i], { half: v[2 * i - 1] }));
 }
 
 async function turning(page, info, over) {
-  const cam = info.cam = await openApp(page, over), pics = await views(page, 3);
+  const cam = info.cam = await openApp(page, over), pics = await pictures(page, 3);
   await start(page);
   return { cam, pics };
 }
 async function series(page, cam, pics) {
   for (let i = 0; i < pics.length; i++) {
+    if (i) { cam.frame = pics[i].half; await page.waitForTimeout(700); } // the camera turns, it does not jump
     cam.frame = pics[i];
-    if (i) await expect(chip(page)).toContainText('Good, take the picture');
-    else await expect.poll(() => page.locator('#live').evaluate(e => e.naturalWidth)).toBe(W);
-    if (!i) await page.waitForTimeout(500); // the first view is on screen
-    await page.locator('#shoot').click();
+    if (!i) { // the next ones are taken by the page
+      await expect.poll(() => page.locator('#live').evaluate(e => e.naturalWidth)).toBe(W);
+      await page.waitForTimeout(500); // the first view is on screen
+      await page.locator('#shoot').click();
+    }
     await expect(chip(page)).toContainText(`${i + 1} taken ·`, { timeout: 10000 });
   }
 }
 
 for (const [name, over] of [['Wi-Fi', () => ({})], ['USB', usbCam]]) {
   test(`whole way over ${name}: Star AF, three pictures, join, viewer, Star AF is back`, async ({ page }, info) => {
-    const cam = info.cam = await openApp(page, over()), pics = await views(page, 3), body = page.locator('body');
+    const cam = info.cam = await openApp(page, over()), pics = await pictures(page, 3), body = page.locator('body');
     if (!await page.locator('#starAfOn').isChecked()) await press(page, '#starAfOn');
     await expect(body).toHaveClass(/astro/);
     await start(page);
@@ -202,4 +214,49 @@ test('a failed join keeps the series and a second try works', async ({ page }, i
   cam.panoFail = null;
   await press(page, '#panoJoin');
   await expect(page.locator('#viewer')).toBeVisible({ timeout: 10000 });
+});
+
+/* Automatic release: green and still */
+for (const [name, over] of [['Wi-Fi', () => ({})], ['USB', usbCam]]) {
+  test(`near objects over ${name}: turned step by step, one picture by itself, none while it moves`, async ({ page }, info) => {
+    const cam = info.cam = await openApp(page, over());
+    const steps = [0, 0.15, 0.3, 0.45, 0.58, 0.62].map(t => Math.round(t * W)), pics = await views(page, 6, { near: true, steps });
+    await start(page);
+    await series(page, cam, pics.slice(0, 1));
+    await page.locator('#timerSel').evaluate(e => { e.value = '12'; }); // for the button only
+    for (const p of pics.slice(1, 5)) { cam.frame = p; await page.waitForTimeout(400); }
+    for (let i = 0; i < 6; i++) { cam.frame = pics[4 + i % 2]; await page.waitForTimeout(300); } // right place, not still
+    expect(posts(cam, '/api/shoot').length, 'not while it moves').toBe(1);
+    cam.frame = pics[5];
+    await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
+    await page.waitForTimeout(1500); // still the same view: no further picture
+    expect(posts(cam, '/api/shoot').length).toBe(2);
+  });
+}
+
+test('a failed automatic release is not repeated, the button still works', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info);
+  await series(page, cam, pics.slice(0, 1));
+  cam.shootFail = 'Camera did not release: no focus found';
+  cam.frame = pics[1].half;
+  await page.waitForTimeout(700);
+  cam.frame = pics[1];
+  await expect.poll(() => posts(cam, '/api/shoot').length).toBe(2);
+  await expect(chip(page)).toContainText('Good, take the picture', { timeout: 10000 });
+  await page.waitForTimeout(1500);
+  expect(posts(cam, '/api/shoot').length).toBe(2);
+  cam.shootFail = null;
+  await page.locator('#shoot').click();
+  await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
+});
+
+test('a view that jumps is a guess: green, but released by hand', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info);
+  await series(page, cam, pics.slice(0, 1));
+  cam.frame = pics[1];
+  await expect(chip(page)).toContainText('Good, take the picture', { timeout: 10000 });
+  await page.waitForTimeout(1500);
+  expect(posts(cam, '/api/shoot').length).toBe(1);
+  await page.locator('#shoot').click();
+  await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
 });
