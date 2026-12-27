@@ -173,3 +173,13 @@ test('Disconnect in another tab: this tab goes to the start screen and does not 
   await expect(page.locator('#app')).toBeVisible();
   expect(cam.stayOff).toBe(false);
 });
+
+test('A click on Connect while the page looks for cameras: one connect, no countdown afterwards', async ({ page }, info) => {
+  await page.addInitScript(() => localStorage.setItem('omcap.connection', 'wifi'));
+  const cam = info.cam = await useFake(page, { connected: null, connectionsDelayMs: 600, connectDelayMs: 1000 });
+  await page.goto('/');
+  await page.locator('.ctile[data-conn=wifi]').click(); // before the first answer of /api/connections
+  await expect(page.locator('#app')).toBeVisible({ timeout: 10000 });
+  await page.waitForTimeout(3000);
+  expect(cam.log.filter(l => l.path === '/api/connect').length).toBe(1);
+});

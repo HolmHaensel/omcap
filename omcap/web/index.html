@@ -5901,7 +5901,7 @@ const AUTO_OFF='omcap.noAutoConnect', AUTO_SECONDS=2;
 function autoConnect(c,last){
   let off=false; try{off=!!sessionStorage.getItem(AUTO_OFF)}catch{}
   if(c.stay_off&&autoTimer) stopAuto(); // disconnected in another tab during the countdown
-  if(autoDone||autoTimer||off||c.stay_off||!last||!c[last]||selected!==last) return;
+  if(connecting||connected||autoDone||autoTimer||off||c.stay_off||!last||!c[last]||selected!==last) return;
   let n=AUTO_SECONDS;
   const name=(c.names&&c.names[last])||tr('start.foundCamera'), conn=last==='usb'?'USB':'Wi-Fi';
   const show=()=>{$('#startAuto').hidden=false;$('#startAutoText').textContent=tr('start.auto',{name,conn,n})};
