@@ -17,6 +17,7 @@ SENSOR_W_MM = 17.3   # Four Thirds, 4:3 picture
 MAX_FRAMES = 10      # manual p.47
 JPEG_MAX = 65500     # longest side a JPG can have
 MIN_SCORE = 0.25     # mean correlation of the overlap below this = no match (wrong pairs give 0)
+RETRY_SCORE = 0.4    # the same for a second try at another pitch: more tries, more chance hits
 ALIGN_W = (128, 1024)  # picture widths for the coarse search and the last refinement
 BANDS = 8            # horizontal bands of the overlap that are matched one by one
 LAYER_STEP = 0.03    # neighbouring bands this far apart (picture widths) = a near and a far layer
@@ -537,6 +538,27 @@ def _level(pos):
     return [(c * x - s * y, s * x + c * y, t + a) for x, y, t in pos]
 
 
+def _place_near(frames, f_rel, pitch, progress=None):
+    """_place; when a pair fails, the pitches 3 and 6 degrees beside the found one. With little overlap the pitch of
+    the whole series is not sharp, and a pair can fail at one pitch and match clearly at the next."""
+    try:
+        return (pitch,) + _place(frames, f_rel, pitch, progress)
+    except StitchError as e:
+        failed = e
+    for step in (3, 6):
+        found = []
+        for p in (pitch - math.radians(step), pitch + math.radians(step)):
+            try:
+                pos, links = _place(frames, f_rel, p)
+            except StitchError:
+                continue
+            found.append((min(m["score"] for m in links), p, pos, links))
+        best = max(found, key=lambda x: x[0], default=None)
+        if best and best[0] >= RETRY_SCORE:
+            return best[1:]
+    raise failed
+
+
 def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
     """Join JPG frames (in shooting order) into dest. Returns {"width", "height", "score", "frames"}.
 
@@ -583,7 +605,7 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
     if way in ("down", "up"):
         w, h = h, w
     pitch = _find_pitch(frames, f_px / w)
-    pos, links = _place(frames, f_px / w, pitch, tell)
+    pitch, pos, links = _place_near(frames, f_px / w, pitch, tell)
     pos = _level(pos)
     # output size: rims of all frames
     ox, oy = _outline(w, h, f_px, pitch)

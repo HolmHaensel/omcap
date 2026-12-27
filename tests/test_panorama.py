@@ -148,6 +148,20 @@ class Stitch(unittest.TestCase):
             panorama.stitch(paths, dest, 1)
         self.assertFalse(os.path.exists(dest))
 
+    def test_pair_that_fails_at_the_common_pitch_is_tried_beside_it(self):
+        # camera test 2026-12-27: pitch 0 found from the series, pair 2-3 matched only at -3 degrees
+        def match(good):
+            def m(a, b, f, pitch):
+                score = good.get(round(math.degrees(pitch)), 0.0) if b == 2 else 0.6
+                return {"dx": 0.6, "dy": 0.0, "theta": 0.0, "score": score}
+            return m
+        with mock.patch.object(panorama, "_match", match({-3: 0.64, 3: 0.45})):
+            pitch, pos, links = panorama._place_near([0, 1, 2], 0.8, 0.0)
+        self.assertEqual((round(math.degrees(pitch)), len(pos), len(links)), (-3, 3, 2))
+        with mock.patch.object(panorama, "_match", match({-3: 0.3, 6: 0.35})):  # weak hits are chance
+            with self.assertRaisesRegex(panorama.StitchError, "Frames 2 and 3 do not overlap enough"):
+                panorama._place_near([0, 1, 2], 0.8, 0.0)
+
 
 @unittest.skipIf(np is None, "numpy/Pillow missing")
 class KnownWay(unittest.TestCase):
