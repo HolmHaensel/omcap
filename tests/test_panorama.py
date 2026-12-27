@@ -246,10 +246,33 @@ class Stitch(unittest.TestCase):
         shift = [link["dx"] + float(np.median(l["ex"])) for l in layers]
         self.assertAlmostEqual(shift[0], 0.75 * f_rel, delta=0.01)
         self.assertAlmostEqual(shift[1], 0.84 * f_rel, delta=0.016)
-        edge = panorama._layer_edge(a, b, layers, f_rel, 0.0)
+        edge = panorama._layer_edge(*panorama._layer_misfit(a, b, layers, f_rel, 0.0), layers)
         # overlap = left part of b; the outline is at (300 - 240) / 640 there, a little lower towards the rim
         self.assertAlmostEqual(float(np.median(edge[120:200])), 60 / 640, delta=0.02)
         self.assertIsNone(panorama._layers({"ex": np.zeros(8)}))  # one depth: no split
+
+    def test_background_beside_a_near_thing_is_not_doubled(self):
+        """A bright wall behind a near thing, the second picture two stops darker: the split stays at the near thing.
+
+        On the frames as they are the far layer seems not to fit, the split runs up across the wall, and the part of
+        the wall below it would appear twice."""
+        far, near = scene(), scene().transpose(Image.FLIP_LEFT_RIGHT)
+        far = far.point([int(60 + v * 0.75) for v in range(256)] * 3)
+        near = near.point([int(v * 0.8) for v in range(256)] * 3)
+        x = panorama._linear(np.arange(256) / 255)
+        def shot(pan, stops):
+            up, low = np.asarray(shoot(far, pan)).copy(), np.asarray(shoot(near, pan * 1.12))
+            up[300:] = low[300:]
+            return Image.fromarray(up).point(panorama._srgb(x * 2.0 ** stops) * 3)
+        a, b, f_rel = shot(0.0, 0), shot(0.75, -2), 14 / 17.3
+        layers = panorama._layers(panorama._match(a, b, f_rel, 0.0))
+        self.assertIsNotNone(layers)
+        def off(edge):  # share of the overlap's columns with the split far from the outline
+            return float(np.mean(np.abs(edge[20:200] - 60 / 640) > 0.06))
+        gain = np.full(3, -2 * math.log(2))
+        usual = panorama._layer_edge(*panorama._layer_misfit(a, b, layers, f_rel, 0.0), layers)
+        self.assertGreater(off(usual), 0.3)
+        self.assertLess(off(panorama._best_edge(a, b, gain, layers, f_rel, 0.0)), 0.05)
 
     def test_other_direction_is_found_not_assumed(self):
         paths = self.frames((0.75, 0.0), direction=2)

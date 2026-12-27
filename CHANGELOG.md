@@ -9,6 +9,9 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 - **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. Simulator only, USB and Wi-Fi 🟡 (REQ-F78)
 - **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. Simulator only 🟡 (REQ-F78)
 
+### Fixed
+- **Panorama, joining:** with a large brightness step between two pictures, the background beside near things could appear twice; the line between near and far is now also looked for on equally bright pictures. Checked with 15 real series on the computer; near things at very different distances can still show a visible edge. 🟡 (REQ-F78)
+
 ## 0.12.0 – 2026-12-27
 
 ### Added
