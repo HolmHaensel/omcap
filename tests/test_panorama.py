@@ -1,4 +1,5 @@
 """Panorama series: tag in the file head, grouping, joining of synthetic frames, server flow. No user photos."""
+import io
 import json
 import math
 import os
@@ -60,6 +61,106 @@ def shoot(sc, pan, w=640, h=480, pitch=0.0):
 def save(img, path, direction, number, stamp=b"2026:12:23 13:17:41\0"):
     img.save(path, "JPEG", quality=92, exif=frame_app1(direction, number, stamp))
     return path
+
+
+class ResultExif(unittest.TestCase):
+    """REQ-F78: the panorama carries the shooting data of the first picture."""
+
+    def make(self, **main):
+        from PIL import Image
+        from PIL.TiffImagePlugin import IFDRational as R
+        src = Image.Exif()
+        src[0x010F], src[0x0110], src[0x0132], src[0x0112] = "OLYMPUS", "E-M1", "2026:12:27 15:02:52", 6
+        src[0x0131], src[0x013B], src[0x8298] = "Version 4.6", "\0" * 60, "me" + "\0" * 60
+        src.get_ifd(0x8769).update({0x829A: R(1, 10), 0x829D: R(35, 10), 0x8827: 400, 0x8822: 2, 0x9204: R(-3, 10), 0x9207: 5, 0x9209: 24,
+                                    0x9003: "2026:12:27 15:02:52", 0x920A: R(14, 1), 0xA001: 65535, 0xA002: 4608,
+                                    0xA003: 3456, 0xA403: 0, 0x927C: b"OLYMPUS note",
+                                    0xA005: {1: "R03", 2: b"0100"}})
+        src.get_ifd(0x8825).update({1: "N", 2: (1.0, 2.0, 3.0), 3: "E", 4: (4.0, 5.0, 6.0)})
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8)).save(buf, "JPEG", exif=src)
+        out = io.BytesIO()
+        Image.new("RGB", (90, 30)).save(out, "JPEG", exif=panorama._exif(
+            Image.open(io.BytesIO(buf.getvalue())).getexif(), 3, 1, (90, 30)))
+        return out.getvalue()
+
+    def test_first_picture_with_new_size(self):
+        from PIL import Image
+        data = self.make()
+        info = exif.picture_info(data)
+        self.assertEqual({k: info[k] for k in ("mode", "iso", "aperture", "compensation", "metering", "flash", "focal",
+                                               "white_balance", "pixels", "datetime")},
+                         {"mode": 2, "iso": 400, "aperture": 3.5, "compensation": -0.3, "metering": 5, "flash": False,
+                          "focal": 14.0, "white_balance": 0, "pixels": "90x30", "datetime": "2026-12-27 15:02:52"})
+        ex = Image.open(io.BytesIO(data)).getexif()
+        self.assertEqual((ex[0x010E], ex[0x0112], ex[0x8298]), ("Panorama, 3 pictures", 1, "me"))
+        self.assertEqual(ex.get_ifd(0x8825)[2], (1.0, 2.0, 3.0))
+        self.assertEqual(ex.get_ifd(0xA005)[1], "R03")
+        self.assertNotIn(0x927C, ex.get_ifd(0x8769))
+        self.assertNotIn(0x013B, ex)
+        self.assertNotIn(0x0131, ex)
+
+
+class FocusHold(unittest.TestCase):
+    """REQ-F78, USB: MF during the series, the AF mode before is set back whatever happens to page or server."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.mode, self.cam = "2", mock.Mock()
+        self.cam.focus_mode.side_effect = lambda: self.mode
+        self.cam.set_prop.side_effect = lambda k, v: setattr(self, "mode", v)
+        self.cam.body_id.return_value = "a"
+        for name, val in (("cam", self.cam), ("conn_type", "usb"), ("SETTINGS_FILE", os.path.join(d.name, "s.json"))):
+            p = mock.patch.object(server, name, val)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.dict(server.state, focus_left=None)
+        p.start()
+        self.addCleanup(p.stop)
+        self.addCleanup(lambda: server.focus_hold_timer and server.focus_hold_timer.cancel())
+
+    def test_held_and_set_back(self):
+        self.assertTrue(server.focus_hold())
+        self.assertEqual((self.mode, server._focus_noted()["mode"]), ("1", "2"))
+        self.assertTrue(server.focus_hold())  # the page asks again
+        self.assertEqual(self.cam.set_prop.call_count, 1)
+        server.focus_free()
+        self.assertEqual((self.mode, server._focus_noted(), server.focus_hold_timer), ("2", None, None))
+
+    def test_mf_already_is_left_alone(self):
+        self.mode = "1"
+        self.assertFalse(server.focus_hold())
+        server.focus_free()
+        self.cam.set_prop.assert_not_called()
+
+    def test_changed_by_hand_stays(self):
+        server.focus_hold()
+        self.mode = "32770"
+        self.assertFalse(server.focus_hold())
+        server.focus_free()
+        self.assertEqual((self.mode, server._focus_noted()), ("32770", None))
+
+    def test_failure_is_kept_for_the_next_connect(self):
+        server.focus_hold()
+        works, self.cam.set_prop.side_effect = self.cam.set_prop.side_effect, CameraError("gone")
+        with self.assertRaises(CameraError):
+            server.focus_free()
+        self.assertEqual(server.state["focus_left"], "2")
+        self.cam.set_prop.side_effect = works
+        server._focus_free_quiet()
+        self.assertEqual((self.mode, server.state["focus_left"], server._focus_noted()), ("2", None, None))
+
+    def test_other_body_is_not_touched(self):
+        server.focus_hold()
+        self.cam.body_id.return_value = "b"
+        server._focus_free_quiet()
+        self.assertEqual((self.mode, server.state["focus_left"]), ("1", "2"))
+        self.assertTrue(server._focus_noted())
+
+    def test_wifi_refuses(self):
+        with mock.patch.object(server, "conn_type", "wifi"), self.assertRaises(CameraError):
+            server.focus_hold()
 
 
 class Series(unittest.TestCase):

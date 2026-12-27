@@ -1449,9 +1449,12 @@ const I18N={en:{
   "pg.still": "The panorama needs a photo mode.",
   "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
   "pg.on": "Panorama", "pg.count": "Panorama · {n} taken",
-  "pg.start1": "Panorama on. Take the first picture, then turn in one direction.",
+  "pg.start1": "Panorama on. Take the first picture, then turn in one direction. Keep some distance to near objects.",
   "pg.more": "Keep turning {to}.", "pg.good": "Good, take the picture.", "pg.back": "Too far. Turn back a little.",
   "pg.next": "Turn {to} until the strip matches, then take the next picture.",
+  "pg.held": "Focus held", "pg.notHeld": "Focus not held (USB only)",
+  "pg.holdFail": "The focus could not be held: {err}",
+  "pg.backFail": "The AF mode could not be set back. Please set it to {mode}.",
   "pg.full": "10 pictures are the limit. Finish the panorama.",
   "pg.failed": "The pictures could not be joined.",
   "pg.wait": "Please wait, the panorama is still busy.",
@@ -1837,6 +1840,7 @@ async function tick(){
   modeSeen(st.mode_at);
   propsRevSeen(st.props_rev);
   mcpSeen(st.mcp_n,st.mcp_log);
+  pgLeftSeen(st.focus_left);
   if(fastSeen===undefined) fastSeen=st.fast_n||0; // first tick after loading: an old shot is not new
   else if(isUsb&&st.fast_n&&st.fast_n!==fastSeen){fastSeen=st.fast_n;showFast()} // REQ-F60: JPEG of the shot before the card lists it
   $('#half').classList.toggle('on',st.stage>=1); $('#half').setAttribute('aria-pressed',st.stage>=1?'true':'false');
@@ -5122,8 +5126,27 @@ async function panoTaken(frame,saved,latestBefore){
   }
   if(loc) s.file={local:loc};
   else if(isUsb) pgPath(mine,s,await pgLast());
+  if(isUsb&&!before) await pgHold(mine); // the first picture is written now
   return s;
 }
+/* USB: MF from the first picture on, so the AF does not pick another distance for the next one. The server knows the
+   AF mode before and sets it back at the end, also when this page is gone (it asks again every 30 s). */
+async function pgHold(mine){
+  mine.busy=true; pgDraw();
+  try{
+    await api('/api/focushold',{on:true}); mine.hold=mine.held=true;
+    mine.ping=setInterval(()=>{api('/api/focushold',{on:true}).catch(()=>{})},30000);
+  }catch(e){mine.hold=true; msg(tr('pg.holdFail',{err:e.message}),true)} // may be set all the same: free it at the end
+  mine.busy=false;
+  if(pg!==mine) await pgFree(mine); else pgDraw(); // ended meanwhile
+}
+async function pgFree(mine){
+  clearInterval(mine.ping); if(!mine.hold) return; mine.hold=mine.held=false;
+  try{await api('/api/focushold',{on:false})}catch(e){msg(e.message,true)}
+}
+let pgLeft=null; // said once: the AF mode is still MF
+function pgLeftSeen(mode){if(mode&&!lastProps) return; if(mode&&mode!==pgLeft) msg(tr('pg.backFail',{mode:valName('focusmode',mode)}),true); pgLeft=mode||null}
+addEventListener('pagehide',()=>{if(pg&&pg.hold) fetch('/api/focushold',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:'{"on":false}'}).catch(()=>{})});
 const PG_BACK={right:'left',left:'right',up:'down',down:'up'};
 function pgSay(t){const e=$('#panoTip'); if(e.textContent!==t) e.textContent=t} // read out by screen readers: only when it changes
 function pgDraw(){
@@ -5140,7 +5163,7 @@ function pgDraw(){
   const note=pg.note||pg.fix&&tr(pg.fix), wrong=!note&&pgWrong(), good=!note&&!pg.busy&&n<10&&!wrong&&pgFarNow()==='good';
   show('#panoNote',!!note); $('#panoNote').textContent=note||'';
   const big=!n&&!pg.busy&&Date.now()<pg.big, way=n&&pg.way?pgSide(pg.way):'';
-  $('#panoState').textContent=n?tr('pg.count',{n}):tr('pg.on');
+  $('#panoState').textContent=n?[tr('pg.count',{n}),!isUsb?tr('pg.notHeld'):pg.held?tr('pg.held'):''].filter(Boolean).join(' · '):tr('pg.on');
   $('#panoHud').className=[way,good&&'good',wrong&&'warn',big&&'big'].filter(Boolean).join(' ');
   show('#panoText',!note); pgSay(note?'':big?tr('pg.start1'):pgTip(n));
   const arrow=wrong?PG_BACK[way]:!note&&n&&n<10&&!pg.busy?pgFarNow()==='back'?PG_BACK[way]:way||'any':'';
@@ -5256,11 +5279,12 @@ $('#panoGo').onclick=async()=>{
 };
 const pgJpgs=()=>(cardShots||[]).filter(s=>isJpg(s.preview)).map(s=>s.preview);
 async function pgEnd(quiet){const mine=pg; pg=null; pgDraw(); $('#panoGo').focus({preventScroll:true});
+  await pgFree(mine);
   if(mine.star&&!$('#starAfOn').checked) $('#starAfOn').click();
   if(!quiet) msg(tr('pg.cancelled')); return true}
 addEventListener('beforeunload',e=>{if(pg&&connected&&pg.shots.length) e.preventDefault()}); // the series would be lost
 document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd; pg.note=null; pg.way=pgWay(); pgDraw()});
-$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=true;pg.note=null;pg.failed=false;if(k.length===1){pg.dir='auto';pg.way=null}pgDraw()}};
+$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=true;pg.note=null;pg.failed=false;if(k.length===1){pg.dir='auto';pg.way=null;pgFree(pg)}pgDraw()}};
 $('#panoEnd').onclick=()=>pgEnd();
 $('#panoJoin').onclick=async()=>{
   const mine=pg; mine.busy=true; mine.note=null; mine.failed=false; pgDraw(); pgSay(tr('pg.find'));

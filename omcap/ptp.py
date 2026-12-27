@@ -162,8 +162,12 @@ def parse_device_info(buf):
     manufacturer, off = read_string(buf, off)
     model, off = read_string(buf, off)
     version, off = read_string(buf, off)
+    try:
+        serial, off = read_string(buf, off)
+    except (struct.error, IndexError, ValueError):
+        serial = ""
     return {"operations": ops, "events": events, "properties": props,
-            "manufacturer": manufacturer, "model": model, "version": version}
+            "manufacturer": manufacturer, "model": model, "version": version, "serial": serial}
 
 
 def parse_object_info(buf):

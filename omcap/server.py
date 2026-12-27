@@ -211,6 +211,79 @@ def connections():
             "names": names, "lan": bool(lan["key"])}
 
 
+# Panorama guide (REQ-F78, USB only): MF from the first picture to the end, so the AF does not pick another distance.
+# The AF mode before is written down first: a lost page, server or cable must not leave the camera in MF.
+FOCUS_HOLD_S = 180  # set back when the page does not ask again (it does every 30 s)
+focus_hold_lock = threading.RLock()
+focus_hold_timer = None
+
+
+def _focus_note(rec):
+    with _settings_lock:
+        data = _read_settings_file()
+        data.pop("focus_hold", None)
+        if rec:
+            data["focus_hold"] = rec
+        _write_settings_file(data)
+
+
+def _focus_noted():
+    rec = _read_settings_file().get("focus_hold")
+    return rec if isinstance(rec, dict) and rec.get("mode") else None
+
+
+def focus_hold():
+    """Switch to MF for the series. True: held (again), False: the camera was in MF already."""
+    global focus_hold_timer
+    if conn_type != "usb":
+        raise CameraError("The focus can only be held over USB")
+    with focus_hold_lock:
+        before = cam.focus_mode()
+        body, rec = cam.body_id(), _focus_noted()
+        if before != "1":
+            if rec and rec.get("body") == body:  # changed on the camera during the series: the user's choice
+                return False
+            _focus_note({"mode": before, "body": body})
+            cam.set_prop("focusmode", "1")
+            state["props_rev"] += 1
+        elif not rec:
+            return False
+        if focus_hold_timer:
+            focus_hold_timer.cancel()
+        focus_hold_timer = threading.Timer(FOCUS_HOLD_S, _focus_free_quiet)
+        focus_hold_timer.daemon = True
+        focus_hold_timer.start()
+        state["focus_left"] = None
+        return True
+
+
+def focus_free():
+    """Set the AF mode back that the series found; the note goes only when the camera has it."""
+    global focus_hold_timer
+    with focus_hold_lock:
+        if focus_hold_timer:
+            focus_hold_timer.cancel()
+            focus_hold_timer = None
+        rec = _focus_noted()
+        if not rec or conn_type != "usb":
+            return
+        state["focus_left"] = rec["mode"]
+        if rec.get("body") != cam.body_id():
+            return  # another body, or not known: only tell the user
+        if cam.focus_mode() == "1":  # else changed by hand meanwhile: leave it
+            cam.set_prop("focusmode", rec["mode"])
+            state["props_rev"] += 1
+        _focus_note(None)
+        state["focus_left"] = None
+
+
+def _focus_free_quiet():
+    try:
+        focus_free()
+    except (CameraError, WriteBlocked, OSError, AttributeError) as e:  # the note stays: next try at the next connect
+        print("Setting the AF mode back failed:", e, flush=True)
+
+
 def connect(kind):
     global cam, live, conn_type
     disconnect()
@@ -231,6 +304,8 @@ def connect(kind):
     else:
         raise ValueError("Unknown connection")
     conn_type = kind
+    if kind == "usb" and options["allow_write"]:
+        _focus_free_quiet()  # left over from a series that lost the camera
 
 
 http_server = None  # set by main(), used by /api/quit
@@ -257,6 +332,8 @@ def disconnect():
                 except Exception:
                     pass
     star_af_thread = None
+    if conn_type == "usb":
+        _focus_free_quiet()
     stop_index()  # the card index read ends at its next step (what it read is kept)
     if conn_type == "usb" and state.get("take"):
         try:
@@ -2472,6 +2549,7 @@ def public_state():
         "power_zoom": zoom_state["moving"],
         "power_zoom_gave_up": zoom_state["gave_up"],
         "star_af": dict(star_af_state),
+        "focus_left": state.get("focus_left"),  # AF mode that could not be set back after a panorama (REQ-F78)
         "props_rev": state["props_rev"],  # a page reloads the settings when this changes (e.g. set by MCP)
         "mcp_n": state["mcp_n"], "mcp_log": state["mcp_log"],
     }
@@ -3068,6 +3146,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._shutter(int(b["stage"]))
             finally:
                 state["pressing"] = False
+        elif path == "/api/focushold":
+            if b.get("on"):
+                return {"held": focus_hold()}
+            focus_free()
         elif path == "/api/interval":
             start_interval(b["count"], b["seconds"])
         elif path == "/api/bracket":

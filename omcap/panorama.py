@@ -750,16 +750,7 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
             _join(canvas, have, rgb, mask, x0)
         tell(n + i)
     out = _turn(Image.fromarray(canvas).crop(_crop_box(have)), _BACK[way])
-    # shooting data without the MakerNote: the panorama must not look like a frame of a series
-    ex, sub = Image.Exif(), src_exif.get_ifd(0x8769)
-    for tag in (0x010F, 0x0110, 0x0132):
-        if tag in src_exif:
-            ex[tag] = src_exif[tag]
-    ex[0x0112] = orient
-    dst = ex.get_ifd(0x8769)
-    for tag in (0x829A, 0x829D, 0x8827, 0x9003, 0x9004, 0x920A, 0xA001, 0xA434):
-        if tag in sub:
-            dst[tag] = sub[tag]
+    ex = _exif(src_exif, n, orient, out.size)
     extra = {"icc_profile": icc} if icc else {}
     ImageFile.MAXBLOCK = max(ImageFile.MAXBLOCK, 1 << 22)
     part = dest + ".part"
@@ -777,6 +768,37 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
         if os.path.exists(part):
             os.remove(part)
     return {"width": out.width, "height": out.height, "score": round(min(m["score"] for m in links), 2), "frames": n}
+
+
+# Exif tags taken over from the first picture. Left out: MakerNote, sizes and thumbnail (wrong for the result).
+_KEEP_EXIF = (0x829A, 0x829D, 0x8822, 0x8827, 0x8830, 0x9000, 0x9003, 0x9004, 0x9010, 0x9011, 0x9012, 0x9204, 0x9205,
+              0x9207, 0x9208, 0x9209, 0x920A, 0xA001, 0xA402, 0xA403, 0xA406, 0xA432, 0xA434, 0xA500)
+
+
+def _exif(src_exif, n, orient, size):
+    """Shooting data of the first picture for the panorama, without the MakerNote: it must not look like a frame of a
+    series. No projection data (GPano): the picture is not a full or partial sphere."""
+    ex, sub = _pil().Exif(), src_exif.get_ifd(0x8769)
+    for tag in (0x010F, 0x0110, 0x0132, 0x013E, 0x013F):  # camera, time, white point and primaries (Adobe RGB)
+        if tag in src_exif:
+            ex[tag] = src_exif[tag]
+    for tag in (0x013B, 0x8298):  # Artist, Copyright: the camera fills unused ones with zero bytes
+        text = str(src_exif.get(tag, "")).strip("\0 ")
+        if text:
+            ex[tag] = text
+    ex[0x010E] = "Panorama, %d pictures" % n  # exposure data below: first picture
+    ex[0x0112] = orient
+    gps = src_exif.get_ifd(0x8825)
+    if gps:
+        ex.get_ifd(0x8825).update(gps)
+    dst = ex.get_ifd(0x8769)
+    for tag in _KEEP_EXIF:
+        if tag in sub:
+            dst[tag] = sub[tag]
+    dst[0xA002], dst[0xA003] = size
+    if sub.get(0xA005):  # interoperability "R03": tells readers without a profile that this is Adobe RGB
+        dst[0xA005] = {k: v for k, v in src_exif.get_ifd(0xA005).items() if k in (1, 2)}
+    return ex
 
 
 def main(argv=None):
