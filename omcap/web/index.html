@@ -54,6 +54,7 @@ body.astro {
   --rec: #EF625E; --rec-text: #FFA4A4; --rec-ink: #100000; --overlay: rgba(16, 0, 0, 0.78);
   accent-color: var(--accent);
 }
+body.astro #focusChip.ok.good{background:var(--sel);color:var(--accent);border:2px solid var(--accent)}
 body.astro #shoot:not(.armed),body.astro .seg button.on{background:var(--sel)!important;color:var(--accent)!important;box-shadow:inset 0 0 0 1px var(--accent)} /* outlined: no large bright areas at night */
 /* legacy names used further down, mapped to the tokens */
 body,:root{--bg:var(--ground);--panel:var(--surface);--fg:var(--text);--mut:var(--muted);--acc:var(--accent);--warn:var(--rec-text);color-scheme:dark}
@@ -4796,11 +4797,12 @@ const isMovie=()=>!!(lastProps&&lastProps.takemode&&lastProps.takemode.value==='
 const curFm=()=>{const p=lastProps; if(!p) return undefined; const mvf=p.moviefocusmode, tm=p.takemode&&p.takemode.value; return tm==='movie'&&mvf?mvf.value:(p.focusmode&&p.focusmode.value)};
 const isStarMfReady=()=>features.has('mf_drive')&&['1','32769'].includes(curFm());
 // Astro Red while Star AF is on; it stays through a live view that pauses, and ends with Star AF or the connection
+let astroKeep=false; // a panorama pauses Star AF: the page stays red
 function astroUi(){
-  const on=connected&&isStarActive()&&(!!(st&&st.live)||document.body.classList.contains('astro'));
+  const on=connected&&(astroKeep||isStarActive())&&(!!(st&&st.live)||document.body.classList.contains('astro'));
   if(document.body.classList.contains('astro')!==on){document.body.classList.toggle('astro',on);drawAf()}
 }
-const ASTRO={'#3DDC84':'#EF625E','#F5B841':'#FF938E','#FF5A4F':'#FFA4A4','#FFB020':'#FFA4A4','#6fe08a':'#EF625E','#fff':'#FF6660'};
+const ASTRO={'#3DDC84':'#EF625E','#F5B841':'#FF938E','#FF5A4F':'#FFA4A4','#FFB020':'#FFA4A4','#6fe08a':'#FF938E','#fff':'#FF6660'};
 const uiCol=c=>!document.body.classList.contains('astro')?c:ASTRO[c]||c.replace(/^rgba\((255,255,255|236,238,240)/,'rgba(255,102,96'); // lines drawn over the picture
 function isStarActive(){return !isMovie()&&!!($('#starAfOn').checked||(st&&st.star_af&&st.star_af.running))}
 function isStarLocked(){return !isMovie()&&isStarMfReady()&&!!$('#starLock').checked}
@@ -5189,7 +5191,8 @@ function pgDraw(){
   const from=[x>0?w-sw:0,y>0?h-sh:0], to=[x<0?w-sw:0,y<0?h-sh:0];
   g.globalAlpha=PG_SHOW; g.drawImage(f,...from,sw,sh,...to,sw,sh);
   g.globalAlpha=1; g.fillStyle=good?uiCol('#6fe08a'):uiCol('#fff'); const e=good?6:2; // edge of the strip
-  if(x) g.fillRect(x>0?sw-e/2:w-sw-e/2,0,e,h); else g.fillRect(0,y>0?sh-e/2:h-sh-e/2,w,e);
+  const dash=!good&&document.body.classList.contains('astro')?14:0; // no green in Astro Red: a thin dashed edge becomes a thick solid one
+  for(let a=0,len=x?h:w;a<len;a+=dash?2*dash:len){const l=dash||len; if(x) g.fillRect(x>0?sw-e/2:w-sw-e/2,a,e,l); else g.fillRect(a,y>0?sh-e/2:h-sh-e/2,l,e)}
 }
 /* Which way the camera turns: the live picture is compared with the one of the last release, small and by its local
    contrast, so exposure does not matter. Works the same over USB and Wi-Fi. */
@@ -5279,7 +5282,7 @@ $('#panoGo').onclick=async()=>{
   if(!st.live){msg(tr('pg.needLive'),true);return}
   if(isMovie()){msg(tr('pg.still'),true);return}
   if(pgLoupe()){msg(tr('pg.loupe'),true);return}
-  const star=$('#starAfOn').checked; if(star) $('#starAfOn').click(); // back on at the end
+  const star=$('#starAfOn').checked; if(star){astroKeep=true; $('#starAfOn').click()} // back on at the end
   setZoom(1,undefined,undefined,true); // the strip sits at the edge of the picture
   const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,failed:false,star,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
   if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
@@ -5294,6 +5297,7 @@ const pgJpgs=()=>(cardShots||[]).filter(s=>isJpg(s.preview)).map(s=>s.preview);
 async function pgEnd(quiet){const mine=pg; pg=null; pgDraw(); $('#panoGo').focus({preventScroll:true});
   await pgFree(mine);
   if(mine.star&&!$('#starAfOn').checked) $('#starAfOn').click();
+  astroKeep=false; astroUi();
   if(!quiet) msg(tr('pg.cancelled')); return true}
 addEventListener('beforeunload',e=>{if(pg&&connected&&pg.shots.length) e.preventDefault()}); // the series would be lost
 document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd; pg.note=null; pg.way=pgWay(); pgDraw()});

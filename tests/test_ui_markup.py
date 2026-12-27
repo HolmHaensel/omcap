@@ -81,6 +81,26 @@ class AstroColours(unittest.TestCase):
         self.assertEqual(names - set(re.findall(r"(--[\w-]+):", astro[:astro.index("}")])), set())
 
 
+@unittest.skipUnless(NODE, "node missing")
+class AstroSwitch(unittest.TestCase):
+    """Red with Star AF, also while a panorama pauses it; normal otherwise."""
+
+    def test_states(self):
+        html = read_html()
+        i = html.index("let astroKeep=false")
+        code = html[i:html.index("const ASTRO=", i)]
+        js = """
+let connected=true, st={live:true}, star=false, cls=false; const drawAf=()=>{}, isStarActive=()=>star;
+const document={body:{classList:{contains:()=>cls,toggle:(n,v)=>{cls=v}}}}; const out=[], see=()=>{astroUi(); out.push(cls)};
+%s
+see(); star=true; see(); astroKeep=true; star=false; see(); st.live=false; see(); st.live=true;
+star=true; astroKeep=false; see(); star=false; see(); star=true; st.live=false; see();
+console.log(JSON.stringify(out))""" % code
+        r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[:500])
+        self.assertEqual(json.loads(r.stdout), [False, True, True, True, True, False, False])
+
+
 class LiveAids(unittest.TestCase):
     """Live view aids: functions and texts are present in index.html (no node needed)."""
 
