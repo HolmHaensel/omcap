@@ -5087,13 +5087,15 @@ function pgWay(){
   const [x,y]=PG_VEC[pg.dir], a=-lvRot*Math.PI/180, u=Math.round(x*Math.cos(a)-y*Math.sin(a)), v=Math.round(x*Math.sin(a)+y*Math.cos(a));
   return Object.keys(PG_VEC).find(k=>PG_VEC[k][0]===u&&PG_VEC[k][1]===v);
 }
+const pgLoupe=()=>vp.classList.contains('loupe');
 const pgKept=()=>pg.shots.filter(s=>!s.skip);
 function panoGrab(){
   const i=$('#live'); if(!pg) return null;
-  const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0); c.way=pg.way; return c;
+  const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0);
+  c.way=pgKept().length?pg.way:pg.dir==='auto'?null:pgWay(); return c; // now: the live view may stop during the release and lose its turn
 }
 // a picture without its strip would break the series: say why instead of releasing
-const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length===1&&!pg.way?(pg.turn&&pg.turn.bad>=PG_UNSURE?'pg.unsure':'pg.turn'):pgKept().length>=10?'pg.full':!st.live||!$('#live').naturalWidth?'pg.needLive':vp.classList.contains('loupe')?'pg.loupe':null;
+const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length>=10?'pg.full':!st.live||!$('#live').naturalWidth?'pg.needLive':pgLoupe()?'pg.loupe':pgKept().length&&!pg.way?(pg.turn&&pg.turn.bad>=PG_UNSURE?'pg.unsure':'pg.turn'):null;
 // card path of a guide shot, once the camera reports it; never a picture from before the series or of another shot.
 // Wi-Fi guesses the next file name: only certain while every earlier shot has its file, else the card list decides at the end
 function pgPath(mine,s,p){
@@ -5110,9 +5112,8 @@ async function pgLast(){try{return (await api('/api/lastshot')).path}catch{retur
 async function panoTaken(frame,saved,li,latestBefore){
   if(!pg||!frame) return null;
   const mine=pg, s={frame,file:null}, before=pgKept().length;
-  if(!before) mine.way=mine.dir==='auto'?null:pgWay(); // the live view can be turned until here
-  else if(before===1) mine.way=frame.way; // fixed for the series as it was at the release
-  mine.shots.push(s);
+  if(before<2) mine.way=frame.way||(before?mine.way:null); // from the second picture on fixed, as it was at the release
+  mine.note=null; mine.shots.push(s);
   pgDraw();
   let loc=(saved||[]).map(p=>p.split(/[\\/]/).pop()).find(n=>/\.jpe?g$/i.test(n));
   if(!loc&&st.transfer==='both'){ // already copied to the computer with the shot
@@ -5130,7 +5131,7 @@ function pgDraw(){
   const cv=$('#panoCv'), on=!!pg, kept=on?pgKept():[], last=kept[kept.length-1];
   $('#panoRow').hidden=!on; $('#panoGo').classList.toggle('on',on); cv.hidden=!last||!pg.way;
   if(!on) return;
-  document.querySelectorAll('[data-pd]').forEach(b=>{b.classList.toggle('on',b.dataset.pd===pg.dir); b.setAttribute('aria-pressed',b.dataset.pd===pg.dir); b.disabled=kept.length>1||pg.busy});
+  document.querySelectorAll('[data-pd]').forEach(b=>{b.classList.toggle('on',b.dataset.pd===pg.dir); b.setAttribute('aria-pressed',b.dataset.pd===pg.dir); b.disabled=kept.length>1&&!!pg.way||pg.busy});
   $('#panoCount').textContent=tr('pg.count',{n:kept.length});
   $('#panoUndo').disabled=!last; $('#panoJoin').disabled=kept.length<2||pg.busy;
   $('#panoHold').disabled=pg.shots.length>0;
@@ -5174,7 +5175,7 @@ function pgShift(a,b,w,h){ // how far the camera moved from a to b: {x, y} in pa
   return {x:top[0]/w,y:top[1]/h};
 }
 function pgTurn(t,m){ // one more look; t.now: the direction seen twice in a row, null while the camera only shakes
-  if(!m){t.bad++; t.n=0; return t}
+  if(!m){t.n=0; if(++t.bad>=PG_UNSURE) t.now=null; return t}
   const ax=Math.abs(m.x),ay=Math.abs(m.y),big=Math.max(ax,ay);
   const way=big<PG_MIN||Math.min(ax,ay)>big/2?null:ax>ay?(m.x>0?'right':'left'):(m.y>0?'down':'up');
   t.n=way===t.cand?t.n+1:1; t.cand=way; t.bad=0;
@@ -5188,13 +5189,15 @@ function pgLook(src,sw,sh){
   return {w,h,d:pgDetail(grayOf(pgSmallCtx.getImageData(0,0,w,h).data),w,h)};
 }
 function pgTick(){
-  if(!pg||pg.busy||document.hidden||!st.live||st.busy||vp.classList.contains('loupe')) return;
+  if(!pg||pg.busy||document.hidden||!st.live||st.busy) return;
+  if(pg.loupe!==pgLoupe()){pg.loupe=pgLoupe(); pgDraw()}
+  if(pg.loupe) return;
   const kept=pgKept(), last=kept[kept.length-1], i=$('#live'); if(!last||!i.naturalWidth) return;
   if(!pg.turn||pg.turn.shot!==last) pg.turn={shot:last,ref:pgLook(last.frame,last.frame.width,last.frame.height),now:null,cand:null,n:0,bad:0};
   const t=pg.turn, was=[pg.way,t.now,t.bad>=PG_UNSURE].join(), cur=pgLook(i,i.naturalWidth,i.naturalHeight);
   if(cur.h!==t.ref.h) return;
   pgTurn(t,pgShift(t.ref.d,cur.d,cur.w,cur.h));
-  if(pg.dir==='auto'&&kept.length===1&&t.now) pg.way=t.now; // may still change until the second picture
+  if(pg.dir==='auto'&&(kept.length===1||!pg.way)&&t.now) pg.way=t.now; // may still change until the second picture
   if([pg.way,t.now,t.bad>=PG_UNSURE].join()!==was) pgDraw();
 }
 setInterval(()=>{try{pgTick()}catch{}},250);
@@ -5205,6 +5208,8 @@ function pgTo(way){
 }
 const pgWrong=()=>!!(pg.way&&pg.turn&&pg.turn.now&&pg.turn.shot===pgKept().pop()&&pg.turn.now!==pg.way);
 function pgTip(n){
+  if(pg.note) return pg.note; // why the last join did not work, until the next action
+  if(pg.loupe) return tr('pg.loupe');
   if(!n) return tr(pg.dir==='auto'?'pg.firstAuto':'pg.first');
   if(n>=10) return tr('pg.full');
   if(!pg.way) return tr(pg.turn&&pg.turn.bad>=PG_UNSURE?'pg.unsure':'pg.turn');
@@ -5263,7 +5268,7 @@ $('#panoGo').onclick=async()=>{
   if(!st.live){msg(tr('pg.needLive'),true);return}
   if(isMovie()){msg(tr('pg.still'),true);return}
   let dir='auto'; try{dir=localStorage.getItem('omcap.panoPan')||dir}catch{}
-  const mine=pg={dir:PG_VEC[dir]?dir:'auto',way:null,turn:null,shots:[],known:new Set(),busy:false,holding:false,holdDone:false,back:[],held:[]}; pgDraw();
+  const mine=pg={dir:PG_VEC[dir]?dir:'auto',way:null,turn:null,loupe:false,note:null,shots:[],known:new Set(),busy:false,holding:false,holdDone:false,back:[],held:[]}; pgDraw();
   if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
   // Wi-Fi reports no file names of a shot: remember what is on the card now (times are too coarse to sort by)
   mine.busy=true; pgDraw(); $('#panoTip').textContent=tr('pg.reading');
@@ -5278,12 +5283,12 @@ async function pgEnd(quiet){const mine=pg; pg=null; pgDraw();
   if(!quiet) msg(tr('pg.cancelled')); return true}
 addEventListener('beforeunload',e=>{if(pg&&connected&&pg.shots.length) e.preventDefault()}); // the series and the held settings would be lost
 document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd;try{localStorage.setItem('omcap.panoPan',pg.dir)}catch{}
-  pg.way=pg.dir!=='auto'?pgWay():pg.turn?pg.turn.now:null; pgDraw()});
+  pg.note=null; pg.way=pg.dir!=='auto'?pgWay():pg.turn?pg.turn.now:null; pgDraw()});
 $('#panoOv').oninput=$('#panoOp').oninput=pgDraw;
-$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=true;pgDraw()}};
+$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=true;pg.note=null;pgDraw()}};
 $('#panoEnd').onclick=()=>pgEnd();
 $('#panoJoin').onclick=async()=>{
-  const mine=pg; mine.busy=true; pgDraw(); $('#panoTip').textContent=tr('pg.find');
+  const mine=pg; mine.busy=true; mine.note=null; pgDraw(); $('#panoTip').textContent=tr('pg.find');
   const say=(k,v)=>{$('#panoTip').textContent=tr(k,v)};
   try{
     const kept=pgKept(), n=mine.shots.length;
@@ -5291,16 +5296,16 @@ $('#panoJoin').onclick=async()=>{
     else if(kept.some(s=>!s.file||s.file.path)){ // Wi-Fi: the new JPGs on the card, by name, are the shots in order
       await loadCard();
       const neu=pgJpgs().filter(f=>!mine.known.has(f.path)).sort((a,b)=>a.path<b.path?-1:1);
-      if(neu.length>n){mine.busy=false;pgDraw();say('pg.extra',{have:neu.length,n});return}
+      if(neu.length>n){mine.busy=false;mine.note=tr('pg.extra',{have:neu.length,n});pgDraw();return}
       if(neu.length===n) mine.shots.forEach((s,k)=>{if(!s.file||s.file.path) s.file={path:neu[k].path,size:neu[k].size||0}});
     }
     const have=kept.filter(s=>s.file).length;
-    if(have<kept.length){mine.busy=false;pgDraw();say('pg.missing',{have,n:kept.length});return}
+    if(have<kept.length){mine.busy=false;mine.note=tr('pg.missing',{have,n:kept.length});pgDraw();return}
     const id=(await api('/api/panorama',{shots:kept.map(s=>s.file),way:mine.way})).panorama.id;
     const j=await pgWait(id,p=>say('pano.busy',{done:p.done,total:p.total}));
     if(j.error) throw new Error(j.error);
     if(pg!==mine||await pgEnd(true)) msg(tr('pano.done',{name:id})); local(); openViewer([localShot({name:id,mtime:Date.now()/1000})],0);
-  }catch(e){mine.busy=false; if(pg===mine) pgDraw(); $('#panoTip').textContent=e.message; msg(e.message,true)}
+  }catch(e){mine.busy=false; mine.note=e.message; if(pg===mine) pgDraw(); msg(e.message,true)}
 };
 async function pgWait(id,show){ // "Join automatically" may start the next series right after this one
   for(;;){const p=await api('/api/panorama'); if(p.id!==id) return {error:p.series.some(s=>s.id===id&&s.joined)?null:tr('pg.failed')}; if(!p.running) return p; show(p); await sleep(700)}

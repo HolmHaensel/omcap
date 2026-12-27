@@ -440,9 +440,9 @@ def _gains(frames, links, exposures, f_rel, pitch):
     """ln of the gain per frame and channel that makes the series equally bright, [n, 3].
 
     The neighbours' common part decides; the exposure data stand in where it is burnt out, black or contradicts them
-    by more than one stop. Colour (automatic white balance) follows by at most 15 %. The brightness of the whole lies
+    by more than one stop. Colour (automatic white balance) follows by at most 15 %, per step and in all. The brightness of the whole lies
     between those of the frames, where the middle of the panorama comes closest to a normal exposure; when even the
-    brightest frame is too dark for that, up to one stop above it."""
+    brightest frame is too dark for that, above it by as much as the frames differ, at most one stop."""
     np = _np()
     stop, total = math.log(2), [np.zeros(3)]
     for a, b, link, ea, eb in zip(frames, frames[1:], links, exposures, exposures[1:]):
@@ -465,9 +465,13 @@ def _gains(frames, links, exposures, f_rel, pitch):
         lum = np.concatenate([np.log(np.maximum(_linear(np.asarray(_small(i, 128).convert("L")) / 255.0), 1e-4)).ravel()
                               + l for i, l in zip(frames, light)])
         want = math.log(0.16) - float(np.median(lum))
-        light = light + min(max(want, -float(light.max())), stop - float(light.min()))
-        light = np.clip(light, -3 * stop, 3 * stop)
-    return light[:, None] + colour - colour.mean(axis=0)
+        low, high = float(light.min()), float(light.max())
+        shift, most = min(max(want, -high), min(stop, high - low) - low), 3 * stop
+        if high - low <= 2 * most:  # all gains inside the limits, else the frames would differ again
+            shift = min(max(shift, -most - low), most - high)
+        light = np.clip(light + shift, -most, most)
+    limit = math.log(1.15)
+    return light[:, None] + np.clip(colour - colour.mean(axis=0), -limit, limit)
 
 
 def _brighten(img, gain):
@@ -486,8 +490,13 @@ def _brighten(img, gain):
         y = np.where(x <= k, g * x, g * k + (1 - g * k) * u * bend / (1 + u * (bend - 1)))
         y = np.where(y <= 0.0031308, 12.92 * y, 1.055 * np.maximum(y, 1e-9) ** (1 / 2.4) - 0.055)
         table += [int(v) for v in np.clip(y * 255 + 0.5, 0, 255)]
-    small = _small(img, 256).convert("L")
-    bright = small.point([int(min(max((v - 150) / 75, 0), 1) * 255) for v in range(256)])
+    v = np.arange(256.0)
+    keep = np.clip((v - 150) / 75, 0, 1)
+    more = np.array(table).reshape(3, 256).mean(axis=0)
+    if gain.mean() > 0:  # what is brighter stays brighter: the lift ends on a line that meets the picture at 225
+        want = np.maximum(np.minimum(more, v + 0.6 * (225 - v)), v)
+        keep = np.where(more - v > 0.5, (more - want) / np.maximum(more - v, 0.5), keep)
+    bright = _small(img, 256).convert("L").point([int(k * 255 + 0.5) for k in keep])
     bright = bright.filter(ImageFilter.GaussianBlur(2)).resize(img.size, Image.BICUBIC)
     return Image.composite(img, img.point(table), bright)
 
@@ -512,7 +521,9 @@ def _place(frames, f_rel, pitch, progress=None):
     for i in range(1, len(frames)):
         m = _match(frames[i - 1], frames[i], f_rel, pitch)
         if m["score"] < MIN_SCORE:
-            raise StitchError("Frames %d and %d do not overlap enough" % (i, i + 1))
+            err = StitchError("Frames %d and %d do not overlap enough" % (i, i + 1))
+            err.link = i - 1
+            raise err
         links.append(m)
         x, y, t = pos[-1]
         c, s = math.cos(t), math.sin(t)
@@ -646,10 +657,10 @@ def _place_near(frames, f_rel, pitch, progress=None):
         found = []
         for p in (pitch - math.radians(step), pitch + math.radians(step)):
             try:
-                pos, links = _place(frames, f_rel, p)
+                pos, links = _place(frames, f_rel, p, progress)
             except StitchError:
-                continue
-            found.append((min(m["score"] for m in links), p, pos, links))
+                continue  # the pairs before the failed one matched at the first pitch: they need no better score
+            found.append((min(m["score"] for m in links[failed.link:]), p, pos, links))
         best = max(found, key=lambda x: x[0], default=None)
         if best and best[0] >= RETRY_SCORE:
             return best[1:]

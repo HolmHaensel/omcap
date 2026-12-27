@@ -172,6 +172,16 @@ class Stitch(unittest.TestCase):
         for g in (-1.4, 1.4):  # no visible step back, white stays white, bright areas keep their exposure
             row = np.asarray(panorama._brighten(ramp, np.full(3, g)))[32, :, 0].astype(int)
             self.assertGreaterEqual(np.diff(row).min(), -2)
+        for stops in (.5, 1, 2, 3, -1, -2):  # flat areas: what is brighter stays brighter
+            tones = [int(np.asarray(panorama._brighten(Image.new("RGB", (64, 48), (v,) * 3), np.full(3, stops * math.log(2))))[24, 32, 0])
+                     for v in range(0, 256, 5)]
+            self.assertGreaterEqual((np.array(tones) - np.maximum.accumulate(tones)).min(), -1, stops)
+        dark = [sc.point(lambda v: v // 8)] * 2  # a night series, a third of a stop apart: no full stop brighter
+        link = panorama._place_near([light(shoot(sc, i * .45), 0) for i in (0, 1)], f, 0.0)[2]
+        with mock.patch.object(panorama, "_tone_step", lambda *a: np.full(3, math.log(2) / 3)):
+            self.assertLess(panorama._gains(dark, link, [None, None], f, 0.0).max() / math.log(2), .7)
+        with mock.patch.object(panorama, "_tone_step", lambda *a: np.array([.1, 0, -.1])):  # colour does not add up
+            self.assertLess(np.abs(panorama._gains(dark * 5, link * 9, [None] * 10, f, 0.0)).max(), math.log(1.16))
             self.assertLess(np.abs(row[235:] - np.arange(235, 256)).max(), 2)
         self.assertIsNone(panorama._exposure({0x829A: 0.1}))
 
@@ -185,6 +195,10 @@ class Stitch(unittest.TestCase):
         with mock.patch.object(panorama, "_match", match({-3: 0.64, 3: 0.45})):
             pitch, pos, links = panorama._place_near([0, 1, 2], 0.8, 0.0)
         self.assertEqual((round(math.degrees(pitch)), len(pos), len(links)), (-3, 3, 2))
+        def weak_first(a, b, f, pitch):  # 1-2 is weak but accepted, only 2-3 has to be clear
+            return dict(match({-3: 0.7})(a, b, f, pitch), **({"score": 0.35} if b == 1 else {}))
+        with mock.patch.object(panorama, "_match", weak_first):
+            self.assertEqual(round(math.degrees(panorama._place_near([0, 1, 2], 0.8, 0.0)[0])), -3)
         with mock.patch.object(panorama, "_match", match({-3: 0.3, 6: 0.35})):  # weak hits are chance
             with self.assertRaisesRegex(panorama.StitchError, "Frames 2 and 3 do not overlap enough"):
                 panorama._place_near([0, 1, 2], 0.8, 0.0)
@@ -233,7 +247,7 @@ const out={};
 for(const [k,x,y] of [['right',1,0],['left',-1,0],['up',0,-1],['down',0,1]])
   for(const part of [.15,.35,.6]) out[k+part]=run([1,2].map(()=>cut(Math.round(x*part*W),Math.round(y*part*H),.6,6))).now; // darker and noisy
 out.shake=run([cut(2,1),cut(-3,0),cut(1,-2),cut(3,2)]).now;
-out.once=run([cut(12,0)]).now;
+out.once=run([cut(12,0)]).now; out.lost=run([cut(12,0),cut(12,0),...Array(PG_UNSURE).fill(null)]).now;
 out.back=run([cut(12,0),cut(12,0),cut(-12,0),cut(-12,0)]).now;
 out.home=run([cut(12,0),cut(12,0),cut(1,0),cut(1,0)]).now;
 out.diagonal=run([cut(12,10),cut(12,10)]).now;
@@ -250,7 +264,7 @@ console.log(JSON.stringify(out));
             for part in ("0.15", "0.35", "0.6"):
                 self.assertEqual(out[way + part], way, (way, part))
         self.assertEqual((out["shake"], out["once"], out["home"], out["diagonal"]), (None,) * 4)
-        self.assertEqual(out["back"], "left")
+        self.assertEqual((out["back"], out["lost"]), ("left", None))
         self.assertEqual((out["flat"], out["dark"], out["bars"], out["far"]), ([None, 2], None, None, 0))
 
 
