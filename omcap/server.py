@@ -1090,6 +1090,7 @@ pano_state = {"running": False, "done": 0, "total": 0, "error": None, "result": 
 pano_series = {}   # id (= name of the joined picture) -> {"files": [...], "local": all frames on the computer, ...}
 _pano_tried = set()  # ids joined or found not to fit together: the automatic mode leaves them alone
 _pano_lock = threading.Lock()
+_pano_loaded = {}  # (path, size) on the card -> copy of an earlier try; its size differs once the position is in it
 _pano_heads = {}   # (path, mtime_ns) -> picture info of a file on the computer
 
 
@@ -1173,6 +1174,7 @@ def pano_scan():
 def pano_forget_card():
     """After a disconnect: another camera may have other pictures under the same paths."""
     with _pano_lock:
+        _pano_loaded.clear()
         for k in [k for k, s in pano_series.items() if not s["local"]]:
             del pano_series[k]
 
@@ -1255,9 +1257,12 @@ def start_pano(sid):
                 if f["local"]:
                     paths.append(f["path"])
                     continue
-                if not _pano_idle(c):
-                    raise CameraError("Camera is busy" if cam is c else "Not connected")
-                paths.append(save_capture(f["path"], f.get("size")))
+                key = (f["path"], f.get("size"))
+                if not os.path.isfile(_pano_loaded.get(key, "")):
+                    if not _pano_idle(c):
+                        raise CameraError("Camera is busy" if cam is c else "Not connected")
+                    _pano_loaded[key] = save_capture(*key)
+                paths.append(_pano_loaded[key])
                 pano_state["done"] += 1
             panorama.stitch(paths, dest, s["direction"], way=s.get("way"),
                             progress=lambda d, t: pano_state.update(done=load + d))

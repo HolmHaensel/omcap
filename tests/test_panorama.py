@@ -7,6 +7,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -17,7 +18,7 @@ try:
 except ImportError:  # optional
     np = None
 
-from omcap import exif, panorama, server
+from omcap import camera, exif, panorama, server
 from omcap.camera import CameraError
 from tests.test_picture_info import build_ifd
 
@@ -268,6 +269,43 @@ console.log(JSON.stringify(out));
         self.assertEqual((out["flat"], out["dark"], out["bars"], out["far"]), ([None, 2], None, None, 0))
 
 
+class LoadAgain(unittest.TestCase):
+    """A picture that stalls or breaks off on a weak Wi-Fi link is loaded again."""
+
+    def test_retry(self):
+        import http.server
+        ways = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                way = ways.pop(0)
+                if way == "missing":
+                    return self.send_error(404)
+                self.send_response(200)
+                self.send_header("Content-Length", "10")
+                self.end_headers()
+                self.wfile.write(b"0123456789" if way == "ok" else b"0123")
+
+            def log_message(self, *args):
+                pass
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        cam = camera.Camera("127.0.0.1:%d" % srv.server_port)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(camera.time, "sleep"):
+            dest = os.path.join(d, "a.JPG")
+            for plan, fine, left in ((["cut", "ok"], True, 0), (["cut"] * 4, False, 1), (["missing", "ok"], False, 1)):
+                ways[:] = plan
+                if fine:
+                    cam.fetch_file("/DCIM/100OLYMP/a.JPG", dest)
+                    self.assertEqual(pathlib.Path(dest).read_bytes(), b"0123456789")
+                else:
+                    with self.assertRaisesRegex(CameraError, "a.JPG"):
+                        cam.fetch_file("/DCIM/100OLYMP/a.JPG", dest)
+                self.assertEqual(len(ways), left)
+
+
 class ServerFlow(unittest.TestCase):
     """Card series: found by the file heads, loaded, joined; the engine itself is replaced."""
 
@@ -295,6 +333,7 @@ class ServerFlow(unittest.TestCase):
         server.save_cfg.update(dir="", scheme="original", prefix="")
         server.pano_state.update(running=False, error=None, result=None, auto=False)
         server._pano_tried.clear()
+        server._pano_loaded.clear()
         server.state.update(take=None, movie=None, indexing=False)
 
     def wait(self):
@@ -302,6 +341,23 @@ class ServerFlow(unittest.TestCase):
         while server.pano_state["running"] and time.time() < end:
             time.sleep(0.01)
         self.assertFalse(server.pano_state["running"])
+
+    def test_second_try_loads_only_what_is_missing(self):
+        shots = [{"path": p, "size": len(self.heads[p])} for p in sorted(self.heads)[:2]]
+        def load(p, dest):
+            if p == shots[1]["path"] and len(loads) < 3:
+                raise CameraError("stalled")
+            pathlib.Path(dest).write_bytes(self.heads[p] + b"position")  # the copy is longer than the original
+        loads = []
+        self.cam.fetch_file.side_effect = lambda p, dest: (loads.append(p), load(p, dest))
+        with mock.patch.object(panorama, "stitch") as st:
+            for error in ("stalled", None):
+                server.pano_state["error"] = None
+                server.pano_join_shots(shots, "left")
+                self.wait()
+                self.assertEqual(server.pano_state["error"], error)
+        self.assertEqual(loads, [shots[0]["path"], shots[1]["path"], shots[1]["path"]])
+        self.assertEqual(len(st.call_args[0][0]), 2)
 
     def test_found_loaded_joined(self):
         got = server.pano_scan()["series"]

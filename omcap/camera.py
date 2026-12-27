@@ -6,6 +6,7 @@ Camera.write() and only if the client was created with allow_write=True.
 """
 import os
 import re
+import socket
 import threading
 import time
 import urllib.error
@@ -169,14 +170,23 @@ class Camera:
             return r.read()
 
     def fetch_file(self, path, dest, chunk=1 << 16):
-        """Save a file from the card locally (read-only on the camera)."""
+        """Save a file from the card locally (read-only on the camera). A transfer that stalls or breaks off on a
+        weak link starts again, at most twice; the lock is free in between."""
         _check_path(path)
-        with self._lock, self._open(path.lstrip("/"), timeout=30) as r, open(dest, "wb") as f:
-            while True:
-                b = r.read(chunk)
-                if not b:
-                    break
-                f.write(b)
+        for again in (2, 1, 0):
+            try:
+                with self._lock, self._open(path.lstrip("/"), timeout=10) as r, open(dest, "wb") as f:
+                    size, got = r.headers.get("Content-Length"), 0
+                    while b := r.read(chunk):
+                        got += f.write(b)
+                if size and got < int(size):
+                    raise CameraError("connection lost")
+                return
+            except (CameraError, socket.timeout, ConnectionError) as e:
+                if not again or getattr(e, "code", None):  # the camera answered: asking again does not help
+                    raise CameraError("Loading %s from the camera failed (%s). Move the camera closer and try again."
+                                      % (path.rsplit("/", 1)[-1], e), getattr(e, "code", None))
+                time.sleep(1)
 
     def read_file(self, path):
         """Read a file from the card into memory (read-only on the camera)."""
