@@ -146,14 +146,7 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 @media(prefers-reduced-motion:no-preference){#live.xf{animation:lvfade .18s ease-out}}
 @keyframes lvfade{from{opacity:.35}to{opacity:1}}
 #ovl,#panoCv,#grid,#afGrid,#aidCv{pointer-events:none}
-#panoNote{flex-basis:100%;color:var(--rec-text)}
-/* on the live picture: panorama on, pictures taken, what to do; beside the strip, never on it or in the middle */
-#panoHud{position:absolute;top:12px;left:12px;right:12px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;pointer-events:none;z-index:4} #panoHud[hidden]{display:none}
-#panoHud.right{left:37%} #panoHud.left{right:37%} #panoHud.down{top:37%}
-#panoHud>span{padding:5px 12px;border-radius:16px;background:rgba(0,0,0,.72);color:#fff;font-weight:600} #panoState{font-size:13px;color:var(--accent)!important}
-#panoHud.big #panoText{font-size:clamp(17px,2.2vw,24px);padding:12px 20px} #panoHud.good #panoText{background:var(--focus);color:#000} #panoHud.warn #panoText{color:var(--rec-text)}
-#panoArrow:not(:empty){margin-right:8px;font-size:1.25em;line-height:1}
-body.pano #focusChip,body.pano #dropChip,body.pano #levelChip{top:auto;bottom:56px}
+body.pano #focusChip{max-width:calc(100% - 24px);width:max-content;height:auto;min-height:32px;padding:5px 14px;text-align:center} #focusChip.ok.good{background:var(--focus);color:#000} #focusChip.ok.good .dot{display:none} body.pano #focusChip .dot{flex:none} /* panorama texts may wrap on a phone */
 #panoBar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)} #panoBar [hidden],#panoBar[hidden]{display:none}
 #panoJoin{flex:1 0 auto;white-space:nowrap} #panoJoin.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)} #panoUndo{background:transparent}
 /* a running panorama shows only what it needs; the tools come back at its end, or when live view or the magnifier needs them */
@@ -555,8 +548,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <div id="recChip" hidden><span class="dot"></span><span id="recText"></span></div>
     <div id="dropChip" hidden></div>
     <div id="rotChip" role="status" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg><span id="rotChipText"></span></div>
-    <div id="panoHud" hidden><span id="panoState"></span><span id="panoText"><span id="panoArrow" aria-hidden="true"></span><span id="panoTip" role="status"></span></span></div>
-    <div id="focusChip" hidden><span class="dot"></span><span id="focusChipText"></span></div>
+    <div id="focusChip" hidden><span class="dot"></span><span id="focusChipText" role="status"></span></div>
     <div id="levelChip" hidden><span class="dot"></span><span id="levelChipText"></span></div>
     <div id="valStrip" hidden></div>
     <div id="timerCount" hidden></div>
@@ -716,7 +708,6 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
         <select id="timerSel" hidden><option value="0">0</option><option value="2">2</option><option value="12">12</option></select>
       </div>
       <div id="panoBar" hidden>
-        <span id="panoNote" role="status" hidden></span>
         <div class="seg" id="panoDir" role="group" data-i18n-aria="pg.dir" aria-label="Pan direction" hidden>
           <button data-pd="right" data-i18n-aria="pg.right" aria-label="Pan to the right">→</button><button data-pd="left" data-i18n-aria="pg.left" aria-label="Pan to the left">←</button><button data-pd="up" data-i18n-aria="pg.up" aria-label="Pan upwards">↑</button><button data-pd="down" data-i18n-aria="pg.down" aria-label="Pan downwards">↓</button>
         </div>
@@ -1440,19 +1431,17 @@ const I18N={en:{
   "pano.title": "Panorama",
   "pg.start": "Panorama", "pg.startTitle": "Shows the edge of the last picture over the live view, so the next one lines up",
   "pg.dir": "Pan direction", "pg.right": "Pan to the right", "pg.left": "Pan to the left", "pg.up": "Pan upwards", "pg.down": "Pan downwards",
-  "pg.to.right": "to the right", "pg.to.left": "to the left", "pg.to.up": "upwards", "pg.to.down": "downwards",
-  "pg.first": "Take the first picture.",
-  "pg.turn": "Turn left or right.",
-  "pg.unsure": "The app cannot see which way you turn. Choose the direction, or turn back a little.",
-  "pg.wrong": "You are turning {now}, but the panorama goes {to}. Turn back.",
+  "pg.turn": "Turn left or right ↔",
+  "pg.unsure": "Direction not clear. Choose it below.",
+  "pg.wrong": "Wrong way, turn back {arrow}",
   "pg.undo": "Leave out last", "pg.finish": "Finish and join", "pg.cancel": "Cancel", "pg.again": "Try again",
   "pg.still": "The panorama needs a photo mode.",
   "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
-  "pg.on": "Panorama", "pg.count": "Panorama · {n} taken",
-  "pg.start1": "Panorama on. Take the first picture, then turn in one direction. Keep some distance to near objects.",
-  "pg.more": "Keep turning {to}.", "pg.good": "Good, take the picture.", "pg.back": "Too far. Turn back a little.",
-  "pg.next": "Turn {to} until the strip matches, then take the next picture.",
-  "pg.held": "Focus held", "pg.notHeld": "Focus not held (USB only)",
+  "pg.count": "Panorama · {n} taken · {tip}", "pg.notJoined": "Not joined, see below",
+  "pg.first": "Panorama on. Take a picture, then turn one way.", "pg.near": "Keep some distance to near objects.",
+  "pg.more": "Keep turning {arrow}", "pg.good": "Good, take the picture", "pg.back": "Too far. Turn back a little {arrow}",
+  "pg.next": "Turn {arrow} until the strip matches",
+  "pg.held": "Focus held for the series", "pg.notHeld": "Focus is not held over Wi-Fi (USB only)",
   "pg.holdFail": "The focus could not be held: {err}",
   "pg.backFail": "The AF mode could not be set back. Please set it to {mode}.",
   "pg.full": "10 pictures are the limit. Finish the panorama.",
@@ -4645,9 +4634,11 @@ function showNoFocus(){focusHit=null;focusMiss=Date.now()+FOCUS_SHOW;focusChipUp
 function focusChipUpdate(){
   const c=$('#focusChip'),ok=focusHit&&focusHit.until>Date.now(),miss=!ok&&focusMiss>Date.now();
   const working=st.live&&(focusing||st.stage>=1)&&!ok&&!miss;
-  c.hidden=!(st.live&&(ok||miss||working));
-  c.classList.toggle('ok',!!ok); c.classList.toggle('miss',miss);
-  $('#focusChipText').textContent=tr(ok?'lv.inFocus':miss?'lv.noFocus':'lv.focusing');
+  const focus=st.live&&(ok||miss||working), pano=!focus&&pg&&pg.chip; // the panorama guide uses the same chip and comes back after a focus message
+  c.hidden=!(focus||pano);
+  c.classList.toggle('ok',pano?pano.cls==='ok':!!ok); c.classList.toggle('miss',pano?pano.cls==='miss':miss); c.classList.toggle('good',!!pano&&pano.cls==='ok');
+  const t=pano?pano.text:tr(ok?'lv.inFocus':miss?'lv.noFocus':'lv.focusing'), e=$('#focusChipText');
+  if(focus||pano){if(e.textContent!==t) e.textContent=t}else e.textContent=''; // read out only when it changes
 }
 function drawAf(){
   focusChipUpdate();
@@ -5126,7 +5117,7 @@ async function panoTaken(frame,saved,latestBefore){
   }
   if(loc) s.file={local:loc};
   else if(isUsb) pgPath(mine,s,await pgLast());
-  if(isUsb&&!before) await pgHold(mine); // the first picture is written now
+  if(!before){if(isUsb) await pgHold(mine); else msg(tr('pg.notHeld'))} // the first picture is written now
   return s;
 }
 /* USB: MF from the first picture on, so the AF does not pick another distance for the next one. The server knows the
@@ -5134,40 +5125,36 @@ async function panoTaken(frame,saved,latestBefore){
 async function pgHold(mine){
   mine.busy=true; pgDraw();
   try{
-    await api('/api/focushold',{on:true}); mine.hold=mine.held=true;
+    await api('/api/focushold',{on:true}); mine.hold=true; msg(tr('pg.held'));
     mine.ping=setInterval(()=>{api('/api/focushold',{on:true}).catch(()=>{})},30000);
   }catch(e){mine.hold=true; msg(tr('pg.holdFail',{err:e.message}),true)} // may be set all the same: free it at the end
   mine.busy=false;
   if(pg!==mine) await pgFree(mine); else pgDraw(); // ended meanwhile
 }
 async function pgFree(mine){
-  clearInterval(mine.ping); if(!mine.hold) return; mine.hold=mine.held=false;
+  clearInterval(mine.ping); if(!mine.hold) return; mine.hold=false;
   try{await api('/api/focushold',{on:false})}catch(e){msg(e.message,true)}
 }
 let pgLeft=null; // said once: the AF mode is still MF
 function pgLeftSeen(mode){if(mode&&!lastProps) return; if(mode&&mode!==pgLeft) msg(tr('pg.backFail',{mode:valName('focusmode',mode)}),true); pgLeft=mode||null}
 addEventListener('pagehide',()=>{if(pg&&pg.hold) fetch('/api/focushold',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:'{"on":false}'}).catch(()=>{})});
 const PG_BACK={right:'left',left:'right',up:'down',down:'up'};
-function pgSay(t){const e=$('#panoTip'); if(e.textContent!==t) e.textContent=t} // read out by screen readers: only when it changes
+const PG_ARROW={right:'→',left:'←',up:'↑',down:'↓'};
+function pgSay(t,cls){const n=pgKept().length; pg.chip={text:n?tr('pg.count',{n,tip:t}):t,cls}; focusChipUpdate()} // the chip on the live view
 function pgDraw(){
   const cv=$('#panoCv'), on=!!pg, kept=on?pgKept():[], last=kept[kept.length-1];
   const n=kept.length, show=(id,v)=>{$(id).hidden=!v};
-  show('#panoBar',on); show('#panoHud',on); cv.hidden=!last||!pg.way;
+  show('#panoBar',on); cv.hidden=!last||!pg.way;
   document.body.classList.toggle('pano',on); document.body.classList.toggle('panoFix',on&&pg.fix);
-  if(!on) return;
+  if(!on){focusChipUpdate();return}
   // only what can be used now
   show('#panoDir',!pg.busy&&n===1&&(pg.dir!=='auto'||!pg.way&&pgUnsure()));
   document.querySelectorAll('[data-pd]').forEach(b=>{b.classList.toggle('on',b.dataset.pd===pg.dir); b.setAttribute('aria-pressed',b.dataset.pd===pg.dir)});
   show('#panoUndo',n&&!pg.busy); show('#panoJoin',n>1&&!pg.busy);
   $('#panoJoin').textContent=tr(pg.failed?'pg.again':'pg.finish');
-  const note=pg.note||pg.fix&&tr(pg.fix), wrong=!note&&pgWrong(), good=!note&&!pg.busy&&n<10&&!wrong&&pgFarNow()==='good';
-  show('#panoNote',!!note); $('#panoNote').textContent=note||'';
-  const big=!n&&!pg.busy&&Date.now()<pg.big, way=n&&pg.way?pgSide(pg.way):'';
-  $('#panoState').textContent=n?[tr('pg.count',{n}),!isUsb?tr('pg.notHeld'):pg.held?tr('pg.held'):''].filter(Boolean).join(' · '):tr('pg.on');
-  $('#panoHud').className=[way,good&&'good',wrong&&'warn',big&&'big'].filter(Boolean).join(' ');
-  show('#panoText',!note); pgSay(note?'':big?tr('pg.start1'):pgTip(n));
-  const arrow=wrong?PG_BACK[way]:!note&&n&&n<10&&!pg.busy?pgFarNow()==='back'?PG_BACK[way]:way||'any':'';
-  $('#panoArrow').textContent=good?'✓':{right:'→',left:'←',up:'↑',down:'↓',any:'↔'}[arrow]||'';
+  const wrong=!pg.fix&&pgWrong(), good=!pg.note&&!pg.fix&&!pg.busy&&n<10&&!wrong&&pgFarNow()==='good';
+  if(pg.note) pgSay(tr('pg.notJoined'),'miss'); // the reason is in the message line
+  else pgSay(pg.fix?tr(pg.fix):pgTip(n),pg.fix||wrong?'miss':good?'ok':'');
   if(cv.hidden) return;
   const f=last.frame,w=cv.width=f.width,h=cv.height=f.height,g=cv.getContext('2d'),o=PG_STRIP,[x,y]=PG_VEC[pg.way];
   const sw=x?Math.round(w*o):w, sh=y?Math.round(h*o):h; // strip size
@@ -5232,7 +5219,6 @@ function pgLook(src,sw,sh){
 }
 function pgTick(){
   if(!pg||pg.busy||document.hidden||st.busy) return;
-  if(pg.big&&Date.now()>pg.big){pg.big=0; pgDraw()}
   const fix=!st.live?'pg.needLive':pgLoupe()?'pg.loupe':null; // the user has to do this first, with the tools shown again
   if(pg.fix!==fix){pg.fix=fix; pgDraw()}
   if(fix) return;
@@ -5251,15 +5237,14 @@ function pgSide(way){
   const [x,y]=PG_VEC[way], a=lvRot*Math.PI/180, u=Math.round(x*Math.cos(a)-y*Math.sin(a)), v=Math.round(x*Math.sin(a)+y*Math.cos(a));
   return Object.keys(PG_VEC).find(k=>PG_VEC[k][0]===u&&PG_VEC[k][1]===v);
 }
-const pgTo=way=>tr('pg.to.'+pgSide(way));
 const pgWrong=()=>!!(pg.way&&pg.turn&&pg.turn.now&&pg.turn.shot===pgKept().pop()&&pg.turn.now!==pg.way);
 const pgFarNow=()=>pg.turn&&pg.turn.shot===pgKept().pop()?pg.turn.far:null;
 function pgTip(n){
   if(!n) return tr('pg.first');
   if(n>=10) return tr('pg.full');
   if(!pg.way) return tr(pgUnsure()?'pg.unsure':'pg.turn');
-  if(pgWrong()) return tr('pg.wrong',{now:pgTo(pg.turn.now),to:pgTo(pg.way)});
-  const far=pgFarNow(); return tr(far?'pg.'+far:'pg.next',{to:pgTo(pg.way)});
+  const side=pgSide(pg.way), far=pgFarNow(), wrong=pgWrong();
+  return tr(wrong?'pg.wrong':far?'pg.'+far:'pg.next',{arrow:PG_ARROW[wrong||far==='back'?PG_BACK[side]:side]});
 }
 $('#panoGo').onclick=async()=>{
   if(pg){pgEnd();return}
@@ -5268,7 +5253,7 @@ $('#panoGo').onclick=async()=>{
   if(pgLoupe()){msg(tr('pg.loupe'),true);return}
   const star=$('#starAfOn').checked; if(star) $('#starAfOn').click(); // back on at the end
   setZoom(1,undefined,undefined,true); // the strip sits at the edge of the picture
-  const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,big:Date.now()+6000,failed:false,star,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true});
+  const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,failed:false,star,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
   if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
   // Wi-Fi reports no file names of a shot: remember what is on the card now (times are too coarse to sort by)
   mine.busy=true; pgDraw(); pgSay(tr('pg.reading'));
@@ -5297,11 +5282,11 @@ $('#panoJoin').onclick=async()=>{
     else if(kept.some(s=>!s.file||s.file.path)){ // Wi-Fi: the new JPGs on the card, by name, are the shots in order
       await loadCard();
       const neu=pgJpgs().filter(f=>!mine.known.has(f.path)).sort((a,b)=>a.path<b.path?-1:1);
-      if(neu.length>n){mine.busy=false;mine.note=tr('pg.extra',{have:neu.length,n});pgDraw();return}
+      if(neu.length>n){mine.busy=false;mine.note=tr('pg.extra',{have:neu.length,n});msg(mine.note,true);pgDraw();return}
       if(neu.length===n) mine.shots.forEach((s,k)=>{if(!s.file||s.file.path) s.file={path:neu[k].path,size:neu[k].size||0}});
     }
     const have=kept.filter(s=>s.file).length;
-    if(have<kept.length){mine.busy=false;mine.note=tr('pg.missing',{have,n:kept.length});pgDraw();return}
+    if(have<kept.length){mine.busy=false;mine.note=tr('pg.missing',{have,n:kept.length});msg(mine.note,true);pgDraw();return}
     const id=(await api('/api/panorama',{shots:kept.map(s=>s.file),way:mine.way})).panorama.id;
     const j=await pgWait(id,p=>say('pano.busy',{done:p.done,total:p.total}));
     if(j.error) throw new Error(j.error);
