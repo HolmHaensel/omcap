@@ -151,6 +151,30 @@ class Stitch(unittest.TestCase):
             panorama.stitch(paths, dest, 1)
         self.assertFalse(os.path.exists(dest))
 
+    def test_even_brightness(self):
+        """Frames exposed differently come out equally bright; a series with one exposure stays as it is."""
+        sc = scene().point(lambda v: int(v * 0.55 + 25))
+        def light(im, stops):  # as the camera would have exposed it
+            v = panorama._linear(np.asarray(im, dtype=np.float32) / 255) * 2.0 ** stops
+            return Image.fromarray((np.clip(np.where(v <= .0031308, 12.92 * v, 1.055 * v ** (1 / 2.4) - .055), 0, 1) * 255 + .5).astype(np.uint8))
+        f = 0.8
+        for stops, told in (((0, -1.5, .5), True), ((0, -1.2, 0), False), ((0, 0, 0), True)):
+            frames = [light(shoot(sc, i * .45), e) for i, e in enumerate(stops)]
+            pitch, pos, links = panorama._place_near(frames, f, 0.0)
+            gains = panorama._gains(frames, links, [e * math.log(2) if told else None for e in stops], f, pitch)
+            total = gains.mean(axis=1) / math.log(2) + stops  # stops of every frame after the correction
+            self.assertLess(np.ptp(total), .15, stops)
+            self.assertTrue(min(stops) - .1 <= total.mean() <= max(stops) + .1, stops)
+            if not any(stops):
+                self.assertLess(np.abs(gains).max(), .01)
+                self.assertIs(panorama._brighten(frames[0], gains[0]), frames[0])  # not touched at all
+        ramp = Image.fromarray(np.tile(np.arange(256, dtype=np.uint8)[None, :, None], (64, 1, 3)))
+        for g in (-1.4, 1.4):  # no visible step back, white stays white, bright areas keep their exposure
+            row = np.asarray(panorama._brighten(ramp, np.full(3, g)))[32, :, 0].astype(int)
+            self.assertGreaterEqual(np.diff(row).min(), -2)
+            self.assertLess(np.abs(row[235:] - np.arange(235, 256)).max(), 2)
+        self.assertIsNone(panorama._exposure({0x829A: 0.1}))
+
     def test_pair_that_fails_at_the_common_pitch_is_tried_beside_it(self):
         # camera test 2026-12-27: pitch 0 found from the series, pair 2-3 matched only at -3 degrees
         def match(good):

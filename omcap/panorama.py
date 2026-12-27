@@ -395,6 +395,102 @@ def _crop_box(have):
     return (min((x0 + 1) * k, W - 1), min((y0 + 1) * k, H - 1), max((x1 - 1) * k, 1), max((y1 - 1) * k, 1))
 
 
+# ---------- even brightness ----------
+def _linear(v):
+    """sRGB values 0 to 1 -> light."""
+    np = _np()
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def _exposure(ex):
+    """ln of the light let in (time, aperture, ISO) from an Exif IFD, or None."""
+    try:
+        t, n, iso = float(ex[0x829A]), float(ex[0x829D]), ex[0x8827]
+        return math.log(t * float(iso[0] if isinstance(iso, tuple) else iso) / n ** 2)
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, IndexError):
+        return None
+
+
+def _tone_step(a, b, link, f_rel, pitch):
+    """ln(light in a / light in b) of the common part, per channel, or None when too little of it is well exposed."""
+    np = _np()
+    from PIL import ImageFilter
+    w = 320
+    a, b = (_small(i, w).filter(ImageFilter.GaussianBlur(2)) for i in (a, b))
+    h = b.height
+    (pa, ma), (pb, mb) = (_warp(i, f_rel * w, pitch, 0, w, h, w / 2, h / 2) for i in (a, b))
+    pa, pb = np.asarray(pa, dtype=np.float32), np.asarray(pb, dtype=np.float32)
+    gy, gx = np.mgrid[0:h, 0:w]
+    u, v, c, s = gx - w / 2, gy - h / 2, math.cos(link["theta"]), math.sin(link["theta"])
+    x, y = c * u - s * v + link["dx"] * w, s * u + c * v + link["dy"] * w
+    ex, ey = (np.interp(y / w, link["rows"], link[k]) * w for k in ("ex", "ey"))
+    xi, yi = np.round(x + ex + w / 2).astype(int), np.round(y + ey + h / 2).astype(int)
+    ok = (xi >= 0) & (xi < w) & (yi >= 0) & (yi < h) & (np.asarray(mb) > 0)
+    xi, yi = xi.clip(0, w - 1), yi.clip(0, h - 1)
+    va = pa[yi, xi]
+    ok &= np.asarray(ma)[yi, xi] > 0
+    for v8 in (va, pb):  # neither burnt out nor black
+        ok &= (v8.min(axis=2) > 10) & (v8.max(axis=2) < 235)
+    if ok.sum() < w * h * 0.01:
+        return None
+    return np.median(np.log(_linear(va[ok] / 255) / _linear(pb[ok] / 255)), axis=0)
+
+
+def _gains(frames, links, exposures, f_rel, pitch):
+    """ln of the gain per frame and channel that makes the series equally bright, [n, 3].
+
+    The neighbours' common part decides; the exposure data stand in where it is burnt out, black or contradicts them
+    by more than one stop. Colour (automatic white balance) follows by at most 15 %. The brightness of the whole lies
+    between those of the frames, where the middle of the panorama comes closest to a normal exposure."""
+    np = _np()
+    stop, total = math.log(2), [np.zeros(3)]
+    for a, b, link, ea, eb in zip(frames, frames[1:], links, exposures, exposures[1:]):
+        told = None if ea is None or eb is None else ea - eb
+        step = _tone_step(a, b, link, f_rel, pitch)
+        if step is None:
+            light, colour = told or 0.0, np.zeros(3)
+        else:
+            light, colour = float(step.mean()), step - step.mean()
+            if told is not None and abs(light - told) > stop:
+                light = told
+        if told is not None and abs(told) < 0.05 and abs(light) < 0.15:
+            light = 0.0  # same exposure: the rest is the lens or the match, not the camera
+        colour = np.clip(colour, -math.log(1.15), math.log(1.15)) if np.abs(colour).max() > 0.04 else np.zeros(3)
+        total.append(total[-1] + light + colour)
+    g = np.array(total)
+    light = g.mean(axis=1)
+    colour = g - light[:, None]
+    if np.ptp(light) > 0:
+        lum = np.concatenate([np.log(np.maximum(_linear(np.asarray(_small(i, 128).convert("L")) / 255.0), 1e-4)).ravel()
+                              + l for i, l in zip(frames, light)])
+        want = math.log(0.16) - float(np.median(lum))
+        light = light + min(max(want, -float(light.max())), -float(light.min()))
+        light = np.clip(light, -2 * stop, 2 * stop)
+    return light[:, None] + colour - colour.mean(axis=0)
+
+
+def _brighten(img, gain):
+    """Picture times gain (ln, per channel) in light; white stays white, bright parts run softly into it.
+
+    Large bright areas (a window, the sky) keep their own exposure, so nothing more burns out."""
+    np, Image = _np(), _pil()
+    from PIL import ImageFilter
+    if np.abs(gain).max() < 0.01:
+        return img
+    x, table = _linear(np.arange(256) / 255.0), []
+    for g in np.exp(gain):
+        k = min(0.5, 0.5 / g)
+        u = np.maximum(x - k, 0) / (1 - k)
+        bend = g * (1 - k) / (1 - g * k)
+        y = np.where(x <= k, g * x, g * k + (1 - g * k) * u * bend / (1 + u * (bend - 1)))
+        y = np.where(y <= 0.0031308, 12.92 * y, 1.055 * np.maximum(y, 1e-9) ** (1 / 2.4) - 0.055)
+        table += [int(v) for v in np.clip(y * 255 + 0.5, 0, 255)]
+    small = _small(img, 256).convert("L")
+    bright = small.point([int(min(max((v - 150) / 75, 0), 1) * 255) for v in range(256)])
+    bright = bright.filter(ImageFilter.GaussianBlur(2)).resize(img.size, Image.BICUBIC)
+    return Image.composite(img, img.point(table), bright)
+
+
 # ---------- main step ----------
 # How a series is turned so that the pan runs left to right in the picture data (PIL transpose operations).
 _TURN = {"right": (), "left": ("ROTATE_180",), "down": ("ROTATE_90",), "up": ("ROTATE_270",)}
@@ -573,7 +669,7 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
         raise StitchError("A panorama needs 2 to %d frames" % MAX_FRAMES)
     n, total = len(paths), 2 * len(paths) - 1
     tell = (lambda d: progress(d, total)) if progress else (lambda d: None)
-    info, size, icc, orient, small = None, None, None, 1, []
+    info, size, icc, orient, small, exposures = None, None, None, 1, [], []
     for p in paths:
         with Image.open(p) as im:
             if size is None:
@@ -583,6 +679,7 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
                 src_exif = im.getexif()
             elif im.size != size:
                 raise StitchError("The frames have different sizes")
+            exposures.append(_exposure(im.getexif().get_ifd(0x8769)))
             im.draft("RGB", (ALIGN_W[1], ALIGN_W[1]))
             small.append(im.convert("RGB"))
     focal = info.get("focal")
@@ -606,6 +703,7 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
         w, h = h, w
     pitch = _find_pitch(frames, f_px / w)
     pitch, pos, links = _place_near(frames, f_px / w, pitch, tell)
+    gains = _gains(frames, links, exposures, f_px / w, pitch)
     pos = _level(pos)
     # output size: rims of all frames
     ox, oy = _outline(w, h, f_px, pitch)
@@ -618,7 +716,7 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
     canvas, have = np.zeros((ch, cw, 3), dtype=np.uint8), np.zeros((ch, cw), dtype=bool)
     for i, p in enumerate(paths):
         with Image.open(p) as im:
-            full = _turn(im.convert("RGB"), _TURN[way])
+            full = _brighten(_turn(im.convert("RGB"), _TURN[way]), gains[i])
         if zoom < 1:
             full = full.resize((round(w * zoom), round(h * zoom)), Image.LANCZOS)
         x, y, t = pos[i]
