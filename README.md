@@ -27,7 +27,7 @@ cameras taking pictures for many years.
 ## Highlights
 
 - **Shoot from the computer, cable or no cable:** live view at 30 fps, tap to focus in about half a second, all main settings in the LV super control panel.
-- **Star AF for the night sky:** measures star size live, focuses by itself over USB and locks the focus.
+- **Star AF for the night sky:** measures star size live, focuses by itself over USB and locks the focus. The page turns dark red meanwhile.
 - **No card? No problem:** over USB pictures go straight to the computer.
 - **Looks & HSL color wheel and RAW AI Denoise** – 100 % on your computer, no cloud, no account.
 - **Phone, second monitor and webcam for OBS**, Zoom and Teams.
@@ -128,6 +128,8 @@ Wishes are welcome in [Discussions](https://github.com/HolmHaensel/omcap/discuss
 - **Camera clock:** `POST /api/clock` sets the camera clock to the computer's time (Wi-Fi: `set_utctimediff`, USB: PTP DateTime). Writes to the camera, so only with `--allow-write`. Tested over USB, not over Wi-Fi.
 - **Sync suggestions:** after connecting, the app suggests setting the camera clock when it is 3 s or more off (USB only: Wi-Fi has no command that reads the clock) and writing your location into saved photos. Nothing changes without a click; both suggestions can be switched off under **Save to**.
 - **GPS in your photos:** in the Save panel, "Write my GPS position into saved photos" uses the browser's location and writes it into the copies on the computer (JPG: XMP inside, ORF: `NAME.xmp` next to it). The camera is not changed. Browsers give the location only on `localhost` or https, so not on a phone over `--lan`.
+- **Panorama:** shoot the series on the camera (mode dial SCN, Panorama), saved as JPG; Playback then lists it and **Join** puts the frames together as `PANO_<time>_<frames>.jpg` in the save folder (needs `numpy` and `Pillow`). Best results: turn the camera around the lens instead of moving it, and keep a distance to near things. The app cannot select SCN, neither over USB nor over Wi-Fi.
+- **Panorama guide:** with the live view on, press **Panorama** and take the first picture with the shutter button of the app. Turn the camera in one direction (left, right, up or down): the app finds the direction (when it cannot, it asks for the arrow), shows the edge of that picture over the live view and says when the overlap is right. Take the next one at "Good, take the picture", then **Finish and join**. Brightness differences are evened out when joining. Over USB the app switches to MF after the first picture, so the focus of the first picture stays (focus on what matters there), and sets the AF mode back at the end. **USB only:** over Wi-Fi the focus is not held. Keep some distance to near objects.
 - **Time lapse deflicker:** after a Time lapse series with "Copy to computer", "Deflicker + movie" evens out brightness jumps (method of struffel/simple-deflicker) and writes `timelapse_<time>/` plus an MP4 (needs `numpy`, `imageio` and ffmpeg). Also as `python3 -m omcap.deflicker IN OUT --movie out.mp4`.
 - **No camera at hand:** `em1-capture-sim` starts a simulated E-M1 (Wi-Fi commands, card, live view). Then `em1-capture --host 127.0.0.1:8090 --allow-write`.
 

@@ -211,6 +211,79 @@ def connections():
             "names": names, "lan": bool(lan["key"])}
 
 
+# Panorama guide (REQ-F78, USB only): MF from the first picture to the end, so the AF does not pick another distance.
+# The AF mode before is written down first: a lost page, server or cable must not leave the camera in MF.
+FOCUS_HOLD_S = 180  # set back when the page does not ask again (it does every 30 s)
+focus_hold_lock = threading.RLock()
+focus_hold_timer = None
+
+
+def _focus_note(rec):
+    with _settings_lock:
+        data = _read_settings_file()
+        data.pop("focus_hold", None)
+        if rec:
+            data["focus_hold"] = rec
+        _write_settings_file(data)
+
+
+def _focus_noted():
+    rec = _read_settings_file().get("focus_hold")
+    return rec if isinstance(rec, dict) and rec.get("mode") else None
+
+
+def focus_hold():
+    """Switch to MF for the series. True: held (again), False: the camera was in MF already."""
+    global focus_hold_timer
+    if conn_type != "usb":
+        raise CameraError("The focus can only be held over USB")
+    with focus_hold_lock:
+        before = cam.focus_mode()
+        body, rec = cam.body_id(), _focus_noted()
+        if before != "1":
+            if rec and rec.get("body") == body:  # changed on the camera during the series: the user's choice
+                return False
+            _focus_note({"mode": before, "body": body})
+            cam.set_prop("focusmode", "1")
+            state["props_rev"] += 1
+        elif not rec:
+            return False
+        if focus_hold_timer:
+            focus_hold_timer.cancel()
+        focus_hold_timer = threading.Timer(FOCUS_HOLD_S, _focus_free_quiet)
+        focus_hold_timer.daemon = True
+        focus_hold_timer.start()
+        state["focus_left"] = None
+        return True
+
+
+def focus_free():
+    """Set the AF mode back that the series found; the note goes only when the camera has it."""
+    global focus_hold_timer
+    with focus_hold_lock:
+        if focus_hold_timer:
+            focus_hold_timer.cancel()
+            focus_hold_timer = None
+        rec = _focus_noted()
+        if not rec or conn_type != "usb":
+            return
+        state["focus_left"] = rec["mode"]
+        if rec.get("body") != cam.body_id():
+            return  # another body, or not known: only tell the user
+        if cam.focus_mode() == "1":  # else changed by hand meanwhile: leave it
+            cam.set_prop("focusmode", rec["mode"])
+            state["props_rev"] += 1
+        _focus_note(None)
+        state["focus_left"] = None
+
+
+def _focus_free_quiet():
+    try:
+        focus_free()
+    except (CameraError, WriteBlocked, OSError, AttributeError) as e:  # the note stays: next try at the next connect
+        print("Setting the AF mode back failed:", e, flush=True)
+
+
 def connect(kind):
     global cam, live, conn_type
     disconnect()
@@ -231,6 +304,8 @@ def connect(kind):
     else:
         raise ValueError("Unknown connection")
     conn_type = kind
+    if kind == "usb" and options["allow_write"]:
+        _focus_free_quiet()  # left over from a series that lost the camera
 
 
 http_server = None  # set by main(), used by /api/quit
@@ -257,6 +332,8 @@ def disconnect():
                 except Exception:
                     pass
     star_af_thread = None
+    if conn_type == "usb":
+        _focus_free_quiet()
     stop_index()  # the card index read ends at its next step (what it read is kept)
     if conn_type == "usb" and state.get("take"):
         try:
@@ -280,6 +357,7 @@ def disconnect():
     if conn_type == "usb":
         cam.close()
     cam, live, conn_type = None, None, None
+    pano_forget_card()
     with zoom_lock:
         zoom_state["token"] += 1
         zoom_state["moving"] = None
@@ -912,6 +990,7 @@ def load_save_cfg():
             return
         if isinstance(c.get("open_app"), str) and c["open_app"].strip():
             open_app_cfg["id"] = c["open_app"].strip()
+        pano_state["auto"] = c.get("pano_auto") is True
         cfg = {"dir": validate_save_dir(c.get("dir")), "scheme": c.get("scheme", "original"),
                "prefix": str(c.get("prefix") or "")}
         if cfg["scheme"] not in SAVE_SCHEMES:
@@ -1078,6 +1157,211 @@ def start_deflicker(window=15, fps=25, movie=True):
         finally:
             deflicker_state["running"] = False
 
+    threading.Thread(target=run, daemon=True).start()
+
+
+# ---------- Panorama: join the frames of an SCN Panorama series (runs on the computer, USB and Wi-Fi) ----------
+PANO_SCAN = 60  # newest JPGs looked at per place; each needs its file head from the camera once
+pano_state = {"running": False, "done": 0, "total": 0, "error": None, "result": None, "id": None, "auto": False,
+              "card_skipped": False}
+pano_series = {}   # id (= name of the joined picture) -> {"files": [...], "local": all frames on the computer, ...}
+_pano_tried = set()  # ids joined or found not to fit together: the automatic mode leaves them alone
+_pano_lock = threading.Lock()
+_pano_loaded = {}  # (path, size) on the card -> copy of an earlier try; its size differs once the position is in it
+_pano_heads = {}   # (path, mtime_ns) -> picture info of a file on the computer
+
+
+def _pano_idle(c):
+    """The same camera is still connected and does nothing a file read would disturb (Playback is fine)."""
+    return (c is not None and cam is c and not (
+        busy.locked() or state["indexing"] or c.stage or state["take"] or state["movie"] or job["running"]
+        or star_af_state["running"] or zoom_state["moving"] is not None))
+
+
+def _pano_key(info):
+    return (info["datetime"],) + tuple(info["panorama"])
+
+
+def _pano_local_items():
+    """Frames among the newest JPGs in the save folder, in shooting order, each frame once."""
+    frames = {}
+    for e in [e for e in local_files() if e["name"].lower().endswith((".jpg", ".jpeg"))][:PANO_SCAN]:
+        p = os.path.join(captures_dir(), e["name"])
+        try:
+            key = (p, os.stat(p).st_mtime_ns)
+            if key not in _pano_heads:
+                with open(p, "rb") as f:
+                    _pano_heads[key] = exif.picture_info(f.read(exif.HEAD_BYTES)) or {}
+        except OSError:
+            continue
+        info = _pano_heads[key]
+        if info.get("panorama") and info.get("datetime"):  # several copies of a frame count once
+            frames[_pano_key(info)] = {"path": p, "name": e["name"], "local": True, "info": info}
+    # files are not always saved in shooting order
+    return [frames[k] for k in sorted(frames, key=lambda k: (k[0], k[2]))]
+
+
+def _pano_card_items():
+    """The newest JPGs on the card in shooting order; sets card_skipped when the camera could not be asked for all."""
+    c, pano_state["card_skipped"] = cam, False
+    if c is None:
+        return []
+    newest = [e for e in card_cache(conn_type) or [] if e["name"].lower().endswith((".jpg", ".jpeg"))][:PANO_SCAN]
+    out = []
+    for e in reversed(newest):
+        it = {"path": e["path"], "name": e["name"], "size": e["size"], "local": False, "info": {}}
+        try:
+            if not _pano_idle(c):
+                raise CameraError("Camera is busy")
+            it["info"] = picture_info(e["path"]) or {}
+        except (CameraError, OSError, AttributeError):  # AttributeError: disconnected meanwhile
+            it["unread"] = pano_state["card_skipped"] = True
+        out.append(it)
+    return out
+
+
+def pano_scan():
+    """Panorama series among the newest pictures on the computer and on the card, newest first."""
+    from . import panorama
+    c = cam
+    local, card = _pano_local_items(), _pano_card_items()
+    copies = {_pano_key(i["info"]): i for i in local}
+    for it in local + card:
+        it["pano"] = it["info"].get("panorama") if it["info"].get("datetime") else None
+    best = {}  # first frame -> series; the longer one wins (only some frames copied), on a tie the card's
+    for s in panorama.find_series(card) + panorama.find_series(local):
+        k = _pano_key(s[0]["info"])
+        if k not in best or len(s) > len(best[k]):
+            best[k] = s
+    found = {}
+    for s in best.values():
+        files = [copies.get(_pano_key(f["info"]), f) for f in s]  # what is on the computer is not loaded again
+        found[panorama.series_name(s[0]["info"], len(s))] = {
+            "files": [{k: f[k] for k in ("path", "name", "size", "local") if k in f} for f in files],
+            "local": all(f["local"] for f in files), "direction": s[0]["pano"][0],
+            "datetime": s[0]["info"]["datetime"]}
+    with _pano_lock:
+        pano_series.clear()
+        pano_series.update({k: s for k, s in found.items() if s["local"] or cam is c})
+    if pano_state["auto"]:
+        pano_auto()
+    return pano_public()
+
+
+def pano_forget_card():
+    """After a disconnect: another camera may have other pictures under the same paths."""
+    with _pano_lock:
+        _pano_loaded.clear()
+        for k in [k for k, s in pano_series.items() if not s["local"]]:
+            del pano_series[k]
+
+
+def pano_public():
+    with _pano_lock:
+        rows = sorted(pano_series.items(), key=lambda kv: kv[1]["datetime"], reverse=True)
+    return {**pano_state, "series": [
+        {"id": k, "names": [f["name"] for f in s["files"]], "local": s["local"], "direction": s["direction"],
+         "datetime": s["datetime"], "joined": os.path.isfile(os.path.join(captures_dir(), k))} for k, s in rows]}
+
+
+def pano_set_auto(on):
+    pano_state["auto"] = bool(on)
+    _pano_tried.clear()
+    with _settings_lock:
+        _write_settings_file({**_read_settings_file(), "pano_auto": bool(on)})
+
+
+def pano_auto():
+    """Join the next series without a result; called after each scan and after each finished picture."""
+    for s in pano_public()["series"]:
+        if not s["joined"] and s["id"] not in _pano_tried:
+            try:
+                start_pano(s["id"])
+            except (CameraError, ValueError):
+                pass  # already running: the end of that run calls again
+            return
+
+
+def pano_join_shots(files, way):
+    """Join pictures taken with the Panorama guide of the page, in shooting order. files: [{"path", "size"}] on the
+    card or [{"local": name}] in the save folder; way: pan direction in the stored picture."""
+    from . import panorama
+    if way not in panorama.WAYS:
+        raise ValueError("Unknown pan direction")
+    if not 2 <= len(files) <= panorama.MAX_FRAMES:
+        raise ValueError("A panorama needs 2 to %d frames" % panorama.MAX_FRAMES)
+    rows = []
+    for f in files:
+        name = str(f.get("local") or f.get("path") or "")
+        if not name.lower().endswith((".jpg", ".jpeg")):
+            raise ValueError("The panorama needs JPG pictures")
+        if f.get("local"):
+            in_astro = os.path.join(astro_folder() or "", os.path.basename(name))  # an astro session saves there
+            rows.append({"path": in_astro if astro_folder() and os.path.isfile(in_astro) else capture_path(name), "name": os.path.basename(name), "local": True})
+        else:
+            rows.append({"path": name, "name": name.rsplit("/", 1)[-1], "size": f.get("size") or None, "local": False})
+    sid = "PANO_%s_%d.jpg" % (time.strftime("%Y%m%d%H%M%S"), len(rows))
+    with _pano_lock:
+        pano_series[sid] = {"files": rows, "local": all(r["local"] for r in rows), "direction": None, "way": way,
+                            "datetime": time.strftime("%Y-%m-%d %H:%M:%S")}
+    start_pano(sid)
+
+
+def start_pano(sid):
+    """Copy the frames of a series to the computer if needed and join them there; the frames stay unchanged."""
+    from . import panorama
+    with _pano_lock:
+        s = pano_series.get(sid)
+        if s is None:
+            raise ValueError("Panorama series not found, reload the card list")
+        if pano_state["running"]:
+            raise CameraError("A panorama is already being joined")
+        dest = os.path.join(captures_dir(), sid)
+        if os.path.exists(dest):
+            raise ValueError("%s exists already" % sid)
+        c, n = cam, len(s["files"])
+        load = sum(not f["local"] for f in s["files"])
+        if load and not _pano_idle(c):
+            raise CameraError("Camera is busy" if c else "Not connected")
+        total = load + 2 * n - 1
+        pano_state.update(running=True, done=0, total=total, error=None, result=None, id=sid)
+
+    def run():
+        go_on = True
+        try:
+            paths = []
+            for f in s["files"]:
+                if f["local"]:
+                    paths.append(f["path"])
+                    continue
+                key = (f["path"], f.get("size"))
+                if not os.path.isfile(_pano_loaded.get(key, "")):
+                    if not _pano_idle(c):
+                        raise CameraError("Camera is busy" if cam is c else "Not connected")
+                    _pano_loaded[key] = save_capture(*key)
+                paths.append(_pano_loaded[key])
+                pano_state["done"] += 1
+            panorama.stitch(paths, dest, s["direction"], way=s.get("way"),
+                            progress=lambda d, t: pano_state.update(done=load + d))
+            pano_state["result"] = sid
+            _pano_tried.add(sid)
+            state["latest"] = sid
+        except ImportError:
+            pano_state["error"] = "numpy and Pillow are needed: pip install numpy Pillow"
+            go_on = False
+        except panorama.StitchError as e:
+            pano_state["error"] = str(e)
+            _pano_tried.add(sid)
+        except (CameraError, AttributeError) as e:  # AttributeError: disconnected while the frames were loading
+            pano_state["error"] = str(e) if isinstance(e, CameraError) else "Not connected"
+            go_on = False  # passing trouble: the next scan tries again
+        except (OSError, ValueError, MemoryError) as e:
+            pano_state["error"] = str(e) or type(e).__name__
+            go_on = False
+        finally:
+            pano_state["running"] = False
+        if pano_state["auto"] and go_on:
+            pano_auto()
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -2265,6 +2549,7 @@ def public_state():
         "power_zoom": zoom_state["moving"],
         "power_zoom_gave_up": zoom_state["gave_up"],
         "star_af": dict(star_af_state),
+        "focus_left": state.get("focus_left"),  # AF mode that could not be set back after a panorama (REQ-F78)
         "props_rev": state["props_rev"],  # a page reloads the settings when this changes (e.g. set by MCP)
         "mcp_n": state["mcp_n"], "mcp_log": state["mcp_log"],
     }
@@ -2396,6 +2681,9 @@ class Handler(BaseHTTPRequestHandler):
                                       else "text/css; charset=utf-8")
             if u.path == "/api/gps":  # GPS position written into a saved copy (REQ-F40/F67), or null
                 return self._send({"gps": geotag.read_position(capture_path(q["name"]))})
+            if u.path == "/api/exif" and "name" in q:  # picture on the computer: works without a camera
+                with open(capture_path(q["name"]), "rb") as f:
+                    return self._send({"exif": exif.picture_info(f.read(exif.HEAD_BYTES))})
             if u.path == "/api/app":
                 # Lets a second start recognise that this app already runs on the port.
                 return self._send({"app": APP_ID, "version": __version__,
@@ -2413,6 +2701,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(astro_status())
             if u.path == "/api/deflicker":
                 return self._send({**deflicker_state, "frames": len(series_frames)})
+            if u.path == "/api/panorama":
+                return self._send(pano_public())
             if u.path == "/api/position":
                 return self._send(position.public())
             if u.path == "/api/local":
@@ -2701,6 +2991,16 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/deflicker":
             start_deflicker(b.get("window", 15), b.get("fps", 25), bool(b.get("movie", True)))
             return {"deflicker": dict(deflicker_state)}
+        if path == "/api/panorama":
+            if "auto" in b:
+                pano_set_auto(b["auto"])
+            if b.get("scan"):  # reads the heads of the newest pictures; may start the automatic joining
+                pano_scan()
+            if b.get("id"):
+                start_pano(str(b["id"]))
+            if b.get("shots"):  # series taken with the Panorama guide of the page
+                pano_join_shots(b["shots"], b.get("way"))
+            return {"panorama": pano_public()}
         if path == "/api/position":
             # REQ-F67 variant B: {"enabled": bool} and/or {"lat", "lon", "alt", "accuracy"} from the page
             if "enabled" in b:
@@ -2849,6 +3149,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._shutter(int(b["stage"]))
             finally:
                 state["pressing"] = False
+        elif path == "/api/focushold":
+            if b.get("on"):
+                return {"held": focus_hold()}
+            focus_free()
         elif path == "/api/interval":
             start_interval(b["count"], b["seconds"])
         elif path == "/api/bracket":

@@ -26,6 +26,8 @@
   --sel-line: #5AA2FF;
   --rec: #FF5A4F;             /* recording, turn off camera; never decoration */
   --rec-text: #FF7A70;
+  --rec-ink: #FFF;            /* text on --rec */
+  --hi: #FFF;                 /* brightest text and lines */
   --overlay: rgba(14, 15, 17, 0.78); /* chips on top of the live view */
 
   /* Type */
@@ -43,8 +45,19 @@
   --t-fast: 120ms;            /* state changes */
   --t-sheet: 200ms;           /* sheets, panels */
 }
+/* Astro Red (values of the design system V2.6): on by itself while Star AF is on, so the page does not spoil night vision; pictures keep their colours */
+body.astro {
+  --ground: #100000; --surface: #1A0000; --surface-raised: #401111; --line: #551713; --line-strong: #551713;
+  --text: #FF6660; --muted: #E45752; --disabled: #B84A4A; --hi: #FF6660;
+  --accent: #FF938E; --accent-ink: #100000; --accent-line: #551713; --accent-soft: rgba(255, 147, 142, 0.12);
+  --focus: #EF625E; --focus-line: #551713; --sel: #401111; --sel-line: #FF938E;
+  --rec: #EF625E; --rec-text: #FFA4A4; --rec-ink: #100000; --overlay: rgba(16, 0, 0, 0.78);
+  accent-color: var(--accent);
+}
+body.astro #focusChip.ok.good{background:var(--sel);color:var(--accent);border:2px solid var(--accent)}
+body.astro #shoot:not(.armed),body.astro .seg button.on{background:var(--sel)!important;color:var(--accent)!important;box-shadow:inset 0 0 0 1px var(--accent)} /* outlined: no large bright areas at night */
 /* legacy names used further down, mapped to the tokens */
-:root{--bg:var(--ground);--panel:var(--surface);--fg:var(--text);--mut:var(--muted);--acc:var(--accent);--warn:var(--rec-text);color-scheme:dark}
+body,:root{--bg:var(--ground);--panel:var(--surface);--fg:var(--text);--mut:var(--muted);--acc:var(--accent);--warn:var(--rec-text);color-scheme:dark}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%} /* no font inflation when the phone turns */
 [hidden]{display:none!important}
@@ -66,7 +79,7 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 .bat.low{color:var(--rec-text)}
 .hbtn{height:36px;padding:0 14px;font-weight:500}
 .hbtn.quiet{background:transparent}
-.armed{background:var(--rec)!important;color:#fff!important;border-color:var(--rec)!important}
+.armed{background:var(--rec)!important;color:var(--rec-ink)!important;border-color:var(--rec)!important}
 .hbtn.icon{width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;background:transparent;color:var(--rec-text)}
 #localDlg{width:min(560px,calc(100vw - 32px))}
 .tb{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;min-height:40px}
@@ -91,10 +104,10 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 .tb .vsep{width:1px;height:24px;background:var(--line);margin:0 4px}
 #lvTools{display:contents}
 #loupeTools{display:inline-flex;gap:6px;align-items:center}
-#viewport.loupe #afGrid,#viewport.loupe #afMark,#viewport.loupe #grid,#viewport.loupe #aidCv,#viewport.loupe #ovl{display:none} /* magnified picture: they would not match, and only the picture should be scaled (REQ-F54) */
+#viewport.loupe #afGrid,#viewport.loupe #afMark,#viewport.loupe #grid,#viewport.loupe #aidCv,#viewport.loupe #ovl,#viewport.loupe #panoCv{display:none} /* magnified picture: they would not match, and only the picture should be scaled (REQ-F54) */
 #viewport.loupe.star #aidCv{display:block} /* keep Star AF HFR reticle visible while zoomed (REQ-F24) */
 #starRow{flex-wrap:wrap;overflow-x:visible}
-#starAuto.rec{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:600}
+#starAuto.rec{background:var(--rec);border-color:var(--rec);color:var(--rec-ink);font-weight:600}
 #statusLine{display:flex;gap:var(--s4);flex-wrap:wrap;font-size:13px;color:var(--muted)}
 #statusLine #msg{margin:0;min-height:0}
 #mcpBox{font-size:13px;color:var(--muted);margin-top:var(--s1)}
@@ -119,7 +132,7 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #viewport.loupe #zoomMap{display:block;pointer-events:auto;cursor:pointer;touch-action:none}
 #zoomMap{min-width:96px}@media(pointer:coarse){#zoomMap{width:28%}}
 #zoomMap img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.75}
-#zoomMap i{position:absolute;box-sizing:border-box}#zoomMap .mv{border:1px solid #fff;background:rgba(255,255,255,.12)}#zoomMap .mc{border:1px dashed var(--accent)}
+#zoomMap i{position:absolute;box-sizing:border-box}#zoomMap .mv{border:1px solid var(--hi);background:rgba(255,255,255,.12)}#zoomMap .mc{border:1px dashed var(--accent)}
 #blackout{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:5}
 #blackout.flash{animation:blackout .18s steps(1,end)}
 @keyframes blackout{0%{opacity:1}100%{opacity:0}}
@@ -141,11 +154,16 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #viewport.rot #valStrip .sub{margin-left:-6px}
 #zoomLayer{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
 #levelGauge{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#live,#liveBack,#ovl,#grid,#afGrid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#live,#liveBack,#ovl,#panoCv,#grid,#afGrid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #live,#liveBack{transform-origin:0 0;will-change:transform}#liveBack{pointer-events:none} /* backdrop: the last normal frame behind the moved camera crop (REQ-F54) */
 @media(prefers-reduced-motion:no-preference){#live.xf{animation:lvfade .18s ease-out}}
 @keyframes lvfade{from{opacity:.35}to{opacity:1}}
-#ovl,#grid,#afGrid,#aidCv{pointer-events:none}
+#ovl,#panoCv,#grid,#afGrid,#aidCv{pointer-events:none}
+body.pano #focusChip{max-width:calc(100% - 24px);width:max-content;height:auto;min-height:32px;padding:5px 14px;text-align:center} #focusChip.ok.good{background:var(--focus);color:#000} #focusChip.ok.good .dot{display:none} body.pano #focusChip .dot{flex:none} /* panorama texts may wrap on a phone */
+#panoBar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)} #panoBar [hidden],#panoBar[hidden]{display:none}
+#panoJoin{flex:1 0 auto;white-space:nowrap} #panoJoin.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)} #panoUndo{background:transparent}
+/* a running panorama shows only what it needs; the tools come back at its end, or when live view or the magnifier needs them */
+body.pano #starAfLab,body.pano #starRow,body.pano #ovlRow{display:none}
 #aidCv{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
 #histCv{position:absolute;left:12px;top:12px;width:160px;height:70px;background:var(--overlay);border-radius:var(--r-sm);pointer-events:none;z-index:2}
 #focusChip{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;border-radius:16px;background:var(--overlay);border:1px solid var(--accent-line);color:var(--accent);font-weight:600;pointer-events:none;z-index:4}
@@ -159,7 +177,7 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #valStrip .sub{color:var(--muted);font-size:.8em;margin-left:-14px} /* ISO the camera picks at ISO AUTO */
 .isoAuto{display:block;font:12px var(--font-value);color:var(--muted);margin-top:2px}
 #valStrip{position:absolute;left:0;right:0;bottom:0;height:44px;display:flex;align-items:center;gap:22px;padding:0 18px;background:linear-gradient(0deg,rgba(0,0,0,.78),rgba(0,0,0,0));font-family:var(--font-value);font-size:17px;font-weight:500;pointer-events:none;z-index:2;white-space:nowrap;overflow:hidden}
-#valStrip .m{color:var(--accent);font-weight:600} #valStrip .saf{color:var(--accent);font-weight:600} #valStrip .saf.run{color:#fff;text-shadow:0 0 8px var(--accent)} #valStrip .sz{margin-left:auto;color:var(--muted);font-size:14px}
+#valStrip .m{color:var(--accent);font-weight:600} #valStrip .saf{color:var(--accent);font-weight:600} #valStrip .saf.run{color:var(--hi);text-shadow:0 0 8px var(--accent)} #valStrip .sz{margin-left:auto;color:var(--muted);font-size:14px}
 #start{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px 16px}
 #stopped{min-height:100vh;display:flex;align-items:center;justify-content:center;font-size:18px}
 #start h1{font-size:30px;font-weight:300;letter-spacing:.02em}
@@ -174,9 +192,9 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 #startMsg{min-height:1.3em}
 #afMark{display:none;position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;border:2px solid var(--accent);border-radius:4px;pointer-events:none}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);pointer-events:none}
-#timerCount{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20vmin;font-weight:700;color:#fff;text-shadow:0 0 12px #000;pointer-events:none;z-index:2}
+#timerCount{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20vmin;font-weight:700;color:var(--hi);text-shadow:0 0 12px #000;pointer-events:none;z-index:2}
 #lastShot.faded{opacity:0;pointer-events:none}
-#lastShot{transition:opacity .6s;position:absolute;right:12px;bottom:56px;width:14%;min-width:96px;max-height:30%;object-fit:contain;background:#000;border:2px solid rgba(236,238,240,.85);border-radius:var(--r-sm);cursor:pointer;z-index:3}
+#lastShot{transition:opacity .6s;position:absolute;right:12px;bottom:56px;width:14%;min-width:96px;max-height:30%;object-fit:contain;background:#000;border:2px solid var(--text);border-radius:var(--r-sm);cursor:pointer;z-index:3}
 #msg{margin:8px 0 0;min-height:1.3em}
 #props{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
 #props label{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-label);color:var(--muted);min-width:0;padding:8px 10px;background:var(--ground);border:1px solid var(--line);border-radius:var(--r-md);transition:background var(--t-fast),border-color var(--t-fast)}
@@ -195,7 +213,7 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 .csat{width:100%;margin:4px 0 2px;accent-color:var(--accent);cursor:pointer}
 .cring .seg{stroke:var(--ground);stroke-width:1;cursor:pointer}
 .cring .seg:hover{opacity:.8}
-.cring .seg.on{stroke:#fff;stroke-width:3}
+.cring .seg.on{stroke:var(--hi);stroke-width:3}
 .cring text{fill:var(--muted);font:500 7px var(--font-ui,system-ui);text-anchor:middle} /* colour name in the centre, small and grey, one word per line */
 #modeBox{margin-bottom:var(--s2)}
 #modeBox .seg{flex-wrap:wrap}
@@ -240,7 +258,7 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #shutRow #shoot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-size:var(--fs-shutter)}
 #shutRow #shoot:disabled{background:var(--surface-raised);border-color:var(--line);color:var(--disabled)}
 #shutRow #shoot.cancel{background:transparent;color:var(--accent);border-color:var(--accent)}
-#movStop{background:var(--rec);border-color:var(--rec);color:#fff;font-weight:600}
+#movStop{background:var(--rec);border-color:var(--rec);color:var(--rec-ink);font-weight:600}
 #movTime{color:var(--rec-text);font-family:var(--font-value)}
 #movQuality{font-family:var(--font-value);font-size:var(--fs-label)}
 #afModes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -252,7 +270,7 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #vHslPanel button,#vHslPanel select{min-height:var(--touch)}
 #hslUndo,#hslRedo{min-width:var(--touch)}
 #hslBrightWrap,#hslTiffWrap{min-height:var(--touch);display:inline-flex;align-items:center;gap:6px}
-#vHslPanel button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:#fff}
+#vHslPanel button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:var(--hi)}
 #vHslPanel button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
 .hsl-hdr{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .hsl-hdr .sp{flex:1}
@@ -268,17 +286,17 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #vImgAfter{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%}
 #vImgBox.full #vHslCmp{display:none}
 #hslHandle{position:absolute;top:0;bottom:0;left:50%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;pointer-events:auto;outline:none}
-#hslHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #0009}
-#hslHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#fff;color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
+#hslHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:var(--hi);box-shadow:0 0 4px #0009}
+#hslHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:var(--hi);color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
 #hslHandle:focus-visible::after{outline:2px solid var(--sel-line);outline-offset:2px}
 #vHslCmp .lbl{position:absolute;top:12px;padding:2px 8px;border-radius:var(--r-pill);background:var(--overlay);color:var(--text);font-size:12px;line-height:1.5;pointer-events:none}
 .hsl-tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:12px}
 .hsl-tabs button{flex:1;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:12px}
-.hsl-tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--sel-line)}
+.hsl-tabs button[aria-selected=true]{color:var(--hi);border-bottom-color:var(--sel-line)}
 .hsl-pane{display:flex;flex-direction:column;gap:12px}
 #hslFilter{display:flex;gap:6px;flex-wrap:wrap}
 #hslFilter button{min-height:30px;padding:3px 10px;border-radius:var(--r-pill);font-size:11px;letter-spacing:.04em;background:var(--surface-raised);color:var(--muted);border:1px solid var(--line)}
-#hslFilter button[aria-pressed=true]{background:var(--sel-bg,var(--surface-raised));color:#fff;border-color:var(--sel-line)}
+#hslFilter button[aria-pressed=true]{background:var(--sel-bg,var(--surface-raised));color:var(--hi);border-color:var(--sel-line)}
 .hsl-strip{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x proximity}
 .hsl-card{flex:0 0 112px;scroll-snap-align:start;background:var(--surface-raised);border:1px solid var(--line);border-radius:var(--r-sm);padding:0;text-align:left;overflow:hidden;min-height:0;display:flex;flex-direction:column}
 .hsl-card img{width:100%;height:84px;object-fit:cover;background:#000;display:block}
@@ -294,10 +312,10 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #hslWheel .gl{fill:none;stroke:#3a3e43;stroke-width:.7}
 #hslWheel .ray{stroke:#2a2d31;stroke-width:.7}
 #hslWheel .sg{cursor:pointer;stroke:#000;stroke-width:1.2;transition:transform .12s}
-#hslWheel .sg.sel{stroke:#fff;stroke-width:2}
-#hslWheel .nm{fill:#b5bbc2;font:600 12px var(--font-ui);text-anchor:middle;letter-spacing:.05em;text-transform:uppercase;pointer-events:none}
-#hslWheel .nm.sel{fill:#fff}
-#hslWheel .vl{fill:#fff;font:11px var(--font-value);text-anchor:middle;pointer-events:none}
+#hslWheel .sg.sel{stroke:var(--hi);stroke-width:2}
+#hslWheel .nm{fill:var(--muted);font:600 12px var(--font-ui);text-anchor:middle;letter-spacing:.05em;text-transform:uppercase;pointer-events:none}
+#hslWheel .nm.sel{fill:var(--hi)}
+#hslWheel .vl{fill:var(--hi);font:11px var(--font-value);text-anchor:middle;pointer-events:none}
 .hsl-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .hsl-tile{background:var(--surface-raised);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 8px}
 .hsl-tile .v{font:20px var(--font-value);text-align:center;margin:2px 0 4px}
@@ -352,22 +370,25 @@ dialog h2{margin-top:12px}
 .gidx{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:4px}
 .tile{position:relative;aspect-ratio:4/3;background:var(--panel);cursor:pointer;overflow:hidden;border-radius:3px}
 .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.tile .cap{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:11px;color:#fff;background:#0009;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .cap{position:absolute;left:0;right:0;bottom:0;padding:2px 5px;font-size:11px;color:var(--hi);background:#0009;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#galPano{padding:var(--s2) var(--s3);border-bottom:1px solid var(--line)}
+#galPano .row,#panoList>div{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;margin-bottom:var(--s1)}
+#panoList{max-height:22vh;overflow:auto}
 #galOv.cal .seg[data-i18n-aria="card.sizes"],#galOv.cal #galExifTog,#galOv.cal #galSelect,#galOv.cal #galSaveSel,#galOv.cal #galErase,#galOv.cal [data-feat=share_order]{display:none!important}
 .calhead,.calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .calhead{color:var(--mut);font-size:12px;text-align:center;padding-bottom:4px}
 .calgrid{max-width:1100px;margin:0 auto}
 .calhead{max-width:1100px;margin:0 auto}
 .cal0{aspect-ratio:4/3;background:var(--panel);opacity:.45;border-radius:3px;padding:3px 6px;font-size:12px;color:var(--mut)}
-.tile .dn{position:absolute;left:0;top:0;padding:2px 8px;font-size:15px;font-weight:700;color:#fff;background:#000b;border-bottom-right-radius:var(--r-sm)} /* calendar: day of the month */
+.tile .dn{position:absolute;left:0;top:0;padding:2px 8px;font-size:15px;font-weight:700;color:var(--hi);background:#000b;border-bottom-right-radius:var(--r-sm)} /* calendar: day of the month */
 .tile .ct{position:absolute;right:6px;bottom:6px;padding:1px 8px;font-size:11px;font-weight:600;color:var(--accent-ink);background:var(--accent);border-radius:var(--r-pill)} /* calendar: number of shots that day */
 @media(max-width:700px),(orientation:landscape) and (max-height:520px) and (max-width:1100px){.tile .ct{right:2px;bottom:2px;padding:0 5px;font-size:10px}.tile .dn{padding:1px 5px;font-size:12px}} /* phone: the day stays visible */
 #vBody{flex:1;min-height:0;display:flex}
 #vImgBox{flex:1;min-height:0;min-width:0;position:relative}
 #vImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%}
 #vImgBox:not(.full){touch-action:none;overflow:hidden} /* pinch and pan zoom the picture, not the page */
-#vImgBox.full{overflow:auto}
-#vImgBox.full #vImg{position:static;width:auto;height:auto;max-width:none;object-fit:none}
+#vImgBox.full{overflow:auto;overscroll-behavior:none;display:grid}
+#vImgBox.full #vImg{display:block;margin:auto;position:static;width:auto;height:auto;max-width:none;object-fit:none}
 #vStrip{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:10px 18px;display:flex;gap:22px;flex-wrap:wrap;align-items:center;background:linear-gradient(0deg,rgba(0,0,0,.8),rgba(0,0,0,0));font:500 17px var(--font-value);pointer-events:none}
 #vStrip .m{color:var(--accent);font-weight:600} #vStrip .nm{margin-left:auto;color:var(--muted);font-size:14px}
 #vAiCmp{position:absolute;inset:0;pointer-events:none;z-index:2}
@@ -375,8 +396,8 @@ dialog h2{margin-top:12px}
 #vAiBefore,#vAiAfter{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;-webkit-user-drag:none;user-select:none}
 #vImgBox.full #vAiCmp{display:none}
 #aiHandle{position:absolute;top:0;bottom:0;left:50%;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;pointer-events:auto;outline:none}
-#aiHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #0009}
-#aiHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:#fff;color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
+#aiHandle::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:var(--hi);box-shadow:0 0 4px #0009}
+#aiHandle::after{content:'‹ ›';position:absolute;top:50%;left:50%;width:36px;height:36px;margin:-18px 0 0 -18px;border-radius:50%;background:var(--hi);color:#111;font:600 15px/34px var(--font-ui,system-ui);text-align:center;box-shadow:0 1px 6px #0009}
 #aiHandle:focus-visible::after{outline:2px solid var(--accent);outline-offset:2px}
 #vAiCmp .lbl{position:absolute;top:12px;padding:2px 8px;border-radius:var(--r-pill);background:var(--overlay);color:var(--text);font-size:12px;line-height:1.5;pointer-events:none}
 #vAiPanel{width:340px;max-width:45vw;flex-shrink:0;overflow:auto;padding:12px 14px;border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:10px}
@@ -384,7 +405,7 @@ dialog h2{margin-top:12px}
 #vAiPanel input[type=range]{flex:1;min-width:100px;accent-color:var(--accent);height:var(--touch)}
 #vAiPanel .ai-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #aiModels:not([hidden]){display:flex;flex-direction:column;gap:6px}
-#vAiPanel .seg button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:#fff}
+#vAiPanel .seg button[aria-pressed=true]{background:var(--sel);border-color:var(--sel-line);color:var(--hi)}
 #vPanel{width:320px;flex-shrink:0;overflow:auto;padding:var(--s3) var(--s4);border-left:1px solid var(--line);background:var(--surface)}
 #vPanel canvas{width:100%;height:80px;background:var(--ground);border-radius:var(--r-sm);display:block;margin-bottom:var(--s3)}
 #vPanel dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}
@@ -440,6 +461,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   .tb{overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;-webkit-overflow-scrolling:touch}
   .tb>*,#lvTools>*{flex-shrink:0}
   #starRow{flex-wrap:wrap;overflow-x:visible}
+  #panoJoin{order:1;flex-basis:100%}
   #props{grid-template-columns:repeat(2,minmax(0,1fr))}
   #shutterBox{gap:var(--s2)}
   #timerLab{display:none}
@@ -525,6 +547,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <img id="liveBack" alt="" hidden draggable="false">
       <img id="live" alt="" draggable="false">
       <img id="ovl" alt="" hidden draggable="false">
+      <canvas id="panoCv" hidden></canvas>
       <canvas id="grid"></canvas>
       <canvas id="afGrid"></canvas>
       <canvas id="aidCv"></canvas>
@@ -537,14 +560,14 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <div id="recChip" hidden><span class="dot"></span><span id="recText"></span></div>
     <div id="dropChip" hidden></div>
     <div id="rotChip" role="status" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg><span id="rotChipText"></span></div>
-    <div id="focusChip" hidden><span class="dot"></span><span id="focusChipText"></span></div>
+    <div id="focusChip" hidden><span class="dot"></span><span id="focusChipText" role="status"></span></div>
     <div id="levelChip" hidden><span class="dot"></span><span id="levelChipText"></span></div>
     <div id="valStrip" hidden></div>
     <div id="timerCount" hidden></div>
     <img id="lastShot" alt="" hidden data-i18n-title="last.title">
     <div id="empty"><span data-i18n="lv.off">Live view off</span><small data-i18n="lv.offHint">Start live view to see the picture and the AF targets.</small></div>
   </div>
-  <div class="tb">
+  <div class="tb" id="lvBar">
     <div class="seg" id="zoomApp" role="group" data-i18n-aria="lv.zoomGroup" aria-label="View zoom (in the app, not the camera)">
       <button data-z="1">1×</button><button data-z="2">2×</button><button data-z="4">4×</button>
     </div>
@@ -591,6 +614,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       </div></details>
     </span>
     <span class="sp"></span>
+    <button class="w" id="panoGo" data-i18n="pg.start" data-i18n-title="pg.startTitle" title="Shows the edge of the last picture over the live view, so the next one lines up">Panorama</button>
     <details class="lvdet" id="lvOut"><summary data-i18n="lv.outputs">More views</summary><div class="lvdetbody">
       <button id="popLive" data-i18n="lv.second">Second monitor</button>
       <button id="popCam" data-i18n="lv.webcam">Webcam (OBS)</button>
@@ -688,12 +712,20 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   </section>
   <section data-id="shutter" data-label="Shutter button" data-i18n-label="panel.shutter">
     <div id="shutterBox">
-      <div>
+      <div id="timerBox">
         <div id="timerLab"><span data-i18n="timer.label">Self-timer</span></div>
         <div class="seg" id="timerSeg" role="group" data-i18n-aria="timer.label" aria-label="Self-timer">
           <button type="button" data-t="0" class="on" data-i18n="timer.off">Off</button><button type="button" data-t="2" data-i18n="timer.s2">2 s</button><button type="button" data-t="12" data-i18n="timer.s12">12 s</button>
         </div>
         <select id="timerSel" hidden><option value="0">0</option><option value="2">2</option><option value="12">12</option></select>
+      </div>
+      <div id="panoBar" hidden>
+        <div class="seg" id="panoDir" role="group" data-i18n-aria="pg.dir" aria-label="Pan direction" hidden>
+          <button data-pd="right" data-i18n-aria="pg.right" aria-label="Pan to the right">→</button><button data-pd="left" data-i18n-aria="pg.left" aria-label="Pan to the left">←</button><button data-pd="up" data-i18n-aria="pg.up" aria-label="Pan upwards">↑</button><button data-pd="down" data-i18n-aria="pg.down" aria-label="Pan downwards">↓</button>
+        </div>
+        <button id="panoUndo" class="quiet" data-i18n="pg.undo">Leave out last</button>
+        <button id="panoJoin" class="on" data-i18n="pg.finish">Finish and join</button>
+        <button id="panoEnd" data-i18n="pg.cancel">Cancel</button>
       </div>
       <div id="shutRow">
         <button id="half" data-feat="stages" aria-pressed="false" data-i18n="shutter.half">Press halfway</button>
@@ -767,6 +799,13 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <button id="galShareReset" data-feat="share_order" data-i18n="card.shareReset" hidden>Reset Share Order</button>
     <button id="galReload" data-i18n="card.reload">Reload</button>
     <button id="galClose" data-i18n="card.close">Close</button>
+  </div>
+  <div id="galPano" hidden>
+    <div class="row"><strong data-i18n="pano.title">Panorama</strong>
+      <label class="tog" data-i18n-title="pano.autoTitle" title="Copies and joins every series among the newest 60 pictures that is not joined yet, whenever Playback opens or reloads"><input type="checkbox" id="panoAuto"> <span data-i18n="pano.auto">Join automatically</span></label>
+      <span class="mut" data-i18n="pano.hint">Shoot the series on the camera (mode dial SCN, Panorama), saved as JPG. The app cannot select SCN, neither over USB nor over Wi-Fi.</span></div>
+    <div id="panoList"></div>
+    <div id="panoMsg" class="mut" role="status"></div>
   </div>
   <div id="galBody"></div>
 </div>
@@ -1052,6 +1091,7 @@ const I18N={en:{
   "exif.colorspace": "Color space",
   "exif.pixels": "Pixel count",
   "exif.datetime": "Date/time",
+  "exif.pano": "Panorama", "exif.panoOf": "{n} pictures, values of the first one",
   "exif.file": "File number",
   "exif.flashOn": "Fired",
   "exif.flashOff": "Did not fire",
@@ -1401,6 +1441,45 @@ const I18N={en:{
   "card.share": "Share Order",
   "card.shareCount": "Share Order: {n} shots",
   "card.shareNone": "No shots selected for Share Order.",
+  "pano.title": "Panorama",
+  "pg.start": "Panorama", "pg.startTitle": "Shows the edge of the last picture over the live view, so the next one lines up",
+  "pg.dir": "Pan direction", "pg.right": "Pan to the right", "pg.left": "Pan to the left", "pg.up": "Pan upwards", "pg.down": "Pan downwards",
+  "pg.turn": "Turn left or right ↔",
+  "pg.unsure": "Direction not clear. Choose it below.",
+  "pg.wrong": "Wrong way, turn back {arrow}",
+  "pg.undo": "Leave out last", "pg.finish": "Finish and join", "pg.cancel": "Cancel", "pg.again": "Try again",
+  "pg.still": "The panorama needs a photo mode.",
+  "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
+  "pg.focal": "Zoomed. Go back to {mm} mm for this series.",
+  "pg.count": "Panorama · {n} taken · {tip}", "pg.saving": "Panorama · {n} taken, saving… · {tip}", "pg.taking": "Please wait, the picture is still being taken.", "pg.notJoined": "Not joined, see below",
+  "pg.first": "Panorama on. Take a picture, then turn one way.", "pg.near": "Keep some distance to near objects.",
+  "pg.more": "Keep turning {arrow}", "pg.good": "Good, take the picture", "pg.back": "Too far. Turn back a little {arrow}",
+  "pg.next": "Turn {arrow} until the strip matches",
+  "pg.held": "Focus held for the series", "pg.notHeld": "Focus is not held over Wi-Fi (USB only)",
+  "pg.holdFail": "The focus could not be held: {err}",
+  "pg.backFail": "The AF mode could not be set back. Please set it to {mode}.",
+  "pg.full": "10 pictures are the limit. Finish the panorama.",
+  "pg.failed": "The pictures could not be joined.",
+  "pg.wait": "Please wait, the panorama is still busy.",
+  "pg.needLive": "Start the live view first.",
+  "pg.reading": "Reading the card list…",
+  "pg.find": "Looking for the pictures…",
+  "pg.missing": "Found {have} of {n} pictures as JPG. The camera may still be writing: press Finish again in a few seconds. If a release took no picture, use \"Leave out last\". RAW alone cannot be joined.",
+  "pg.extra": "Found {have} new pictures on the card, but {n} were taken here. Pictures released on the camera or in sequential shooting do not fit into the series, so it cannot be joined.",
+  "pg.cancelled": "Panorama ended. The pictures stay on the card.",
+  "pano.auto": "Join automatically",
+  "pano.autoTitle": "Copies and joins every series among the newest 60 pictures that is not joined yet, whenever Playback opens or reloads",
+  "pano.hint": "Shoot the series on the camera (mode dial SCN, Panorama), saved as JPG. The app cannot select SCN, neither over USB nor over Wi-Fi.",
+  "pano.frames": "{first} to {last} · {n} frames",
+  "pano.right": "left to right",
+  "pano.other": "direction not known",
+  "pano.join": "Join",
+  "pano.view": "View panorama",
+  "pano.busy": "Joining {n} pictures: {pct} %",
+  "pano.done": "Panorama saved: {name}",
+  "pano.joinTitle": "{action}: {first} to {last}",
+  "pano.skipped": "The camera was busy, so not every picture on the card was checked. Press Reload to try again.",
+  "pano.none": "No panorama series among the newest 60 pictures.",
   "card.shareSave": "Save all to computer",
   "card.shareSaving": "Saving {i}/{n} …",
   "card.shareSaved": "{n} shots saved on the computer",
@@ -1764,6 +1843,7 @@ async function tick(){
   modeSeen(st.mode_at);
   propsRevSeen(st.props_rev);
   mcpSeen(st.mcp_n,st.mcp_log);
+  pgLeftSeen(st.focus_left);
   if(fastSeen===undefined) fastSeen=st.fast_n||0; // first tick after loading: an old shot is not new
   else if(isUsb&&st.fast_n&&st.fast_n!==fastSeen){fastSeen=st.fast_n;showFast()} // REQ-F60: JPEG of the shot before the card lists it
   $('#half').classList.toggle('on',st.stage>=1); $('#half').setAttribute('aria-pressed',st.stage>=1?'true':'false');
@@ -2185,6 +2265,7 @@ function renderProps(){
 /* Show and hide shooting options depending on the mode (manual p.41, 85) */
 function applyContext(){
   const m=lastProps&&lastProps.takemode.value, sp=lastProps&&lastProps.shutspeedvalue.value;
+  $('#panoGo').hidden=!pg&&(!canWrite||m==='movie');
   $('#rowIv').hidden=!['P','A','S','M'].includes(m);
   // Wi-Fi: movie recording only in Movie mode; self-timer not in Movie mode (manual p.42, 57, 71)
   const mv=m==='movie', movSec=$('[data-id=movie]');
@@ -2338,6 +2419,10 @@ function saveGal(){try{localStorage.setItem(GAL_KEY,JSON.stringify({n:gv.n,mode:
 const exifCache=new Map();
 async function exifOf(f){
   if(!isJpg(f)) return null;
+  if(!f.path){ // on the computer only, e.g. a joined panorama; not kept: a file there can change
+    if(!f.local) return null;
+    try{return (await api('/api/exif?name='+encodeURIComponent(f.local))).exif||null}catch{return null}
+  }
   const k=f.path;
   if(!exifCache.has(k)){
     try{exifCache.set(k,(await api('/api/exif?path='+encodeURIComponent(k))).exif||null)}
@@ -2593,15 +2678,46 @@ function renderCal(body){
   }
   body.append(nav,head,grid);
 }
+/* Panorama series (SCN Panorama, shot on the camera): the frames carry direction and number, the server joins them.
+   The scan reads the head of the newest pictures once, so it runs only when Playback opens or reloads. */
+let panoT=null, panoKey=null;
+function renderPano(p){
+  $('#galPano').hidden=false; $('#panoAuto').checked=p.auto;
+  const key=JSON.stringify([p.series,p.running]); if(key===panoKey) return; panoKey=key; // unchanged: keep the focus
+  const box=$('#panoList'); box.innerHTML='';
+  for(const s of p.series){
+    const d=document.createElement('div'), n=document.createElement('span'), b=document.createElement('button');
+    n.textContent=tr('pano.frames',{first:s.names[0],last:s.names[s.names.length-1],n:s.names.length})+' · '+tr(s.direction===1?'pano.right':'pano.other');
+    b.textContent=tr(s.joined?'pano.view':'pano.join'); b.disabled=!s.joined&&p.running;
+    b.setAttribute('aria-label',tr('pano.joinTitle',{action:b.textContent,first:s.names[0],last:s.names[s.names.length-1]}));
+    b.onclick=s.joined?()=>window.open('/captures/'+encodeURIComponent(s.id),'_blank')
+      :()=>api('/api/panorama',{id:s.id}).then(j=>panoShow(j.panorama)).catch(e=>panoNote(e.message,true));
+    d.append(n,b); box.append(d);
+  }
+}
+function panoNote(t,bad){const m=$('#panoMsg'); m.textContent=t; m.className=bad?'warn':'mut'}
+// the steps (loading, comparing, joining) are more than the pictures: never shown as a count of pictures
+function panoBusy(p){const s=p.series.find(x=>x.id===p.id); return tr('pano.busy',{n:s?s.names.length:'',pct:Math.round(100*p.done/Math.max(1,p.total))})}
+function panoShow(p){
+  renderPano(p); clearTimeout(panoT);
+  if(p.running){panoNote(panoBusy(p));
+    panoT=setTimeout(panoPoll,700);return}
+  if(p.error) panoNote(p.error,true);
+  else if(p.result) panoNote(tr('pano.done',{name:p.result}));
+  else panoNote(p.card_skipped?tr('pano.skipped'):p.series.length?'':tr('pano.none'));
+}
+function panoPoll(){api('/api/panorama').then(panoShow).catch(e=>{panoNote(e.message,true);panoT=setTimeout(panoPoll,3000)})}
+async function panoScan(){try{panoShow((await api('/api/panorama',{scan:true})).panorama)}catch(e){panoNote(e.message,true)}}
+$('#panoAuto').onchange=async()=>{try{await api('/api/panorama',{auto:$('#panoAuto').checked});await panoScan()}catch(e){panoNote(e.message,true)}};
 async function openGal(){
   $('#galOv').hidden=false;
   // Wi-Fi: medium previews only exist in mode "play"; the live view pauses meanwhile
   if(canWrite&&!isUsb&&!st.play){try{await api('/api/playback',{action:'enter'});await tick()}catch(e){msg(e.message,true)}}
   if(!cardLive){ // show the saved list at once, then the camera's
     if(cardShots) renderGal(); else $('#galCount').textContent=tr('card.reading');
-    try{await loadCard()}catch(e){$('#galCount').textContent=e.message;return}
+    try{await loadCard()}catch(e){$('#galCount').textContent=e.message;panoScan();return}
   }
-  renderGal();
+  renderGal(); panoScan();
 }
 function closeGal(){selMode=false;selSet.clear();ioTiles.clear();$('#galOv').hidden=true;if(io)io.disconnect();want.clear();better.clear();
   if(st.play&&!leavingPlay){leavingPlay=true;api('/api/playback',{action:'leave'}).then(()=>{tick();props()}).catch(e=>msg(e.message,true)).finally(()=>leavingPlay=false)}}
@@ -2609,7 +2725,7 @@ $('#galOpen').onclick=openGal;
 $('#hdrPlay').onclick=openGal;
 $('#hdrLocal').onclick=()=>{local();$('#localDlg').showModal()};
 $('#galClose').onclick=closeGal;
-$('#galReload').onclick=()=>{$('#galCount').textContent=tr('card.reading');gallery(true)};
+$('#galReload').onclick=async()=>{$('#galCount').textContent=tr('card.reading');await gallery(true);panoScan()};
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{
   if(b.dataset.v==='cal'){gv.mode='cal';gv.day=null}else gv.mode='index';
   saveGal();renderGal();
@@ -2738,10 +2854,12 @@ function drawVHist(){
     o.width=w;o.height=h; const x=o.getContext('2d'); x.drawImage(im,0,0,w,h);
     const hist=lumaHistogram(x.getImageData(0,0,w,h).data);
     let mx=1; for(let i=1;i<255;i++) if(hist[i]>mx) mx=hist[i];
-    g.fillStyle='rgba(236,238,240,.7)';
+    g.fillStyle=uiCol('rgba(236,238,240,.7)');
     for(let i=0;i<256;i++){const hh=Math.min(1,hist[i]/mx)*(c.height-3);g.fillRect(i/255*(c.width-1),c.height-hh,Math.max(1,c.width/256),hh)}
   }catch{}
 }
+// a joined panorama says how many pictures it has in its name; its shooting data are those of the first
+function panoFrames(f){const m=/^PANO_\d{14}_(\d+)\.jpg$/i.exec(f&&f.local||''); return m?tr('exif.panoOf',{n:m[1]}):null}
 function exifRows(s,x){
   const rows=[], add=(k,v)=>{if(v!=null&&v!=='')rows.push([tr('exif.'+k),v])};
   add('mode',exTr('prog',x.mode)); add('shutter',x.shutter); add('aperture',x.aperture!=null?fnum(x.aperture):null);
@@ -2754,7 +2872,7 @@ function exifRows(s,x){
   add('dof',x.dof_near!=null?m(x.dof_near)+' – '+(x.dof_far!=null?m(x.dof_far):'∞'):null);
   add('picture',exTr('pm',x.picture_mode));
   add('colorspace',x.color_space); add('pixels',x.pixels?x.pixels.replace('x','×'):null);
-  add('datetime',x.datetime); add('file',s.name);
+  add('datetime',x.datetime); add('pano',panoFrames(s.preview)); add('file',s.localUrl?s.preview.name:s.name);
   return rows;
 }
 // Map of where a saved copy was taken (GPS written by omcap, REQ-F40). Leaflet (BSD-2) is served by the app and
@@ -2769,7 +2887,7 @@ function loadLeaflet(){
 }
 async function vGpsShow(s,token){
   const box=$('#vGps'); box.hidden=true; $('#vMap').hidden=true; vGpsPos=null;
-  const local=s.localUrl?s.name:((s.files||[]).find(x=>x.local)||{}).local;
+  const local=((s.files||[]).find(x=>x.local)||{}).local;
   if(!local) return;
   let j; try{j=await api('/api/gps?name='+encodeURIComponent(local))}catch(e){return}
   if(token!==vToken||!j.gps) return;
@@ -2799,9 +2917,14 @@ async function showInfo(s,token){
   $('#vInfo').hidden=gv.info==='image';
   if(gv.info==='image') return;
   strip.innerHTML=''; dl.innerHTML='';
-  const f=s.preview;
-  vGpsShow(s,token);
-  if(s.localUrl){
+  $('#vGps').hidden=$('#vMap').hidden=true; vGpsPos=null;
+  await showExif(s,token,strip,dl);
+  if(token===vToken) vGpsShow(s,token); // last: the rows above are written anew
+}
+async function showExif(s,token,strip,dl){
+  const f=s.preview, x0=s.localUrl?await exifOf(f):null;
+  if(token!==vToken) return;
+  if(s.localUrl&&!x0){
     const nm=document.createElement('span'); nm.className='nm'; nm.textContent=s.name; strip.append(nm);
     const dt=document.createElement('dt'), dd=document.createElement('dd');
     dt.textContent=tr('exif.file'); dd.textContent=f.name; dl.append(dt,dd);
@@ -2810,9 +2933,9 @@ async function showInfo(s,token){
   }
   if(!isJpg(f)){dl.textContent=tr('exif.jpgOnly');return}
   dl.textContent=tr('exif.loading');
-  const x=await exifOf(f);
+  const x=x0||await exifOf(f);
   if(token!==vToken) return;
-  dl.innerHTML='';
+  strip.innerHTML=dl.innerHTML='';
   if(!x){dl.textContent=tr('exif.none');return}
   // Simplified display: the value strip of the live view
   const mk=(c,t)=>{const e=document.createElement('span');if(c)e.className=c;e.textContent=t;strip.append(e)};
@@ -2869,9 +2992,12 @@ function vSetTransform(tr,tx){for(const im of [$('#vImg'),$('#vImgAfter'),$('#vA
 function vZoomApply(){vSetTransform(null,vZoom.s>1.001?`translate(${vZoom.x}px,${vZoom.y}px) scale(${vZoom.s})`:'');if((!$('#vHslPanel').hidden&&!hslFile)||(!$('#vAiPanel').hidden&&!aiFile))vFitSync()}
 function vZoomReset(){vZoom.s=1;vZoom.x=0;vZoom.y=0;vGest=null;vPtrs.clear();vZoomApply()}
 function vZoomClamp(){
-  const b=$('#vImgBox').getBoundingClientRect(), mx=b.width*(vZoom.s-1)/2, my=b.height*(vZoom.s-1)/2;
+  // up to the edge of the picture itself, not of the box: a panorama leaves much of the box empty
+  const b=$('#vImgBox').getBoundingClientRect(), im=$('#vImg'), nw=im.naturalWidth||b.width, nh=im.naturalHeight||b.height;
+  const k=Math.min(b.width/nw,b.height/nh)*vZoom.s, mx=Math.max(0,(nw*k-b.width)/2), my=Math.max(0,(nh*k-b.height)/2);
   vZoom.x=Math.max(-mx,Math.min(mx,vZoom.x)); vZoom.y=Math.max(-my,Math.min(my,vZoom.y));
 }
+addEventListener('resize',()=>{if(vZoom.s>1.001){vZoomClamp();vZoomApply()}});
 function vZoomTo(s,cx,cy){ // keep the point (cx,cy) relative to the box centre under the fingers
   s=Math.max(1,Math.min(6,s)); const k=s/vZoom.s;
   vZoom.x=cx-(cx-vZoom.x)*k; vZoom.y=cy-(cy-vZoom.y)*k; vZoom.s=s; vZoomClamp(); vZoomApply();
@@ -4440,20 +4566,20 @@ function drawLevel(){
   const v=lvlShown||lvl, W=c.width,H=c.height,cx=W/2,cy=H/2,len=W*.2;
   g.lineCap='round';
   // reference marks left and right, the movable line tilts with the camera
-  g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=2*d;
+  g.strokeStyle=uiCol('rgba(255,255,255,.75)'); g.lineWidth=2*d;
   g.beginPath(); g.moveTo(cx-len-30*d,cy); g.lineTo(cx-len-6*d,cy); g.moveTo(cx+len+6*d,cy); g.lineTo(cx+len+30*d,cy); g.stroke();
   if(lvlTarget){  // the held angle as a dashed guide
     g.save(); g.translate(cx,cy); g.rotate(t.a*Math.PI/180); g.setLineDash([8*d,6*d]);
-    g.strokeStyle='rgba(255,255,255,.6)'; g.lineWidth=2*d; g.beginPath(); g.moveTo(-len,0); g.lineTo(len,0); g.stroke(); g.restore();
+    g.strokeStyle=uiCol('rgba(255,255,255,.6)'); g.lineWidth=2*d; g.beginPath(); g.moveTo(-len,0); g.lineTo(len,0); g.stroke(); g.restore();
   }
   g.save(); g.translate(cx,cy); g.rotate(v.a*Math.PI/180);
-  g.strokeStyle=okA?'#3DDC84':'#F5B841'; g.lineWidth=(okA?5:3)*d;
+  g.strokeStyle=okA?uiCol('#3DDC84'):uiCol('#F5B841'); g.lineWidth=(okA?5:3)*d;
   g.beginPath(); g.moveTo(-len,0); g.lineTo(len,0); g.stroke(); g.restore();
   // forward/backward tilt as a dot on a vertical scale; the held tilt as a short mark
   const sx=W-24*d,sh=H*.3,pos=p=>cy-Math.max(-20,Math.min(20,p))/20*sh;
-  g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=2*d;
+  g.strokeStyle=uiCol('rgba(255,255,255,.75)'); g.lineWidth=2*d;
   g.beginPath(); g.moveTo(sx,cy-sh); g.lineTo(sx,cy+sh); g.moveTo(sx-10*d,pos(t.b)); g.lineTo(sx+10*d,pos(t.b)); g.stroke();
-  g.fillStyle=okB?'#3DDC84':'#F5B841';
+  g.fillStyle=okB?uiCol('#3DDC84'):uiCol('#F5B841');
   g.beginPath(); g.arc(sx,pos(v.b),(okB?8:6)*d,0,7); g.fill();
 }
 $('#lvlOn').onchange=()=>{aidSave();if(!$('#lvlOn').checked){lvl=null;lvlShown=null}drawLevel()};
@@ -4538,9 +4664,11 @@ function showNoFocus(){focusHit=null;focusMiss=Date.now()+FOCUS_SHOW;focusChipUp
 function focusChipUpdate(){
   const c=$('#focusChip'),ok=focusHit&&focusHit.until>Date.now(),miss=!ok&&focusMiss>Date.now();
   const working=st.live&&(focusing||st.stage>=1)&&!ok&&!miss;
-  c.hidden=!(st.live&&(ok||miss||working));
-  c.classList.toggle('ok',!!ok); c.classList.toggle('miss',miss);
-  $('#focusChipText').textContent=tr(ok?'lv.inFocus':miss?'lv.noFocus':'lv.focusing');
+  const focus=st.live&&(ok||miss||working), pano=!focus&&pg&&pg.chip; // the panorama guide uses the same chip and comes back after a focus message
+  c.hidden=!(focus||pano);
+  c.classList.toggle('ok',pano?pano.cls==='ok':!!ok); c.classList.toggle('miss',pano?pano.cls==='miss':miss); c.classList.toggle('good',!!pano&&pano.cls==='ok');
+  const t=pano?pano.text:tr(ok?'lv.inFocus':miss?'lv.noFocus':'lv.focusing'), e=$('#focusChipText');
+  if(focus||pano){if(e.textContent!==t) e.textContent=t}else e.textContent=''; // read out only when it changes
 }
 function drawAf(){
   focusChipUpdate();
@@ -4555,7 +4683,7 @@ function drawAf(){
   const [row,col]=fieldRC(af.field);
   if(tapOnly){
     // green in focus, red without focus, white while focusing
-    g.strokeStyle=focusHit&&Date.now()<focusHit.until?'#3DDC84':focusMiss>Date.now()?'#FF5A4F':'#fff'; g.lineWidth=2*d;
+    g.strokeStyle=focusHit&&Date.now()<focusHit.until?uiCol('#3DDC84'):focusMiss>Date.now()?uiCol('#FF5A4F'):uiCol('#fff'); g.lineWidth=2*d;
     if(af.mode===33024){
       if(focusHit&&Date.now()<focusHit.until){const [r,k]=fieldRC(focusHit.field);g.strokeRect(X+k*cw,Y+r*ch,cw,ch)}
       else g.strokeRect(X,Y,W,H);
@@ -4566,19 +4694,19 @@ function drawAf(){
     g.strokeRect(X+c0*cw,Y+r0*ch,(c1-c0+1)*cw,(r1-r0+1)*ch);
     return;
   }
-  g.strokeStyle='rgba(255,255,255,.7)'; g.lineWidth=d; g.setLineDash([3*d,3*d]);
+  g.strokeStyle=uiCol('rgba(255,255,255,.7)'); g.lineWidth=d; g.setLineDash([3*d,3*d]);
   if(af.mode===33027){
     // Small Target: 81 individual small squares, as on the camera display
     const s=Math.min(cw,ch)*.75, box=(r,k)=>[X+(k+.5)*cw-s/2,Y+(r+.5)*ch-s/2,s,s];
     for(let r=0;r<9;r++)for(let k=0;k<9;k++) if(r!==row||k!==col) g.strokeRect(...box(r,k));
-    g.setLineDash([]); g.strokeStyle='#3DDC84'; g.lineWidth=3*d;
+    g.setLineDash([]); g.strokeStyle=uiCol('#3DDC84'); g.lineWidth=3*d;
     g.strokeRect(...box(row,col));
     return;
   }
   g.beginPath();
   for(let i=0;i<=9;i++){g.moveTo(X+i*cw,Y);g.lineTo(X+i*cw,Y+H);g.moveTo(X,Y+i*ch);g.lineTo(X+W,Y+i*ch)}
   g.stroke();
-  g.setLineDash([]); g.strokeStyle='#3DDC84'; g.lineWidth=2*d;
+  g.setLineDash([]); g.strokeStyle=uiCol('#3DDC84'); g.lineWidth=2*d;
   if(af.mode===33024){
     if(focusHit&&Date.now()<focusHit.until){
       const [r,k]=fieldRC(focusHit.field);
@@ -4605,7 +4733,7 @@ function drawGrid(){
   const g=c.getContext('2d'),W=c.width,H=c.height,t=$('#gridType').value;
   document.querySelectorAll('.gridAdj').forEach(e=>e.hidden=!t);
   const ox=+$('#gridX').value/100,oy=+$('#gridY').value/100;
-  g.strokeStyle='rgba(255,255,255,.65)'; g.lineWidth=d;
+  g.strokeStyle=uiCol('rgba(255,255,255,.65)'); g.lineWidth=d;
   const line=(a,b,e,f)=>{g.beginPath();g.moveTo(a,b);g.lineTo(e,f);g.stroke()};
   const v=x=>line(x*W,0,x*W,H), h=y=>line(0,y*H,W,y*H);
   if(t==='thirds'){v(1/3+ox);v(2/3+ox);h(1/3+oy);h(2/3+oy)}
@@ -4674,7 +4802,7 @@ function drawHist(data){
   if($('#aidRgb').checked){const r=rgbHistogram(data);curve(r[0],'rgba(255,70,70,.9)');curve(r[1],'rgba(70,255,70,.9)');curve(r[2],'rgba(90,130,255,.9)')}
   const l=lumaHistogram(data);
   let mx=1; for(let i=1;i<255;i++) if(l[i]>mx) mx=l[i];
-  g.fillStyle='rgba(255,255,255,.55)';
+  g.fillStyle=uiCol('rgba(255,255,255,.55)');
   for(let i=0;i<256;i++){const hh=Math.min(1,l[i]/mx)*(H-3);g.fillRect(i/255*(W-1),H-hh,Math.max(1,W/256),hh)}
 }
 let starBestHfr=null, starPt=null, starSwitchedMf=false, starWasRunning=false;
@@ -4682,7 +4810,16 @@ const isMovie=()=>!!(lastProps&&lastProps.takemode&&lastProps.takemode.value==='
 // Movie mode has its own AF mode (d0c5, manual p.75); the still AF mode (d003) does not apply there
 const curFm=()=>{const p=lastProps; if(!p) return undefined; const mvf=p.moviefocusmode, tm=p.takemode&&p.takemode.value; return tm==='movie'&&mvf?mvf.value:(p.focusmode&&p.focusmode.value)};
 const isStarMfReady=()=>features.has('mf_drive')&&['1','32769'].includes(curFm());
-function isStarActive(){return !isMovie()&&!!($('#starAfOn').checked||(st&&st.star_af&&st.star_af.running))}
+// Astro Red while Star AF is on; it stays through a live view that pauses, and ends with Star AF or the connection
+function astroUi(){
+  const on=connected&&(isStarActive()||$('#starAfOn').checked&&!isMovie())&&(!!(st&&st.live)||document.body.classList.contains('astro'));
+  if(document.body.classList.contains('astro')!==on){document.body.classList.toggle('astro',on);drawAf()}
+}
+const ASTRO={'#3DDC84':'#EF625E','#F5B841':'#FF938E','#FF5A4F':'#FFA4A4','#FFB020':'#FFA4A4','#6fe08a':'#FF938E','#fff':'#FF6660'};
+const uiCol=c=>!document.body.classList.contains('astro')?c:ASTRO[c]||c.replace(/^rgba\((255,255,255|236,238,240)/,'rgba(255,102,96'); // lines drawn over the picture
+// a panorama pauses Star AF without touching its switch, so it is back however the panorama ends, also after a reload
+const starOn=()=>$('#starAfOn').checked&&!document.body.classList.contains('pano');
+function isStarActive(){return !isMovie()&&!!(starOn()||(st&&st.star_af&&st.star_af.running))}
 function isStarLocked(){return !isMovie()&&isStarMfReady()&&!!$('#starLock').checked}
 function hyperfocalText(){
   // MFT circle of confusion 0.015 mm: H = f^2 / (N * c) + f, sharp from H/2 to infinity
@@ -4774,12 +4911,13 @@ function starStatusText(sa){
   return tr('star.manualHint');
 }
 function updateStarAfUi(){
+  astroUi();
   const mv=isMovie(), mfReady=isStarMfReady();
   const sa=(st&&st.star_af)||{}, run=!!sa.running;
   // Auto-lock focus once Auto Star AF finishes sharply so accidental taps/MF presses keep focus (user 2026-11-23)
   if(starWasRunning&&!run&&sa.phase==='done'&&features.has('mf_drive')) $('#starLock').checked=true;
   const locked=isStarLocked();
-  const on=!!(st&&st.live&&$('#starAfOn').checked&&!mv);
+  const on=!!(st&&st.live&&starOn()&&!mv);
   const active=on||run;
   $('#starRow').hidden=!active;
   $('#viewport').classList.toggle('star',active);
@@ -4888,7 +5026,7 @@ $('#starAfOn').addEventListener('change',async()=>{
 function aidTick(){
   if(quitting) return;
   const mv=isMovie();
-  const wantH=$('#aidHist').checked,wantC=$('#aidClip').checked,wantP=$('#aidPeak').checked,wantS=$('#starAfOn').checked&&!mv;
+  const wantH=$('#aidHist').checked,wantC=$('#aidClip').checked,wantP=$('#aidPeak').checked,wantS=starOn()&&!mv;
   const hc=$('#histCv'),oc=$('#aidCv'),img=$('#live'),nw=img.naturalWidth,nh=img.naturalHeight;
   hc.hidden=!(wantH&&st.live);
   updateStarAfUi();
@@ -4929,7 +5067,7 @@ function aidTick(){
       chip.textContent=tr(res.saturated?'star.hfrClip':'star.hfr',{v:res.hfr.toFixed(2)});
       chip.classList.toggle('ok',!res.saturated&&res.hfr<=starBestHfr*1.1);
       $('#starBest').textContent=tr('star.best',{v:starBestHfr.toFixed(2)});
-      og.strokeStyle=res.saturated?'#FFB020':'#3DDC84'; og.lineWidth=1.5;
+      og.strokeStyle=res.saturated?uiCol('#FFB020'):uiCol('#3DDC84'); og.lineWidth=1.5;
       og.beginPath(); og.arc(res.x,res.y,Math.max(8,res.hfr*2.5),0,Math.PI*2); og.stroke();
       starAid(res.saturated?null:res.hfr); // a clipped star says nothing about focus
     }else{
@@ -4972,6 +5110,237 @@ addEventListener('orientationchange',()=>{
   VP_META.content=VP0+',maximum-scale=1'; setTimeout(()=>{VP_META.content=VP0},400);
   vZoomReset();
 });
+
+/* Panorama guide: the live frame of the last release stays as a strip on the side where the next picture joins on.
+   It comes from the live view itself, so it is there at once and works the same over USB and Wi-Fi. */
+const PG_STRIP=.35, PG_SHOW=.55; // width of the strip (part of the picture), how solid it is
+let pg=null; // {dir: auto = found from the live view, else the arrow chosen when that is not possible; way: pan direction in the stored picture, null = not known yet;
+   // turn: how the camera has moved since the last picture; shots:[{frame, file, skip}], known: JPGs on the card at the start (Wi-Fi)}
+const PG_VEC={right:[1,0],left:[-1,0],up:[0,-1],down:[0,1]};
+// direction on the screen -> direction in the stored picture (the live view may be shown turned, REQ-F32)
+function pgWay(){
+  const [x,y]=PG_VEC[pg.dir], a=-lvRot*Math.PI/180, u=Math.round(x*Math.cos(a)-y*Math.sin(a)), v=Math.round(x*Math.sin(a)+y*Math.cos(a));
+  return Object.keys(PG_VEC).find(k=>PG_VEC[k][0]===u&&PG_VEC[k][1]===v);
+}
+const pgLoupe=()=>vp.classList.contains('loupe');
+const pgFocal=()=>{const f=st&&st.lvinfo&&st.lvinfo.focal; return f?f[2]:null};
+const pgZoomed=()=>{const k=pgKept(), a=k.length&&k[0].focal, b=pgFocal(); return !!(a&&b&&Math.abs(b-a)>a*.02)}; // the pictures only fit at one focal length
+// what the user has to do before the series can go on
+const pgFix=()=>!st.live?'pg.needLive':pgLoupe()?'pg.loupe':pgZoomed()?'pg.focal':null;
+const pgFixText=k=>tr(k,{mm:pgKept().length?pgKept()[0].focal:''});
+const pgUnsure=()=>!!pg.turn&&pg.turn.bad>=PG_UNSURE;
+const pgKept=()=>pg.shots.filter(s=>!s.skip);
+function panoGrab(){
+  const i=$('#live'); if(!pg) return null;
+  const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0);
+  c.way=pgKept().length?pg.way:pg.dir==='auto'?null:pgWay(); c.focal=pgFocal(); return c; // now: the live view may stop during the release and lose its turn
+}
+// a picture without its strip would break the series: say why instead of releasing
+const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length>=10?'pg.full':!$('#live').naturalWidth?'pg.needLive':pgFix()||(pgKept().length&&!pg.way?(pgUnsure()?'pg.unsure':'pg.turn'):null);
+// card path of a guide shot, once the camera reports it; never a picture from before the series or of another shot.
+// Wi-Fi guesses the next file name: only certain while every earlier shot has its file, else the card list decides at the end
+function pgPath(mine,s,p){
+  if(!s||s.file||!p||!/\.jpe?g$/i.test(p)||mine.known.has(p)||mine.shots.some(x=>x.file&&x.file.path===p)) return;
+  if(!isUsb&&mine.shots.slice(0,mine.shots.indexOf(s)).some(x=>!x.file)) return;
+  s.file={path:p}; if(pg===mine&&!mine.busy) pgDraw();
+}
+// newest card JPG before the next guide shot (Wi-Fi)
+function pgBefore(){
+  const k=pg.shots.length; if(k) return pg.shots[k-1].file&&pg.shots[k-1].file.path||null;
+  return [...pg.known].sort().pop()||null;
+}
+async function pgLast(){try{return (await api('/api/lastshot')).path}catch{return null}} // USB
+async function panoTaken(frame,saved,latestBefore){
+  if(!pg||!frame) return null;
+  const mine=pg, s={frame,file:null,focal:frame.focal}, before=pgKept().length;
+  if(before<2) mine.way=frame.way||(before?mine.way:null); // from the second picture on fixed, as it was at the release
+  mine.note=null; mine.failed=false; mine.shots.push(s);
+  pgDraw();
+  let loc=(saved||[]).map(p=>p.split(/[\\/]/).pop()).find(n=>/\.jpe?g$/i.test(n));
+  if(!loc&&st.transfer==='both'){ // already copied to the computer with the shot
+    try{const l=(await api('/api/state')).latest; if(l&&l!==latestBefore&&/\.jpe?g$/i.test(l)) loc=l}catch{}
+  }
+  if(loc){s.file={local:loc}; pgDraw()}
+  else if(isUsb) pgPath(mine,s,await pgLast());
+  if(!before){if(isUsb) await pgHold(mine); else msg(tr('pg.notHeld'))} // the first picture is written now
+  return s;
+}
+/* USB: MF from the first picture on, so the AF does not pick another distance for the next one. The server knows the
+   AF mode before and sets it back at the end, also when this page is gone (it asks again every 30 s). */
+async function pgHold(mine){
+  mine.busy=true; pgDraw();
+  try{
+    await api('/api/focushold',{on:true}); mine.hold=true; msg(tr('pg.held'));
+    mine.ping=setInterval(()=>{api('/api/focushold',{on:true}).catch(()=>{})},30000);
+  }catch(e){mine.hold=true; msg(tr('pg.holdFail',{err:e.message}),true)} // may be set all the same: free it at the end
+  mine.busy=false;
+  if(pg!==mine) await pgFree(mine); else pgDraw(); // ended meanwhile
+}
+async function pgFree(mine){
+  clearInterval(mine.ping); if(!mine.hold) return; mine.hold=false;
+  try{await api('/api/focushold',{on:false})}catch(e){msg(e.message,true)}
+}
+let pgLeft=null; // said once: the AF mode is still MF
+function pgLeftSeen(mode){if(mode&&!lastProps) return; if(mode&&mode!==pgLeft) msg(tr('pg.backFail',{mode:valName('focusmode',mode)}),true); pgLeft=mode||null}
+addEventListener('pagehide',()=>{if(pg&&pg.hold) fetch('/api/focushold',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:'{"on":false}'}).catch(()=>{})});
+const PG_BACK={right:'left',left:'right',up:'down',down:'up'};
+const PG_ARROW={right:'→',left:'←',up:'↑',down:'↓'};
+// The chip on the live view. A picture counts once the camera has reported its file, not at the release
+function pgText(kept,t){const n=kept.filter(s=>s.file).length; return !kept.length?t:tr(n<kept.length?'pg.saving':'pg.count',{n,tip:t})}
+function pgSay(t,cls){pg.chip={text:pgText(pgKept(),t),cls}; focusChipUpdate()}
+function pgDraw(){
+  const cv=$('#panoCv'), on=!!pg, kept=on?pgKept():[], last=kept[kept.length-1];
+  const n=kept.length, show=(id,v)=>{$(id).hidden=!v};
+  show('#panoBar',on); cv.hidden=!last||!pg.way;
+  if(document.body.classList.contains('pano')!==on){document.body.classList.toggle('pano',on); applyContext(); drawAf(); renderStrip(); updateStarAfUi()} // Star AF pauses or comes back
+  if(!on){focusChipUpdate();return}
+  // only what can be used now
+  show('#panoDir',!pg.busy&&n===1&&(pg.dir!=='auto'||!pg.way&&pgUnsure()));
+  document.querySelectorAll('[data-pd]').forEach(b=>{b.classList.toggle('on',b.dataset.pd===pg.dir); b.setAttribute('aria-pressed',b.dataset.pd===pg.dir)});
+  show('#panoUndo',n&&!pg.busy); show('#panoJoin',n>1&&!pg.busy);
+  $('#panoJoin').textContent=tr(pg.failed?'pg.again':'pg.finish');
+  const wrong=!pg.fix&&pgWrong(), good=!pg.note&&!pg.fix&&!pg.busy&&n<10&&!wrong&&pgFarNow()==='good';
+  if(pg.note) pgSay(tr('pg.notJoined'),'miss'); // the reason is in the message line
+  else pgSay(pg.fix?pgFixText(pg.fix):pgTip(n),pg.fix||wrong?'miss':good?'ok':'');
+  if(cv.hidden) return;
+  const f=last.frame,w=cv.width=f.width,h=cv.height=f.height,g=cv.getContext('2d'),o=PG_STRIP,[x,y]=PG_VEC[pg.way];
+  const sw=x?Math.round(w*o):w, sh=y?Math.round(h*o):h; // strip size
+  const from=[x>0?w-sw:0,y>0?h-sh:0], to=[x<0?w-sw:0,y<0?h-sh:0];
+  g.globalAlpha=PG_SHOW; g.drawImage(f,...from,sw,sh,...to,sw,sh);
+  g.globalAlpha=1; g.fillStyle=good?uiCol('#6fe08a'):uiCol('#fff'); const e=good?6:2; // edge of the strip
+  const dash=!good&&document.body.classList.contains('astro')?14:0; // no green in Astro Red: a thin dashed edge becomes a thick solid one
+  for(let a=0,len=x?h:w;a<len;a+=dash?2*dash:len){const l=dash||len; if(x) g.fillRect(x>0?sw-e/2:w-sw-e/2,a,e,l); else g.fillRect(a,y>0?sh-e/2:h-sh-e/2,l,e)}
+}
+/* Which way the camera turns: the live picture is compared with the one of the last release, small and by its local
+   contrast, so exposure does not matter. Works the same over USB and Wi-Fi. */
+const PG_W=48, PG_MIN=.12, PG_UNSURE=10; // width compared; smallest movement that counts (part of the picture); failed looks (4 per second) before asking
+function pgDetail(gray,w,h){ // grey minus its surroundings; null when there is too little to see
+  const R=4, sum=new Float64Array((w+1)*(h+1)), d=new Float32Array(w*h); let e=0;
+  for(let y=0;y<h;y++) for(let x=0,row=0;x<w;x++){row+=gray[y*w+x]; sum[(y+1)*(w+1)+x+1]=sum[y*(w+1)+x+1]+row}
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1),y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
+    const m=(sum[y1*(w+1)+x1]-sum[y0*(w+1)+x1]-sum[y1*(w+1)+x0]+sum[y0*(w+1)+x0])/((x1-x0)*(y1-y0));
+    e+=(d[y*w+x]=gray[y*w+x]-m)**2;
+  }
+  return Math.sqrt(e/(w*h))<2?null:d;
+}
+function pgShift(a,b,w,h){ // how far the camera moved from a to b: {x, y} in parts of the picture, or null when not certain
+  if(!a||!b) return null;
+  const mx=Math.round(w*.7),my=Math.round(h*.7),all=[]; let top=null;
+  for(let sy=-my;sy<=my;sy++) for(let sx=-mx;sx<=mx;sx++){
+    if(Math.min(Math.abs(sx)/w,Math.abs(sy)/h)>.25) continue; // a pan goes along one side
+    let ab=0,aa=0,bb=0;
+    const x0=Math.max(0,sx),x1=Math.min(w,w+sx),y0=Math.max(0,sy),y1=Math.min(h,h+sy);
+    for(let y=y0;y<y1;y++) for(let x=x0,i=y*w+x0,j=(y-sy)*w+x0-sx;x<x1;x++,i++,j++){ab+=a[i]*b[j];aa+=a[i]*a[i];bb+=b[j]*b[j]}
+    const r=aa&&bb?ab/Math.sqrt(aa*bb):0, v=r*Math.sqrt((x1-x0)*(y1-y0)/(w*h)); // small overlaps match by chance
+    all.push([sx,sy,v]); if(!top||v>top[2]) top=[sx,sy,v];
+  }
+  if(top[2]<.35) return null; // measured on camera pictures: neighbours 0.35 to 0.8, unrelated ones up to 0.26
+  if(all.some(([x,y,v])=>v>top[2]*.7&&(Math.abs(x-top[0])>4||Math.abs(y-top[1])>4))) return null; // a pattern that repeats
+  return {x:top[0]/w,y:top[1]/h};
+}
+function pgTurn(t,m){ // one more look; t.now: the direction seen twice in a row, null while the camera only shakes
+  if(!m){t.n=0; if(++t.bad>=PG_UNSURE) t.now=null; return t}
+  const ax=Math.abs(m.x),ay=Math.abs(m.y),big=Math.max(ax,ay);
+  const way=big<PG_MIN||Math.min(ax,ay)>big/2?null:ax>ay?(m.x>0?'right':'left'):(m.y>0?'down':'up');
+  t.n=way===t.cand?t.n+1:1; t.cand=way; t.bad=0;
+  if(t.n>=2) t.now=way;
+  return t;
+}
+/* How far the turn is for the next picture. 'good' lies around the place where the strip matches (1-PG_STRIP); measured
+   on camera pictures the shift is right to 0.02, and beyond 0.7 there is no guess. Not certain: null, the strip alone counts. */
+const PG_GOOD=[.55,.69];
+function pgFar(t,m,way){
+  let c=null;
+  if(m){const s=m.x*PG_VEC[way][0]+m.y*PG_VEC[way][1]; t.last=s; c=s<PG_GOOD[0]?'more':s<=PG_GOOD[1]?'good':'back'}
+  else if(t.bad<3) return t; // a single failed look
+  else if(t.last>=PG_GOOD[0]) c='back'; // it was nearly there, then the pictures lost each other
+  t.k=c===t.c?t.k+1:1; t.c=c;
+  if(t.k>=2) t.far=c;
+  return t;
+}
+const pgSmall=document.createElement('canvas'), pgSmallCtx=pgSmall.getContext('2d',{willReadFrequently:true});
+function pgLook(src,sw,sh){
+  const w=PG_W,h=Math.round(PG_W*sh/sw); pgSmall.width=w; pgSmall.height=h;
+  pgSmallCtx.imageSmoothingQuality='high'; pgSmallCtx.drawImage(src,0,0,w,h);
+  return {w,h,d:pgDetail(grayOf(pgSmallCtx.getImageData(0,0,w,h).data),w,h)};
+}
+function pgTick(){
+  if(!pg||pg.busy||document.hidden||st.busy) return;
+  const fix=pgFix();
+  if(pg.fix!==fix){pg.fix=fix; pgDraw()}
+  if(fix) return;
+  const kept=pgKept(), last=kept[kept.length-1], i=$('#live'); if(!last||!i.naturalWidth) return;
+  if(!pg.turn||pg.turn.shot!==last) pg.turn={shot:last,ref:pgLook(last.frame,last.frame.width,last.frame.height),now:null,cand:null,n:0,bad:0,far:null};
+  const t=pg.turn, state=()=>[pg.way,t.now,t.bad>=PG_UNSURE,t.far].join(), was=state(), cur=pgLook(i,i.naturalWidth,i.naturalHeight);
+  if(cur.h!==t.ref.h) return;
+  const m=pgShift(t.ref.d,cur.d,cur.w,cur.h); pgTurn(t,m);
+  if(pg.dir==='auto'&&(kept.length===1||!pg.way)&&t.now) pg.way=t.now; // may still change until the second picture
+  if(pg.way) pgFar(t,m,pg.way);
+  if(state()!==was) pgDraw();
+}
+setInterval(()=>{try{pgTick()}catch{}},250);
+// the other way round than pgWay: stored picture -> screen, for the words
+function pgSide(way){
+  const [x,y]=PG_VEC[way], a=lvRot*Math.PI/180, u=Math.round(x*Math.cos(a)-y*Math.sin(a)), v=Math.round(x*Math.sin(a)+y*Math.cos(a));
+  return Object.keys(PG_VEC).find(k=>PG_VEC[k][0]===u&&PG_VEC[k][1]===v);
+}
+const pgWrong=()=>!!(pg.way&&pg.turn&&pg.turn.now&&pg.turn.shot===pgKept().pop()&&pg.turn.now!==pg.way);
+const pgFarNow=()=>pg.turn&&pg.turn.shot===pgKept().pop()?pg.turn.far:null;
+function pgTip(n){
+  if(!n) return tr('pg.first');
+  if(n>=10) return tr('pg.full');
+  if(!pg.way) return tr(pgUnsure()?'pg.unsure':'pg.turn');
+  const side=pgSide(pg.way), far=pgFarNow(), wrong=pgWrong();
+  return tr(wrong?'pg.wrong':far?'pg.'+far:'pg.next',{arrow:PG_ARROW[wrong||far==='back'?PG_BACK[side]:side]});
+}
+$('#panoGo').onclick=async()=>{
+  if(pg){pgEnd();return}
+  if(!st.live){msg(tr('pg.needLive'),true);return}
+  if(isMovie()){msg(tr('pg.still'),true);return}
+  if(pgLoupe()){msg(tr('pg.loupe'),true);return}
+  setZoom(1,undefined,undefined,true); // the strip sits at the edge of the picture
+  const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,failed:false,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
+  if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
+  // Wi-Fi reports no file names of a shot: remember what is on the card now (times are too coarse to sort by)
+  mine.busy=true; pgDraw(); pgSay(tr('pg.reading'));
+  try{await loadCard(); pgJpgs().forEach(f=>mine.known.add(f.path)); if(lastOpen) mine.known.add(lastOpen.preview.path)} // the last shot may not be listed yet
+  catch(e){msg(e.message,true); if(pg===mine) pgEnd(true); return}
+  finally{mine.busy=false}
+  if(pg===mine) pgDraw();
+};
+const pgJpgs=()=>(cardShots||[]).filter(s=>isJpg(s.preview)).map(s=>s.preview);
+async function pgEnd(quiet){const mine=pg; pg=null; pgDraw(); $('#panoGo').focus({preventScroll:true});
+  await pgFree(mine);
+  if(!quiet) msg(tr('pg.cancelled')); return true}
+addEventListener('beforeunload',e=>{if(pg&&connected&&pg.shots.length) e.preventDefault()}); // the series would be lost
+document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd; pg.note=null; pg.way=pgWay(); pgDraw()});
+$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=true;pg.note=null;pg.failed=false;if(k.length===1){pg.dir='auto';pg.way=null;pgFree(pg)}pgDraw()}};
+$('#panoEnd').onclick=()=>pgEnd();
+$('#panoJoin').onclick=async()=>{
+  const mine=pg; mine.busy=true; mine.note=null; mine.failed=false; pgDraw(); pgSay(tr('pg.find'));
+    try{
+    while(mine.taking) await sleep(200); // Finish right after the release: that picture belongs to the series
+    if(pg!==mine) return;
+    const kept=pgKept(), n=mine.shots.length;
+    if(isUsb) pgPath(mine,mine.shots[n-1],await pgLast()); // reported late
+    else if(kept.some(s=>!s.file||s.file.path)){ // Wi-Fi: the new JPGs on the card, by name, are the shots in order
+      await loadCard();
+      const neu=pgJpgs().filter(f=>!mine.known.has(f.path)).sort((a,b)=>a.path<b.path?-1:1);
+      if(neu.length>n){mine.busy=false;mine.note=tr('pg.extra',{have:neu.length,n});msg(mine.note,true);pgDraw();return}
+      if(neu.length===n) mine.shots.forEach((s,k)=>{if(!s.file||s.file.path) s.file={path:neu[k].path,size:neu[k].size||0}});
+    }
+    const have=kept.filter(s=>s.file).length;
+    if(have<kept.length){mine.busy=false;mine.note=tr('pg.missing',{have,n:kept.length});msg(mine.note,true);pgDraw();return}
+    const id=(await api('/api/panorama',{shots:kept.map(s=>s.file),way:mine.way})).panorama.id;
+    const j=await pgWait(id,p=>{if(pg===mine) pgSay(panoBusy(p))});
+    if(j.error) throw new Error(j.error);
+    if(pg!==mine||await pgEnd(true)) msg(tr('pano.done',{name:id})); local(); openViewer([localShot({name:id,mtime:Date.now()/1000})],0);
+  }catch(e){mine.busy=false; mine.note=e.message; mine.failed=true; if(pg===mine) pgDraw(); msg(e.message,true)}
+};
+async function pgWait(id,show){ // "Join automatically" may start the next series right after this one
+  for(;;){const p=await api('/api/panorama'); if(p.id!==id) return {error:p.series.some(s=>s.id===id&&s.joined)?null:tr('pg.failed')}; if(!p.running) return p; show(p); await sleep(700)}
+}
 
 /* Overlay */
 /* Overlay switched off (user 2026-11-14): a plain guide picture is mistaken for a multiple exposure; it comes back
@@ -5144,10 +5513,11 @@ function timerStart(sec){
 let lastOpen=null;
 /* Wi-Fi: thumbnail of the next DCF name, asked directly (~1 s) instead of reading the folder (~8 s);
    the picture goes into the list at once, the folder is read afterwards to complete it (ORF, size) */
-async function guessNew(before2){
+async function guessNew(before2,ps){
   if(isUsb||!before2) return false;
   let r; try{r=await fetch('/api/newshot?before='+encodeURIComponent(before2))}catch{return false}
   const p=r.ok&&r.headers.get('X-Path'); if(!p) return false;
+  if(pg) pgPath(pg,ps,p);
   if(lastOpen&&lastOpen.preview.blob) URL.revokeObjectURL(lastOpen.preview.blob); // free the previous one
   const img=$('#lastShot'), blob=URL.createObjectURL(await r.blob()); img.onerror=null; img.src=blob; img.hidden=false; lastShotFade();
   const name=p.split('/').pop(),dir=p.slice(0,p.lastIndexOf('/')),d=new Date();
@@ -5167,9 +5537,9 @@ async function completeList(s,n){
   try{await loadCard()}catch{}
   if(keepShot(s)&&n<5) setTimeout(()=>completeList(s,n+1),4000);
 }
-async function showLast(before,retry,before2){
+async function showLast(before,retry,before2,ps){ // ps: shot of the Panorama guide
   const img=$('#lastShot'), n=retry|0;
-  if(n===0&&await guessNew(before2)){completeList(lastOpen,0);return} // complete the list in the background
+  if(n===0&&await guessNew(before2,ps)){completeList(lastOpen,0);return} // complete the list in the background
   let shot=null,local=null;
   // a JPG saved to the computer is the quickest source and does not depend on the camera
   try{const lst=(await api('/api/state')).latest;
@@ -5187,9 +5557,10 @@ async function showLast(before,retry,before2){
         shot={name:name.replace(/\.[^.]+$/,''),files:[f],preview:f,dt:parseStamp(f),types:'JPG',size:0}}
     }
   }catch{}
+  if(!isUsb&&pg&&shot&&ps&&ps===pg.shots[pg.shots.length-1]) pgPath(pg,ps,shot.preview.path);
   const src=local||(shot&&thumbUrl(shot.preview));
   // Wi-Fi: the camera lists a new file only after it is written (seen: >12 s): try again for up to a minute
-  if(!isUsb&&!local&&!shot&&n<20) setTimeout(()=>showLast(before,n+1,before2),3000);
+  if(!isUsb&&!local&&!shot&&n<20) setTimeout(()=>showLast(before,n+1,before2,ps),3000);
   if(!src) return;
   lastOpen=shot; img.hidden=false; lastShotFade();
   // the camera may still be busy right after the shot: retry a failed thumbnail a few times
@@ -5252,13 +5623,20 @@ let lastFadeT=null;
 function lastShotFade(){const i=$('#lastShot');i.classList.remove('faded');clearTimeout(lastFadeT);lastFadeT=setTimeout(()=>i.classList.add('faded'),6000)}
 /* Short black frame on release, like the viewfinder of a film camera (REQ-F39) */
 function shutterBlackout(){const b=$('#blackout');b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')}
-$('#shoot').onclick=async()=>{
+$('#shoot').onclick=async()=>{ // the panorama guide waits for a picture that is still being taken
+  const mine=pg; if(mine) mine.taking=(mine.taking||0)+1;
+  try{await shootNow()}finally{if(mine) mine.taking--}
+};
+const shootNow=async()=>{
   if(timerId!==null){timerStop();timerRes&&timerRes(false);timerRes=null;msg(tr('timer.cancelled'));return}
+  if(pg&&pg.taking>1){msg(tr('pg.taking'));return} // a second press would take a picture nobody turned the camera for
+  const no=panoBlock(); if(no){msg(pgFixText(no),true);return}
   const sec=+$('#timerSel').value;
   if(sec&&!await timerStart(sec)) return;
   msg(tr('msg.shooting'));
   let saved=null;
   const latestBefore=st.latest, newestBefore=lastOpen&&lastOpen.preview.path||(cardLive&&cardShots&&(cardShots.find(x=>isJpg(x.preview))||{preview:{}}).preview.path)||null; // not from the saved list: the card may have changed
+  const panoPrev=pg&&!isUsb&&pgBefore(), panoFrame=panoGrab();
   shutterBlackout();
   if(st.stage>=1){
     if(!await act(tr('msg.shutter'),'/api/shutter',{stage:2})) return;
@@ -5270,7 +5648,8 @@ $('#shoot').onclick=async()=>{
     if(j.note) msg(tr('msg.stackOne')); // USB: Focus Stacking was on, but the camera took one picture (REQ-F69)
   }
   if(saved&&saved.length) msg(tr('msg.savedNoCard',{n:saved.map(p=>p.split(/[\\/]/).pop()).join(', ')})); // USB without a card (REQ-F61)
-  showLast(latestBefore,0,newestBefore); // Wi-Fi: refreshes the card list until the new shot is there
+  const panoShot=await panoTaken(panoFrame,saved,latestBefore);
+  showLast(latestBefore,0,panoPrev||newestBefore,panoShot); // Wi-Fi: refreshes the card list until the new shot is there
   local();
   if(isUsb){gallery();loadLens()} // USB: lens from the new JPG
 };
@@ -5497,7 +5876,7 @@ async function connectTo(kind){
 document.querySelectorAll('.ctile').forEach(t=>t.onclick=()=>connectTo(t.dataset.conn));
 $('#startGo').onclick=()=>{if(selected)connectTo(selected)};
 document.addEventListener('keydown',e=>{if(!$('#start').hidden&&e.key==='Enter'&&selected&&e.target.tagName!=='BUTTON')connectTo(selected)});
-$('#poweroff').onclick=async()=>{if(!armed($('#poweroff'),tr('app.poweroffConfirm'),t=>msg(t,!!t)))return;pzStop();try{await api('/api/poweroff',{})}catch(e){msg(e.message||String(e),true);return}location.reload()};
+$('#poweroff').onclick=async()=>{if(!armed($('#poweroff'),tr('app.poweroffConfirm'),t=>msg(t,!!t)))return;pzStop();if(pg&&!await pgEnd(true))return;try{await api('/api/poweroff',{})}catch(e){msg(e.message||String(e),true);return}location.reload()};
 /* Quit: the server answers, then stops; the page stops polling and shows a notice */
 function showStopped(){
   quitting=true; connected=false; clearInterval(pollTimer);
@@ -5506,6 +5885,7 @@ function showStopped(){
 }
 document.querySelectorAll('.quitBtn').forEach(b=>b.onclick=async()=>{
   if(!armed(b,tr('app.quitConfirm'),t=>{if($('#app').hidden)$('#startMsg').textContent=t;else msg(t,!!t)}))return;
+  if(pg&&!await pgEnd(true)) return;
   try{await api('/api/quit',{})}
   catch(e){if(e.message!==tr('srv.offline')){msg(e.message||String(e),true);return}} // only "server gone" counts as stopped
   showStopped();
@@ -5516,7 +5896,7 @@ $('#phoneBtn').onclick=$('#startPhone').onclick=async()=>{
   try{const l=await api('/api/lanlink');$('#phoneQr').innerHTML=l.svg;$('#phoneUrl').textContent=l.url;$('#phoneDlg').showModal()}
   catch(e){msg(e.message,true)}
 };
-$('#discon').onclick=async()=>{pzStop();try{sessionStorage.setItem(AUTO_OFF,'1');sessionStorage.removeItem('omcap.suggestNo.clock');sessionStorage.removeItem('omcap.suggestNo.gps')}catch{}try{await api('/api/disconnect',{})}catch{}location.reload()};
+$('#discon').onclick=async()=>{pzStop();try{sessionStorage.setItem(AUTO_OFF,'1');sessionStorage.removeItem('omcap.suggestNo.clock');sessionStorage.removeItem('omcap.suggestNo.gps')}catch{}if(pg&&!await pgEnd(true)) return; try{await api('/api/disconnect',{})}catch{}location.reload()};
 function init(){
   $('#start').hidden=false;
   pollConn();

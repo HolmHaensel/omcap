@@ -78,6 +78,28 @@ def _locate(head):
         return None
 
 
+def gps_position(head):
+    """{"lat", "lon"[, "alt"]} from the GPS IFD of a JPG or TIFF/ORF head, or None."""
+    loc = _locate(head)
+    if not loc:
+        return None
+    tiff, _, t = loc
+    try:
+        gps = tiff.ifd(tiff.value(tiff.ifd(struct.unpack_from(tiff.e + "I", head, t + 4)[0])[0x8825]))
+
+        def degrees(tag, negative):
+            n = struct.unpack(tiff.e + "6I", gps[tag + 1][2])
+            v = n[0] / n[1] + n[2] / n[3] / 60 + n[4] / n[5] / 3600
+            return -v if tiff.value(gps[tag]) == negative else v
+        out = {"lat": degrees(1, "S"), "lon": degrees(3, "W")}
+        alt = tiff.value(gps[6]) if 6 in gps else None
+        if alt is not None:
+            out["alt"] = -alt if gps.get(5, (0, 0, b""))[2] == b"\1" else alt
+        return out
+    except (ValueError, KeyError, struct.error, TypeError, ZeroDivisionError):
+        return None
+
+
 def _maker_note(head, exif, t):
     """(reader, top IFD) of the Olympus MakerNote, or None. Its offsets count from its own start."""
     note = exif.get(0x927C)
@@ -125,6 +147,9 @@ METERING_CODES = {2, 3, 4, 5}  # EXIF MeteringMode: center weighted, spot, multi
 # Olympus CameraSettings (0x2020) tag 0x0520 (exiftool table)
 PICTURE_MODE_CODES = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 256, 512}
 _MN_CAMERA_SETTINGS, _CS_PICTURE_MODE = 0x2020, 0x0520
+# CameraSettings tag 0x0601: SHORT[2] = (pan direction, frame number) of an SCN Panorama series, (0, 0) otherwise.
+# Seen on an E-M1 fw 4.6 (2026-12-23); direction 1 = left to right, the other codes are not verified.
+_CS_PANORAMA = 0x0601
 # Olympus FocusInfo (0x2050) tag 0x0305: focus distance as RATIONAL in centimetres (num/den = cm, e.g. 335/10);
 # numerator 0xFFFFFFFF = infinity, 0 = not recorded (manual or adapted lens without a distance encoder)
 _MN_FOCUS_INFO, _FI_DISTANCE = 0x2050, 0x0305
@@ -170,7 +195,8 @@ def picture_info(head):
     compensation (EV), iso, white_balance (0 auto, 1 manual), metering (EXIF code), flash, focal (mm),
     lens, picture_mode (Olympus code), color_space, pixels ("4608x3456"), datetime
     ("2026-11-09 09:14:12"), focus_distance (m) or focus_infinity (True), dof_near / dof_far (m;
-    dof_far missing = to infinity) from the distance, focal length and aperture of the shot.
+    dof_far missing = to infinity) from the distance, focal length and aperture of the shot, panorama
+    ([direction code, frame number]) for a frame of an SCN Panorama series.
     None if there is no EXIF at all. Never raises on odd files.
     """
     loc = _locate(head)
@@ -217,6 +243,12 @@ def picture_info(head):
             cs = mn.ifd(mn.value(top[_MN_CAMERA_SETTINGS]))
             pm = mn.value(cs[_CS_PICTURE_MODE])
             put("picture_mode", pm if pm in PICTURE_MODE_CODES else None)
+        except (ValueError, KeyError, struct.error, TypeError):
+            pass
+        try:
+            typ, cnt, raw = mn.ifd(mn.value(top[_MN_CAMERA_SETTINGS]))[_CS_PANORAMA]
+            tag = struct.unpack(mn.e + "HH", raw[:4]) if typ == 3 and cnt >= 2 else (0, 0)
+            put("panorama", list(tag) if all(tag) else None)
         except (ValueError, KeyError, struct.error, TypeError):
             pass
         if "lens" not in out:

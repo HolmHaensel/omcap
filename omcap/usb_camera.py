@@ -8,6 +8,7 @@ The values were determined on the real camera:
   d00c  AF mode: 33024 All, 33025 Single, 33026 Group (3x3), 33027 Small
   d051  AF field 1..81, row by row from top left; for Group the centre of the block
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -2106,6 +2107,14 @@ class UsbCamera:
     def focus_mode(self):
         """Current AF mode code as string ('1' = MF, '32769' = S-AF+MF, '2' = S-AF, '32770' = C-AF)."""
         return self._prop_now("d003")
+
+    def body_id(self):
+        """Tells two bodies apart (short hash, never the serial number itself); None when it cannot be read."""
+        try:
+            serial = self._call(lambda: self._c._ptp.device_info())["serial"]
+        except (CameraError, AttributeError, KeyError):  # libgphoto2 backend
+            return None
+        return hashlib.sha256(serial.encode()).hexdigest()[:12] if serial else None
 
     def take_mode(self):
         """Current shooting mode name ('P', 'A', 'S', 'M', 'movie', or '?')."""
