@@ -6,7 +6,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ## Unreleased
 
 ### Changed
-- **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. Simulator only, USB and Wi-Fi 🟡 (REQ-F78)
+- **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. ✅ over USB (one series of 3), Wi-Fi 🟡 (REQ-F78)
 - **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. Simulator only 🟡 (REQ-F78)
 
 ### Fixed
