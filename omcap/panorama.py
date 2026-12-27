@@ -21,6 +21,7 @@ RETRY_SCORE = 0.4    # the same for a second try at another pitch: more tries, m
 ALIGN_W = (128, 1024)  # picture widths for the coarse search and the last refinement
 BANDS = 8            # horizontal bands of the overlap that are matched one by one
 LAYER_STEP = 0.03    # neighbouring bands this far apart (picture widths) = a near and a far layer
+EDGE_GAIN = 0.9      # an edge found on evened frames must leave less than this share of the usual one's misfit
 DEPTH = 0.14         # near things may shift this much more or less than the rest (picture widths)
 
 
@@ -404,6 +405,13 @@ def _linear(v):
     return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
 
 
+def _srgb(y):
+    """Light 0 to 1 -> list of 8 bit sRGB values."""
+    np = _np()
+    y = np.where(y <= 0.0031308, 12.92 * y, 1.055 * np.maximum(y, 1e-9) ** (1 / 2.4) - 0.055)
+    return [int(v) for v in np.clip(y * 255 + 0.5, 0, 255)]
+
+
 def _exposure(ex):
     """ln of the light let in (time, aperture, ISO) from an Exif IFD, or None."""
     try:
@@ -490,8 +498,7 @@ def _brighten(img, gain):
         u = np.maximum(x - k, 0) / (1 - k)
         bend = g * (1 - k) / (1 - g * k)
         y = np.where(x <= k, g * x, g * k + (1 - g * k) * u * bend / (1 + u * (bend - 1)))
-        y = np.where(y <= 0.0031308, 12.92 * y, 1.055 * np.maximum(y, 1e-9) ** (1 / 2.4) - 0.055)
-        table += [int(v) for v in np.clip(y * 255 + 0.5, 0, 255)]
+        table += _srgb(y)
     v = np.arange(256.0)
     keep = np.clip((v - 150) / 75, 0, 1)
     more = np.array(table).reshape(3, 256).mean(axis=0)
@@ -569,11 +576,8 @@ def _layers(link):
     return tuple(out)
 
 
-def _layer_edge(a, b, layers, f_rel, pitch):
-    """Where the lower layer of picture b starts: one height per column of the cylinder, in picture widths.
-
-    A line from left to right that crosses as little as possible: along the outline of near things (a table, a bag) or
-    through plain areas. In the overlap with picture a, the layer that fits a better decides."""
+def _layer_misfit(a, b, layers, f_rel, pitch):
+    """(picture b on the cylinder, its difference to a with each layer's shift, where both exist), 640 px wide."""
     np = _np()
     w = 640
     a, b = _small(a, w), _small(b, w)
@@ -593,6 +597,16 @@ def _layer_edge(a, b, layers, f_rel, pitch):
         xi, yi = xi.clip(0, w - 1), yi.clip(0, h - 1)
         both = both & ok & ma[yi, xi]
         diff.append(np.minimum(np.abs(pa[yi, xi] - pb).mean(axis=2), 40))
+    return pb, diff, both
+
+
+def _layer_edge(pb, diff, both, layers):
+    """Where the lower layer of picture b starts: one height per column of the cylinder, in picture widths.
+
+    A line from left to right that crosses as little as possible: along the outline of near things (a table, a bag) or
+    through plain areas. In the overlap with picture a, the layer that fits a better decides (from _layer_misfit)."""
+    np = _np()
+    h, w = both.shape
     fit = np.where(both, diff[0] - diff[1], 0.0)  # > 0: the lower layer fits better
     r = np.arange(h)
     mid = (layers[0]["rows"][-1] + layers[1]["rows"][0]) / 2 * w + h / 2
@@ -613,6 +627,26 @@ def _layer_edge(a, b, layers, f_rel, pitch):
     # highest place nearby: the outline itself belongs to the near thing
     pad = np.pad(edge, 2, mode="edge")
     return (np.min([pad[i:i + w] for i in range(5)], axis=0) - 1 - h / 2) / w
+
+
+def _best_edge(a, b, gain, layers, f_rel, pitch):
+    """_layer_edge of a pair. gain: ln of the light a needs more than b (per channel) to be equally bright.
+
+    With a step in brightness neither layer seems to fit, and the edge can run across the background, which then
+    appears twice. So it is also looked for on equally bright frames and taken from there when it clearly fits better."""
+    np = _np()
+    edge = _layer_edge(*_layer_misfit(a, b, layers, f_rel, pitch), layers)
+    if np.abs(gain).max() < 0.05:
+        return edge
+    x = _linear(np.arange(256) / 255.0)
+    a, b = (i.point([v for g in np.minimum(k, 0) for v in _srgb(x * math.exp(g))])  # the brighter one gets darker
+            for i, k in ((a, gain), (b, -gain)))
+    even = _layer_misfit(a, b, layers, f_rel, pitch)
+    other, (_, diff, both) = _layer_edge(*even, layers), even
+    h, w = both.shape
+    y = (np.arange(h)[:, None] + 0.5 - h / 2) / w
+    old, new = (np.where(y > e, diff[1], diff[0])[both].sum() for e in (edge, other))
+    return other if new < EDGE_GAIN * old else edge
 
 
 def _warp_layers(img, f, pitch, theta, out_w, out_h, dx, dy, bends, edge):
@@ -741,7 +775,7 @@ def stitch(paths, dest, direction=None, quality=95, progress=None, way=None):
         after = links[i] if i < len(links) else None
         layers = _layers(links[i - 1]) if i else None
         if layers:
-            edge = _layer_edge(frames[i - 1], frames[i], layers, f_px / w, pitch)
+            edge = _best_edge(frames[i - 1], frames[i], gains[i - 1] - gains[i], layers, f_px / w, pitch)
             rgb, mask = _warp_layers(*geo, [_bend(l, after, w * zoom) for l in layers], edge)
         else:
             rgb, mask = _warp(*geo, _bend(links[i - 1], after, w * zoom) if i else None)

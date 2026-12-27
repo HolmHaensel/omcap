@@ -1439,9 +1439,10 @@ const I18N={en:{
   "pg.still": "The panorama needs a photo mode.",
   "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
   "pg.focal": "Zoomed. Go back to {mm} mm for this series.",
-  "pg.count": "Panorama · {n} taken · {tip}", "pg.saving": "Panorama · {n} taken, saving… · {tip}", "pg.taking": "Please wait, the picture is still being taken.", "pg.notJoined": "Not joined, see below",
-  "pg.first": "Panorama on. Take a picture, then turn one way.", "pg.near": "Keep some distance to near objects.",
-  "pg.more": "Keep turning {arrow}", "pg.good": "Good, take the picture", "pg.back": "Too far. Turn back a little {arrow}",
+  "pg.count": "Panorama · {n} taken · {tip}", "pg.saving": "Panorama · {n} taken, saving… · {tip}", "pg.taking": "Please wait, the picture is still being taken.", "pg.stay": "Wait, do not turn yet", "pg.notYet": "No picture yet, stay here", "pg.empty": "No picture, probably no focus. Take it again here",
+  "pg.gone": "The card has no new JPG after the last release, so it does not count. Usual reason: the camera found no focus. RAW alone cannot be joined.", "pg.notJoined": "Not joined, see below",
+  "pg.first": "Panorama on. Take the first picture, then turn one way.", "pg.near": "The next pictures are taken by themselves when the overlap is right. Keep at least 2 m from the nearest object and turn around the lens, not around yourself.",
+  "pg.more": "Keep turning {arrow}", "pg.hold": "Good, hold still", "pg.good": "Good, take the picture", "pg.lost": "Overlap not clear. Line up the strip, then take the picture", "pg.back": "Too far. Turn back a little {arrow}",
   "pg.next": "Turn {arrow} until the strip matches",
   "pg.held": "Focus held for the series", "pg.notHeld": "Focus is not held over Wi-Fi (USB only)",
   "pg.holdFail": "The focus could not be held: {err}",
@@ -1452,7 +1453,7 @@ const I18N={en:{
   "pg.needLive": "Start the live view first.",
   "pg.reading": "Reading the card list…",
   "pg.find": "Looking for the pictures…",
-  "pg.missing": "Found {have} of {n} pictures as JPG. The camera may still be writing: press Finish again in a few seconds. If a release took no picture, use \"Leave out last\". RAW alone cannot be joined.",
+  "pg.missing": "Found {have} of {n} pictures as JPG. The camera may still be writing: press Finish again in a few seconds. RAW alone cannot be joined.",
   "pg.extra": "Found {have} new pictures on the card, but {n} were taken here. Pictures released on the camera or in sequential shooting do not fit into the series, so it cannot be joined.",
   "pg.cancelled": "Panorama ended. The pictures stay on the card.",
   "pano.auto": "Join automatically",
@@ -5119,31 +5120,46 @@ const pgFix=()=>!st.live?'pg.needLive':pgLoupe()?'pg.loupe':pgZoomed()?'pg.focal
 const pgFixText=k=>tr(k,{mm:pgKept().length?pgKept()[0].focal:''});
 const pgUnsure=()=>!!pg.turn&&pg.turn.bad>=PG_UNSURE;
 const pgKept=()=>pg.shots.filter(s=>!s.skip);
+// Wi-Fi: the camera does not say whether a release took a picture. Until its file is there the next one has to wait
+const pgOpen=()=>{const s=!isUsb&&pg.shots[pg.shots.length-1]; return s&&!s.skip&&!s.file?s:null};
+const pgSlow=()=>{const s=pgOpen(); return !!s&&performance.now()-s.at>6000};
 function panoGrab(){
   const i=$('#live'); if(!pg) return null;
   const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0);
   c.way=pgKept().length?pg.way:pg.dir==='auto'?null:pgWay(); c.focal=pgFocal(); return c; // now: the live view may stop during the release and lose its turn
 }
 // a picture without its strip would break the series: say why instead of releasing
-const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgKept().length>=10?'pg.full':!$('#live').naturalWidth?'pg.needLive':pgFix()||(pgKept().length&&!pg.way?(pgUnsure()?'pg.unsure':'pg.turn'):null);
+const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgOpen()?'pg.stay':pgKept().length>=10?'pg.full':!$('#live').naturalWidth?'pg.needLive':pgFix()||(pgKept().length&&!pg.way?(pgUnsure()?'pg.unsure':'pg.turn'):null);
 // card path of a guide shot, once the camera reports it; never a picture from before the series or of another shot.
 // Wi-Fi guesses the next file name: only certain while every earlier shot has its file, else the card list decides at the end
 function pgPath(mine,s,p){
   if(!s||s.file||!p||!/\.jpe?g$/i.test(p)||mine.known.has(p)||mine.shots.some(x=>x.file&&x.file.path===p)) return;
-  if(!isUsb&&mine.shots.slice(0,mine.shots.indexOf(s)).some(x=>!x.file)) return;
+  const k=mine.shots.indexOf(s), late=s.gone&&k===mine.shots.length-1;
+  if(!isUsb&&(mine.shots.slice(0,k).some(x=>!x.file&&!x.gone)||s.gone&&!late)) return;
+  if(late){s.gone=s.skip=mine.empty=false; if(!mine.way) mine.way=s.frame.way||null} // written later than expected
   s.file={path:p}; if(pg===mine&&!mine.busy) pgDraw();
+}
+// Wi-Fi: a release whose file does not come took no picture (mostly: no focus). The series goes on from the picture before
+const PG_GONE=12000; // ms; on the camera a new file was known within 7 s (2026-12-27)
+function pgGone(s){
+  if(!pg||!s||s.file||s.skip||pg.busy||s!==pg.shots[pg.shots.length-1]||performance.now()-s.at<PG_GONE) return;
+  s.gone=s.skip=true; pg.empty=true;
+  const last=pgKept().pop();
+  pg.turn=last&&s.turn&&s.turn.shot===last?s.turn:null; if(pg.turn) pg.turn.tried=true; // no second try by itself at this place
+  if(!last){pg.dir='auto'; pg.way=null}
+  pgDraw(); msg(tr('pg.gone'),true);
 }
 // newest card JPG before the next guide shot (Wi-Fi)
 function pgBefore(){
-  const k=pg.shots.length; if(k) return pg.shots[k-1].file&&pg.shots[k-1].file.path||null;
+  const s=pg.shots.filter(x=>!x.gone).pop(); if(s) return s.file&&s.file.path||null;
   return [...pg.known].sort().pop()||null;
 }
 async function pgLast(){try{return (await api('/api/lastshot')).path}catch{return null}} // USB
 async function panoTaken(frame,saved,latestBefore){
   if(!pg||!frame) return null;
-  const mine=pg, s={frame,file:null,focal:frame.focal}, before=pgKept().length;
+  const mine=pg, s={frame,file:null,focal:frame.focal,at:performance.now(),turn:pg.turn}, before=pgKept().length;
   if(before<2) mine.way=frame.way||(before?mine.way:null); // from the second picture on fixed, as it was at the release
-  mine.note=null; mine.failed=false; mine.shots.push(s);
+  mine.note=null; mine.failed=mine.empty=false; mine.shots.push(s);
   pgDraw();
   let loc=(saved||[]).map(p=>p.split(/[\\/]/).pop()).find(n=>/\.jpe?g$/i.test(n));
   if(!loc&&st.transfer==='both'){ // already copied to the computer with the shot
@@ -5186,11 +5202,11 @@ function pgDraw(){
   // only what can be used now
   show('#panoDir',!pg.busy&&n===1&&(pg.dir!=='auto'||!pg.way&&pgUnsure()));
   document.querySelectorAll('[data-pd]').forEach(b=>{b.classList.toggle('on',b.dataset.pd===pg.dir); b.setAttribute('aria-pressed',b.dataset.pd===pg.dir)});
-  show('#panoUndo',n&&!pg.busy); show('#panoJoin',n>1&&!pg.busy);
+  const open=pgOpen(); show('#panoUndo',n&&!pg.busy&&!open); show('#panoJoin',n>1&&!pg.busy&&!open);
   $('#panoJoin').textContent=tr(pg.failed?'pg.again':'pg.finish');
-  const wrong=!pg.fix&&pgWrong(), good=!pg.note&&!pg.fix&&!pg.busy&&n<10&&!wrong&&pgFarNow()==='good';
+  const wrong=!pg.fix&&pgWrong(), good=!pg.note&&!pg.fix&&!pg.busy&&!open&&!pg.empty&&n<10&&!wrong&&pgFarNow()==='good';
   if(pg.note) pgSay(tr('pg.notJoined'),'miss'); // the reason is in the message line
-  else pgSay(pg.fix?pgFixText(pg.fix):pgTip(n),pg.fix||wrong?'miss':good?'ok':'');
+  else pgSay(pg.fix?pgFixText(pg.fix):pgTip(n),pg.fix||wrong||pg.empty?'miss':good?'ok':'');
   if(cv.hidden) return;
   const f=last.frame,w=cv.width=f.width,h=cv.height=f.height,g=cv.getContext('2d'),o=PG_STRIP,[x,y]=PG_VEC[pg.way];
   const sw=x?Math.round(w*o):w, sh=y?Math.round(h*o):h; // strip size
@@ -5200,33 +5216,61 @@ function pgDraw(){
   const dash=!good&&document.body.classList.contains('astro')?14:0; // no green in Astro Red: a thin dashed edge becomes a thick solid one
   for(let a=0,len=x?h:w;a<len;a+=dash?2*dash:len){const l=dash||len; if(x) g.fillRect(x>0?sw-e/2:w-sw-e/2,a,e,l); else g.fillRect(a,y>0?sh-e/2:h-sh-e/2,l,e)}
 }
-/* Which way the camera turns: the live picture is compared with the one of the last release, small and by its local
-   contrast, so exposure does not matter. Works the same over USB and Wi-Fi. */
-const PG_W=48, PG_MIN=.12, PG_UNSURE=10; // width compared; smallest movement that counts (part of the picture); failed looks (4 per second) before asking
-function pgDetail(gray,w,h){ // grey minus its surroundings; null when there is too little to see
-  const R=4, sum=new Float64Array((w+1)*(h+1)), d=new Float32Array(w*h); let e=0;
-  for(let y=0;y<h;y++) for(let x=0,row=0;x<w;x++){row+=gray[y*w+x]; sum[(y+1)*(w+1)+x+1]=sum[y*(w+1)+x+1]+row}
+/* Which way and how far the camera turns: small live pictures are compared by their local contrast, so exposure does not
+   matter. Works the same over USB and Wi-Fi. */
+const PG_W=64, PG_B=8, PG_MIN=.12, PG_UNSURE=10; // width and block size compared; smallest movement that counts (part of the picture); failed looks (4 per second) before asking
+function pgDetail(gray,w,h){ // grey minus its surroundings, in units of their contrast: a strong edge near by counts no more than a weak one far away
+  const R=4, S=w+1, s1=new Float64Array(S*(h+1)), s2=new Float64Array(S*(h+1)), d=new Float32Array(w*h);
+  for(let y=0;y<h;y++) for(let x=0,a=0,b=0;x<w;x++){const v=gray[y*w+x]; a+=v; b+=v*v; const k=(y+1)*S+x+1; s1[k]=s1[k-S]+a; s2[k]=s2[k-S]+b}
   for(let y=0;y<h;y++) for(let x=0;x<w;x++){
-    const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1),y0=Math.max(0,y-R),y1=Math.min(h,y+R+1);
-    const m=(sum[y1*(w+1)+x1]-sum[y0*(w+1)+x1]-sum[y1*(w+1)+x0]+sum[y0*(w+1)+x0])/((x1-x0)*(y1-y0));
-    e+=(d[y*w+x]=gray[y*w+x]-m)**2;
+    const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1),t=Math.max(0,y-R)*S,u=Math.min(h,y+R+1)*S,n=(x1-x0)*(u-t)/S;
+    const m=(s1[u+x1]-s1[t+x1]-s1[u+x0]+s1[t+x0])/n, v=(s2[u+x1]-s2[t+x1]-s2[u+x0]+s2[t+x0])/n-m*m;
+    d[y*w+x]=(gray[y*w+x]-m)/Math.sqrt(Math.max(0,v)+36); // 36: noise on a plain wall stays small
   }
-  return Math.sqrt(e/(w*h))<2?null:d;
+  return d;
 }
-function pgShift(a,b,w,h){ // how far the camera moved from a to b: {x, y} in parts of the picture, or null when not certain
-  if(!a||!b) return null;
-  const mx=Math.round(w*.7),my=Math.round(h*.7),all=[]; let top=null;
+/* How far the camera moved from a to b: {x, y} in parts of the picture, or null when not certain. Every block of the
+   overlap votes on its own: near objects move further than the background (parallax), and only the larger group has to
+   agree. far: any overlap down to a quarter, else a movement of up to 0.45. Measured on camera pictures 0.55 to 0.66
+   apart: score 0.27 to 0.51, unrelated ones up to 0.17. */
+function pgShift(a,b,w,h,far){
+  const [along,across,min,rival]=far?[.75,.2,.27,.7]:[.45,.15,.35,.9], mx=Math.round(w*along),my=Math.round(h*along),row=2*mx+1;
+  const all=new Float32Array(row*(2*my+1)); let top=null;
   for(let sy=-my;sy<=my;sy++) for(let sx=-mx;sx<=mx;sx++){
-    if(Math.min(Math.abs(sx)/w,Math.abs(sy)/h)>.25) continue; // a pan goes along one side
-    let ab=0,aa=0,bb=0;
-    const x0=Math.max(0,sx),x1=Math.min(w,w+sx),y0=Math.max(0,sy),y1=Math.min(h,h+sy);
-    for(let y=y0;y<y1;y++) for(let x=x0,i=y*w+x0,j=(y-sy)*w+x0-sx;x<x1;x++,i++,j++){ab+=a[i]*b[j];aa+=a[i]*a[i];bb+=b[j]*b[j]}
-    const r=aa&&bb?ab/Math.sqrt(aa*bb):0, v=r*Math.sqrt((x1-x0)*(y1-y0)/(w*h)); // small overlaps match by chance
-    all.push([sx,sy,v]); if(!top||v>top[2]) top=[sx,sy,v];
+    if(Math.abs(sx)>w*across&&Math.abs(sy)>h*across) continue; // a pan goes along one side
+    const x0=Math.max(0,sx),x1=Math.min(w,w+sx),y0=Math.max(0,sy),y1=Math.min(h,h+sy); let hit=0,sum=0;
+    for(let by=y0;by+PG_B/2<=y1;by+=PG_B) for(let bx=x0;bx+PG_B/2<=x1;bx+=PG_B){
+      const ye=Math.min(y1,by+PG_B),xe=Math.min(x1,bx+PG_B); let ab=0,aa=0,bb=0;
+      for(let y=by;y<ye;y++) for(let x=bx,i=y*w+bx,j=(y-sy)*w+bx-sx;x<xe;x++,i++,j++){ab+=a[i]*b[j];aa+=a[i]*a[i];bb+=b[j]*b[j]}
+      const e=Math.sqrt(aa*bb), v=Math.min(1,2.5*e/((xe-bx)*(ye-by))); // little detail: little say
+      if(e){sum+=v; if(ab>0) hit+=v*(ab/e)**2}
+    }
+    const v=sum<1?0:hit/(sum+1)*Math.sqrt(Math.min(1,sum/6)); // few blocks match by chance
+    all[(sy+my)*row+sx+mx]=v; if(!top||v>top[2]) top=[sx,sy,v];
   }
-  if(top[2]<.35) return null; // measured on camera pictures: neighbours 0.35 to 0.8, unrelated ones up to 0.26
-  if(all.some(([x,y,v])=>v>top[2]*.7&&(Math.abs(x-top[0])>4||Math.abs(y-top[1])>4))) return null; // a pattern that repeats
-  return {x:top[0]/w,y:top[1]/h};
+  const [tx,ty,tv]=top, at=(x,y)=>Math.abs(x)>mx||Math.abs(y)>my?0:all[(y+my)*row+x+mx];
+  if(tv<min) return null;
+  for(let y=-my;y<=my;y++) for(let x=-mx;x<=mx;x++) if((Math.abs(x-tx)>3||Math.abs(y-ty)>3)&&at(x,y)>tv*rival) return null; // a pattern that repeats
+  const fine=(l,r)=>l&&r&&2*tv-l-r>0?(r-l)/(2*tv-l-r)/2:0; // between two steps
+  return {x:(tx+fine(at(tx-1,ty),at(tx+1,ty)))/w,y:(ty+fine(at(tx,ty-1),at(tx,ty+1)))/h};
+}
+/* The place of the live picture d, seen from the last release (t.ref). It is followed from look to look: two neighbours
+   show nearly the same, so near objects, plain walls and lines disturb far less than in the small overlap that is left
+   at the next picture. Lost: compared with the last release itself. That is a guess (t.doubt) until a second place, a
+   little further on, gives the same answer; the page does not release on a guess. */
+function pgFollow(t,d,w,h){
+  const from=(k,far)=>{const m=pgShift(k.d,d,w,h,far); return m&&{d,x:k.x+m.x,y:k.y+m.y}}, start={d:t.ref.d,x:0,y:0};
+  if(!t.key) t.key=t.seen=start;
+  let m=from(t.key);
+  if(!m&&t.seen!==t.key){m=from(t.seen); if(m) t.key=t.seen}
+  if(m&&t.doubt&&Math.hypot(m.x-t.doubt.x,m.y-t.doubt.y)>.05){
+    const c=from(start,true);
+    if(c&&Math.hypot(c.x-m.x,c.y-m.y)<.04) t.doubt=null; else if(c) m=null; // the guess was wrong
+  }
+  if(!m){m=from(start,true); if(m){t.key=start; t.doubt=m}}
+  if(!m) return null;
+  t.seen=m; if(Math.max(Math.abs(m.x-t.key.x),Math.abs(m.y-t.key.y))>.2) t.key=m;
+  return m;
 }
 function pgTurn(t,m){ // one more look; t.now: the direction seen twice in a row, null while the camera only shakes
   if(!m){t.n=0; if(++t.bad>=PG_UNSURE) t.now=null; return t}
@@ -5237,20 +5281,20 @@ function pgTurn(t,m){ // one more look; t.now: the direction seen twice in a row
   return t;
 }
 /* How far the turn is for the next picture. 'good' lies around the place where the strip matches (1-PG_STRIP); measured
-   on camera pictures the shift is right to 0.02, and beyond 0.7 there is no guess. Not certain: null, the strip alone counts. */
-const PG_GOOD=[.55,.69];
+   on camera pictures the shift is right to 0.02. Not certain: 'lost', the strip alone counts. */
+const PG_GOOD=[.52,.69];
 function pgFar(t,m,way){
   let c=null;
   if(m){const s=m.x*PG_VEC[way][0]+m.y*PG_VEC[way][1]; t.last=s; c=s<PG_GOOD[0]?'more':s<=PG_GOOD[1]?'good':'back'}
   else if(t.bad<3) return t; // a single failed look
-  else if(t.last>=PG_GOOD[0]) c='back'; // it was nearly there, then the pictures lost each other
+  else c=t.last>PG_GOOD[1]?'back':'lost';
   t.k=c===t.c?t.k+1:1; t.c=c;
   if(t.k>=2) t.far=c;
   return t;
 }
 const pgSmall=document.createElement('canvas'), pgSmallCtx=pgSmall.getContext('2d',{willReadFrequently:true});
-function pgLook(src,sw,sh){
-  const w=PG_W,h=Math.round(PG_W*sh/sw); pgSmall.width=w; pgSmall.height=h;
+function pgLook(src,sw,sh,w=PG_W){
+  const h=Math.round(w*sh/sw); pgSmall.width=w; pgSmall.height=h;
   pgSmallCtx.imageSmoothingQuality='high'; pgSmallCtx.drawImage(src,0,0,w,h);
   return {w,h,d:pgDetail(grayOf(pgSmallCtx.getImageData(0,0,w,h).data),w,h)};
 }
@@ -5261,12 +5305,34 @@ function pgTick(){
   if(fix) return;
   const kept=pgKept(), last=kept[kept.length-1], i=$('#live'); if(!last||!i.naturalWidth) return;
   if(!pg.turn||pg.turn.shot!==last) pg.turn={shot:last,ref:pgLook(last.frame,last.frame.width,last.frame.height),now:null,cand:null,n:0,bad:0,far:null};
-  const t=pg.turn, state=()=>[pg.way,t.now,t.bad>=PG_UNSURE,t.far].join(), was=state(), cur=pgLook(i,i.naturalWidth,i.naturalHeight);
+  const t=pg.turn, state=()=>[pg.way,t.now,t.bad>=PG_UNSURE,t.far,t.tried,!!t.doubt,pgSlow(),pg.empty].join(), was=state(), cur=pgLook(i,i.naturalWidth,i.naturalHeight);
   if(cur.h!==t.ref.h) return;
-  const m=pgShift(t.ref.d,cur.d,cur.w,cur.h); pgTurn(t,m);
+  const m=pgFollow(t,cur.d,cur.w,cur.h); pgTurn(t,m);
   if(pg.dir==='auto'&&(kept.length===1||!pg.way)&&t.now) pg.way=t.now; // may still change until the second picture
   if(pg.way) pgFar(t,m,pg.way);
+  pgAuto(t,m,i);
   if(state()!==was) pgDraw();
+}
+/* From the second picture on the app releases by itself: the overlap is right and the camera stands still. One try per
+   place; after a failed one the button works as before. */
+const PG_CALM=.004, PG_CALM_LATER=.01, PG_CALM_W=160; // movement between two looks (part of the picture) that counts as still; the larger one after 1.5 s in the right place
+function pgAuto(t,m,i){
+  const s=m&&pg.way?m.x*PG_VEC[pg.way][0]+m.y*PG_VEC[pg.way][1]:-1, now=performance.now();
+  if(t.far!=='good'||s<PG_GOOD[0]||s>PG_GOOD[1]){t.calm=0; t.sharp=t.since=null; if(t.far!=='good') t.tried=pg.empty=false; return}
+  if(t.doubt||t.tried||t.pic===i.src) return; // the same live picture again says nothing about the camera
+  const was=t.sharp, d=pgLook(i,i.naturalWidth,i.naturalHeight,PG_CALM_W); t.pic=i.src; t.sharp=d; t.since=t.since||now;
+  const move=was&&was.h===d.h?pgMove(was.d,d.d,d.w,d.h):1;
+  t.calm=move<(now-t.since>1500?PG_CALM_LATER:PG_CALM)?t.calm+1:0;
+  if(t.calm<2||pgWrong()||pg.note||pg.taking||timerId!==null||!$('#viewer').hidden||panoBlock()) return;
+  t.tried=true; pgRelease(true);
+}
+function pgMove(a,b,w,h){ // a small movement between two looks; 1: more than 4 points or not certain
+  const R=4,n=2*R+1,v=[]; let k=0,e=0;
+  for(let i=0;i<a.length;i++) e+=a[i]*a[i]+b[i]*b[i];
+  for(let sy=-R;sy<=R;sy++) for(let sx=-R;sx<=R;sx++){let c=0; for(let y=R;y<h-R;y++) for(let x=R,i=y*w+R,j=(y-sy)*w+R-sx;x<w-R;x++) c+=a[i++]*b[j++]; if(c>(v[k]??-1)) k=v.length; v.push(c)}
+  const x=k%n,y=k/n|0; if(!x||!y||x===n-1||y===n-1||v[k]<e*.1) return 1;
+  const fine=(l,r)=>(r-l)/(2*v[k]-l-r)/2;
+  return Math.hypot(x-R+fine(v[k-1],v[k+1]),y-R+fine(v[k-n],v[k+n]))/w;
 }
 setInterval(()=>{try{pgTick()}catch{}},250);
 // the other way round than pgWay: stored picture -> screen, for the words
@@ -5277,11 +5343,13 @@ function pgSide(way){
 const pgWrong=()=>!!(pg.way&&pg.turn&&pg.turn.now&&pg.turn.shot===pgKept().pop()&&pg.turn.now!==pg.way);
 const pgFarNow=()=>pg.turn&&pg.turn.shot===pgKept().pop()?pg.turn.far:null;
 function pgTip(n){
+  if(pgOpen()) return tr(pgSlow()?'pg.notYet':'pg.stay');
+  if(pg.empty) return tr('pg.empty');
   if(!n) return tr('pg.first');
   if(n>=10) return tr('pg.full');
   if(!pg.way) return tr(pgUnsure()?'pg.unsure':'pg.turn');
   const side=pgSide(pg.way), far=pgFarNow(), wrong=pgWrong();
-  return tr(wrong?'pg.wrong':far?'pg.'+far:'pg.next',{arrow:PG_ARROW[wrong||far==='back'?PG_BACK[side]:side]});
+  return tr(wrong?'pg.wrong':far==='good'&&!pg.turn.tried&&!pg.turn.doubt?'pg.hold':far?'pg.'+far:'pg.next',{arrow:PG_ARROW[wrong||far==='back'?PG_BACK[side]:side]});
 }
 $('#panoGo').onclick=async()=>{
   if(pg){pgEnd();return}
@@ -5289,7 +5357,7 @@ $('#panoGo').onclick=async()=>{
   if(isMovie()){msg(tr('pg.still'),true);return}
   if(pgLoupe()){msg(tr('pg.loupe'),true);return}
   setZoom(1,undefined,undefined,true); // the strip sits at the edge of the picture
-  const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,failed:false,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
+  const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,failed:false,empty:false,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
   if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
   // Wi-Fi reports no file names of a shot: remember what is on the card now (times are too coarse to sort by)
   mine.busy=true; pgDraw(); pgSay(tr('pg.reading'));
@@ -5311,13 +5379,15 @@ $('#panoJoin').onclick=async()=>{
   try{
     while(mine.taking) await sleep(200); // Finish right after the release: that picture belongs to the series
     if(pg!==mine) return;
-    const kept=pgKept(), n=mine.shots.length;
-    if(isUsb) pgPath(mine,mine.shots[n-1],await pgLast()); // reported late
+    const kept=pgKept();
+    if(isUsb) pgPath(mine,mine.shots[mine.shots.length-1],await pgLast()); // reported late
     else if(kept.some(s=>!s.file||s.file.path)){ // Wi-Fi: the new JPGs on the card, by name, are the shots in order
       await loadCard();
       const neu=pgJpgs().filter(f=>!mine.known.has(f.path)).sort((a,b)=>a.path<b.path?-1:1);
+      // releases without a picture are left out, unless all their files came later after all
+      const all=mine.shots, taken=neu.length===all.length?all:all.filter(s=>!s.gone), n=taken.length;
       if(neu.length>n){mine.busy=false;mine.note=tr('pg.extra',{have:neu.length,n});msg(mine.note,true);pgDraw();return}
-      if(neu.length===n) mine.shots.forEach((s,k)=>{if(!s.file||s.file.path) s.file={path:neu[k].path,size:neu[k].size||0}});
+      if(neu.length===n) taken.forEach((s,k)=>{if(!s.file||s.file.path) s.file={path:neu[k].path,size:neu[k].size||0}});
     }
     const have=kept.filter(s=>s.file).length;
     if(have<kept.length){mine.busy=false;mine.note=tr('pg.missing',{have,n:kept.length});msg(mine.note,true);pgDraw();return}
@@ -5547,6 +5617,8 @@ async function showLast(before,retry,before2,ps){ // ps: shot of the Panorama gu
     }
   }catch{}
   if(!isUsb&&pg&&shot&&ps&&ps===pg.shots[pg.shots.length-1]) pgPath(pg,ps,shot.preview.path);
+  if(!isUsb&&pg&&local&&ps&&!ps.file&&!ps.skip){ps.file={local:decodeURIComponent(local.slice(10))}; if(!pg.busy) pgDraw()} // copied later than the shot
+  if(!isUsb&&!shot&&!local) pgGone(ps);
   const src=local||(shot&&thumbUrl(shot.preview));
   // Wi-Fi: the camera lists a new file only after it is written (seen: >12 s): try again for up to a minute
   if(!isUsb&&!local&&!shot&&n<20) setTimeout(()=>showLast(before,n+1,before2,ps),3000);
@@ -5612,15 +5684,16 @@ let lastFadeT=null;
 function lastShotFade(){const i=$('#lastShot');i.classList.remove('faded');clearTimeout(lastFadeT);lastFadeT=setTimeout(()=>i.classList.add('faded'),6000)}
 /* Short black frame on release, like the viewfinder of a film camera (REQ-F39) */
 function shutterBlackout(){const b=$('#blackout');b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')}
-$('#shoot').onclick=async()=>{ // the panorama guide waits for a picture that is still being taken
+async function pgRelease(auto){ // the panorama guide waits for a picture that is still being taken
   const mine=pg; if(mine) mine.taking=(mine.taking||0)+1;
-  try{await shootNow()}finally{if(mine) mine.taking--}
-};
-const shootNow=async()=>{
+  try{await shootNow(auto)}finally{if(mine) mine.taking--}
+}
+$('#shoot').onclick=()=>pgRelease(false);
+const shootNow=async auto=>{ // auto: released by the panorama guide, no self-timer
   if(timerId!==null){timerStop();timerRes&&timerRes(false);timerRes=null;msg(tr('timer.cancelled'));return}
   if(pg&&pg.taking>1){msg(tr('pg.taking'));return} // a second press would take a picture nobody turned the camera for
   const no=panoBlock(); if(no){msg(pgFixText(no),true);return}
-  const sec=+$('#timerSel').value;
+  const sec=auto?0:+$('#timerSel').value;
   if(sec&&!await timerStart(sec)) return;
   msg(tr('msg.shooting'));
   let saved=null;

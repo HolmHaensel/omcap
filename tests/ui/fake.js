@@ -40,6 +40,7 @@ function newCam(over = {}) {
     local: {},              // pictures on the computer: name -> {exif, gps}
     saveDelayMs: 0,         // time from a release until the card lists the picture
     shootFail: null,        // error text: /api/shoot takes no picture
+    noPicture: false,       // Wi-Fi: the release is reported as done, but no picture comes
     pano: null,             // answer of GET /api/panorama while a panorama is joined
     panoFail: null,         // error text: joining ends with it
     clock: { auto: true, set_at: null, diff: null, error: null },  // the server sets the camera clock (USB)
@@ -117,6 +118,7 @@ async function answer(cam, method, p, body, query) {
   if (p === '/api/shoot') {
     if (cam.shootFail) return json({ error: cam.shootFail }, 502);
     await sleep(100);
+    if (cam.noPicture) return json({ ok: true });
     if (cam.saveDelayMs) setTimeout(() => addShot(cam), cam.saveDelayMs); else addShot(cam);
     return json({ ok: true });
   }

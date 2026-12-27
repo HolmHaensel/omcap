@@ -246,10 +246,33 @@ class Stitch(unittest.TestCase):
         shift = [link["dx"] + float(np.median(l["ex"])) for l in layers]
         self.assertAlmostEqual(shift[0], 0.75 * f_rel, delta=0.01)
         self.assertAlmostEqual(shift[1], 0.84 * f_rel, delta=0.016)
-        edge = panorama._layer_edge(a, b, layers, f_rel, 0.0)
+        edge = panorama._layer_edge(*panorama._layer_misfit(a, b, layers, f_rel, 0.0), layers)
         # overlap = left part of b; the outline is at (300 - 240) / 640 there, a little lower towards the rim
         self.assertAlmostEqual(float(np.median(edge[120:200])), 60 / 640, delta=0.02)
         self.assertIsNone(panorama._layers({"ex": np.zeros(8)}))  # one depth: no split
+
+    def test_background_beside_a_near_thing_is_not_doubled(self):
+        """A bright wall behind a near thing, the second picture two stops darker: the split stays at the near thing.
+
+        On the frames as they are the far layer seems not to fit, the split runs up across the wall, and the part of
+        the wall below it would appear twice."""
+        far, near = scene(), scene().transpose(Image.FLIP_LEFT_RIGHT)
+        far = far.point([int(60 + v * 0.75) for v in range(256)] * 3)
+        near = near.point([int(v * 0.8) for v in range(256)] * 3)
+        x = panorama._linear(np.arange(256) / 255)
+        def shot(pan, stops):
+            up, low = np.asarray(shoot(far, pan)).copy(), np.asarray(shoot(near, pan * 1.12))
+            up[300:] = low[300:]
+            return Image.fromarray(up).point(panorama._srgb(x * 2.0 ** stops) * 3)
+        a, b, f_rel = shot(0.0, 0), shot(0.75, -2), 14 / 17.3
+        layers = panorama._layers(panorama._match(a, b, f_rel, 0.0))
+        self.assertIsNotNone(layers)
+        def off(edge):  # share of the overlap's columns with the split far from the outline
+            return float(np.mean(np.abs(edge[20:200] - 60 / 640) > 0.06))
+        gain = np.full(3, -2 * math.log(2))
+        usual = panorama._layer_edge(*panorama._layer_misfit(a, b, layers, f_rel, 0.0), layers)
+        self.assertGreater(off(usual), 0.3)
+        self.assertLess(off(panorama._best_edge(a, b, gain, layers, f_rel, 0.0)), 0.05)
 
     def test_other_direction_is_found_not_assumed(self):
         paths = self.frames((0.75, 0.0), direction=2)
@@ -347,20 +370,20 @@ class GuideDirection(unittest.TestCase):
 
     def test_directions_shake_and_uncertain(self):
         html = (pathlib.Path(server.__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
-        start = html.index("const PG_W=48")
+        start = html.index("const PG_W=")
         code = html[start:html.index("const pgSmall=document", start)]
         js = re.search(r"const PG_VEC=.*", html).group(0) + "\n" + code + """
-const W=48,H=36; let seed=7; const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
+const W=PG_W,H=W*3/4; let seed=7; const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
 const S=200, big=new Float32Array(S*S).fill(90);                       // a room: boxes of different brightness
 for(let k=0;k<260;k++){const x=rnd()*S|0,y=rnd()*S|0,w=3+rnd()*14|0,h=3+rnd()*14|0,v=rnd()*220;
   for(let j=y;j<Math.min(S,y+h);j++) for(let i=x;i<Math.min(S,x+w);i++) big[j*S+i]=v}
 const cut=(x,y,gain=1,noise=0)=>{const o=new Float32Array(W*H);
   for(let j=0;j<H;j++) for(let i=0;i<W;i++) o[j*W+i]=big[(80+y+j)*S+80+x+i]*gain+(rnd()-.5)*noise; return pgDetail(o,W,H)};
-const run=(steps,first=cut(0,0))=>{const t={now:null,cand:null,n:0,bad:0}; for(const d of steps) pgTurn(t,pgShift(first,d,W,H)); return t};
+const run=(steps,first=cut(0,0))=>{const t={now:null,cand:null,n:0,bad:0}; for(const d of steps) pgTurn(t,d&&pgShift(first,d,W,H,true)); return t};
 const out={};
 for(const [k,x,y] of [['right',1,0],['left',-1,0],['up',0,-1],['down',0,1]])
   for(const part of [.15,.35,.6]) out[k+part]=run([1,2].map(()=>cut(Math.round(x*part*W),Math.round(y*part*H),.6,6))).now; // darker and noisy
-const far=(xs,way='right')=>{const t={bad:0,far:null},l=[]; for(const x of xs){const m=x===null?null:pgShift(cut(0,0),cut(Math.round(x*W),1),W,H); t.bad=m?0:t.bad+1; pgFar(t,m,way); l.push(t.far)} return l};
+const far=(xs,way='right')=>{const t={bad:0,far:null},l=[]; for(const x of xs){const m=x===null?null:pgShift(cut(0,0),cut(Math.round(x*W),1),W,H,true); t.bad=m?0:t.bad+1; pgFar(t,m,way); l.push(t.far)} return l};
 out.far1=far([.2,.2,.6,.6,.7,.7]); out.left=far([-.2,-.2,-.6,-.6],'left');
 out.passed=far([.65,.65,null,null,null,null]).slice(-3); out.unsure=far([.3,.3,null,null,null,null]).slice(-2); out.never=far([null,null,null,null,null]);
 out.shake=run([cut(2,1),cut(-3,0),cut(1,-2),cut(3,2)]).now;
@@ -368,10 +391,16 @@ out.once=run([cut(12,0)]).now; out.lost=run([cut(12,0),cut(12,0),...Array(PG_UNS
 out.back=run([cut(12,0),cut(12,0),cut(-12,0),cut(-12,0)]).now;
 out.home=run([cut(12,0),cut(12,0),cut(1,0),cut(1,0)]).now;
 out.diagonal=run([cut(12,10),cut(12,10)]).now;
-const flat=pgDetail(new Float32Array(W*H).fill(12),W,H), dark=pgDetail(Float32Array.from({length:W*H},()=>3+rnd()*2),W,H);
-out.flat=[flat,run([cut(12,0),cut(12,0)],flat).bad]; out.dark=dark;
-const bars=o=>pgDetail(Float32Array.from({length:W*H},(_,i)=>((i%W+o)>>2)%2?200:40),W,H); out.bars=pgShift(bars(0),bars(3),W,H);
-out.far=0; for(let k=0;k<60;k++) if(pgShift(cut(-80,-80+k*2),cut(20+k%30,k),W,H)) out.far++;   // nothing in common: never a guess
+const flat=pgDetail(new Float32Array(W*H).fill(12),W,H), dark=()=>pgDetail(Float32Array.from({length:W*H},()=>3+rnd()*2),W,H);
+out.flat=run([cut(12,0),cut(12,0)],flat).bad; out.dark=pgShift(dark(),dark(),W,H)||pgShift(dark(),dark(),W,H,true);
+const bars=o=>pgDetail(Float32Array.from({length:W*H},(_,i)=>((i%W+o)>>2)%2?200:40),W,H); out.bars=pgShift(bars(0),bars(3),W,H)||pgShift(bars(0),bars(3),W,H,true);
+out.far=0; for(let k=0;k<60;k++) {const a=cut(-80,-80+k*2),b=cut(20+k%30,k); if(pgShift(a,b,W,H)) out.far++}   // nothing in common: never a guess
+// near things that move a quarter further than the background: followed from look to look, the background counts
+const both=x=>{const o=new Float32Array(W*H),n=x*1.25; for(let j=0;j<H;j++) for(let i=0;i<W;i++){const u=i+n,near=j>H*.55&&u%46<22;
+  o[j*W+i]=near?(u/46|0)%2*150+40+(u%46>10?25:0):big[(80+j)*S+Math.min(S-1,60+i+Math.round(x))]} return pgDetail(o,W,H)};
+{const t={ref:{d:both(0)}}; out.near=[]; for(const x of [6,12,18,24,30,36,40]) out.near.push(pgFollow(t,both(x),W,H)?.x*W-x)}
+{const t={ref:{d:cut(0,0)}}; for(const x of [8,16]) pgFollow(t,cut(x,0),W,H); out.lose=pgFollow(t,flat,W,H); out.again=pgFollow(t,cut(24,0),W,H).x*W; out.sure=!t.doubt;
+  t.key=t.seen={d:flat,x:0,y:0}; out.guess=[34,35,39].map(x=>[Math.round(pgFollow(t,cut(x,0),W,H).x*W),!!t.doubt])} // lost: a guess until a second place agrees
 console.log(JSON.stringify(out));
 """
         r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=60)
@@ -384,9 +413,14 @@ console.log(JSON.stringify(out));
         self.assertEqual((out["back"], out["lost"]), ("left", None))
         self.assertEqual(out["far1"], [None, "more", "more", "good", "good", "back"])
         self.assertEqual(out["left"], [None, "more", "more", "good"])
-        self.assertEqual((out["passed"], out["unsure"]), (["good", "good", "back"], ["more", None]))  # lost after nearly there: too far
-        self.assertEqual(out["never"], [None] * 5)  # not certain: never a "good"
-        self.assertEqual((out["flat"], out["dark"], out["bars"], out["far"]), ([None, 2], None, None, 0))
+        self.assertEqual((out["passed"], out["unsure"]), (["good", "good", "lost"], ["more", "lost"]))
+        self.assertNotIn("good", out["never"])  # not certain: never a "good"
+        self.assertEqual((out["flat"], out["dark"], out["bars"], out["far"]), (2, None, None, 0))
+        self.assertLess(max(map(abs, out["near"])), 2.5, out["near"])
+        self.assertIsNone(out["lose"])
+        self.assertAlmostEqual(out["again"], 24, delta=1)
+        self.assertTrue(out["sure"])
+        self.assertEqual(out["guess"], [[34, True], [35, True], [39, False]])
 
 
 class LoadAgain(unittest.TestCase):
