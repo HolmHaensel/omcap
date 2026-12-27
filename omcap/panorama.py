@@ -382,7 +382,8 @@ def _join(canvas, have, new, mask, x0, doubt=None):
     wide = np.clip(_blur(pick, max(4.0, ow / 6)), 0, 1)
     # a seam close to the rim cuts the strip off there: end at the full value of the one picture, else a step shows
     at, first, last = np.arange(ow)[None, :], b.argmax(axis=1)[:, None], ow - 1 - b[:, ::-1].argmax(axis=1)[:, None]
-    ease = lambda gap: (lambda t: t * t * (3 - 2 * t))(np.clip(gap / max(4.0, ow / 4), 0, 1))
+    ramp = np.clip((last - first) / 2, 1, max(4.0, ow / 4))  # rows with little overlap: both ends still full
+    ease = lambda gap: (lambda t: t * t * (3 - 2 * t))(np.clip(gap / ramp, 0, 1))
     wide = (1 - (1 - wide * ease(at - first)) * ease(last - at)).astype(np.float32)
     fine[mn & ~mo], fine[mo & ~mn] = 1.0, 0.0
     radius = max(4.0, ow / 12)

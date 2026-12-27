@@ -298,6 +298,14 @@ class Stitch(unittest.TestCase):
             self.assertLessEqual(np.abs(np.diff(out[200, :, 0])).max(), 2)
             self.assertEqual((out[200, 199, 0], out[200, 801, 0]), (100, 130))
 
+    def test_rows_with_little_overlap_start_and_end_at_the_full_value(self):
+        canvas, have = np.full((400, 1000, 3), 100, np.uint8), np.zeros((400, 1000), bool)
+        have[:200, :800] = have[200:, :240] = True  # below: only 40 of the 600 columns overlap
+        panorama._join(canvas, have, np.full((400, 800, 3), 130, np.uint8), np.ones((400, 800), bool), 200)
+        row = canvas[300, :, 0].astype(int)
+        self.assertLessEqual(abs(row[200] - row[199]), 3)
+        self.assertLessEqual(abs(row[240] - row[239]), 3)
+
     def test_other_direction_is_found_not_assumed(self):
         paths = self.frames((0.75, 0.0), direction=2)
         r = panorama.stitch(paths, os.path.join(self.dir, "out.jpg"), 2)
