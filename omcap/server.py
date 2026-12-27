@@ -2681,6 +2681,9 @@ class Handler(BaseHTTPRequestHandler):
                                       else "text/css; charset=utf-8")
             if u.path == "/api/gps":  # GPS position written into a saved copy (REQ-F40/F67), or null
                 return self._send({"gps": geotag.read_position(capture_path(q["name"]))})
+            if u.path == "/api/exif" and "name" in q:  # picture on the computer: works without a camera
+                with open(capture_path(q["name"]), "rb") as f:
+                    return self._send({"exif": exif.picture_info(f.read(exif.HEAD_BYTES))})
             if u.path == "/api/app":
                 # Lets a second start recognise that this app already runs on the port.
                 return self._send({"app": APP_ID, "version": __version__,

@@ -8,6 +8,8 @@ import os
 import struct
 import time
 
+from . import exif
+
 XMP_HEADER = b"http://ns.adobe.com/xap/1.0/\x00"
 MAX_AGE = 15 * 60  # s: an older position is not used
 RAW_EXTS = (".orf", ".ors")
@@ -160,7 +162,8 @@ def _from_xmp(packet):
 
 
 def read_position(path):
-    """GPS position of a saved picture from its XMP (inside a JPEG, or the NAME.xmp sidecar), else None."""
+    """GPS position of a saved picture from its XMP (inside a JPEG, or the NAME.xmp sidecar), else
+    from the EXIF of a JPEG (a joined panorama has no XMP), else None."""
     ext = os.path.splitext(path)[1].lower()
     side = os.path.splitext(path)[0] + ".xmp"
     if ext in (".jpg", ".jpeg"):
@@ -177,8 +180,10 @@ def read_position(path):
             pass
     if os.path.isfile(side):
         with open(side, "rb") as f:
-            return _from_xmp(f.read(64 * 1024))
-    return None
+            pos = _from_xmp(f.read(64 * 1024))
+            if pos:
+                return pos
+    return exif.gps_position(data) if ext in (".jpg", ".jpeg") else None
 
 
 # --- EXIF GPS IFD (added beside the XMP; many photo apps read GPS only from EXIF) -------------------------------

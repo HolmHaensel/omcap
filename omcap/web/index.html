@@ -1091,6 +1091,7 @@ const I18N={en:{
   "exif.colorspace": "Color space",
   "exif.pixels": "Pixel count",
   "exif.datetime": "Date/time",
+  "exif.pano": "Panorama", "exif.panoOf": "{n} pictures, values of the first one",
   "exif.file": "File number",
   "exif.flashOn": "Fired",
   "exif.flashOff": "Did not fire",
@@ -2418,6 +2419,10 @@ function saveGal(){try{localStorage.setItem(GAL_KEY,JSON.stringify({n:gv.n,mode:
 const exifCache=new Map();
 async function exifOf(f){
   if(!isJpg(f)) return null;
+  if(!f.path){ // on the computer only, e.g. a joined panorama; not kept: a file there can change
+    if(!f.local) return null;
+    try{return (await api('/api/exif?name='+encodeURIComponent(f.local))).exif||null}catch{return null}
+  }
   const k=f.path;
   if(!exifCache.has(k)){
     try{exifCache.set(k,(await api('/api/exif?path='+encodeURIComponent(k))).exif||null)}
@@ -2853,6 +2858,8 @@ function drawVHist(){
     for(let i=0;i<256;i++){const hh=Math.min(1,hist[i]/mx)*(c.height-3);g.fillRect(i/255*(c.width-1),c.height-hh,Math.max(1,c.width/256),hh)}
   }catch{}
 }
+// a joined panorama says how many pictures it has in its name; its shooting data are those of the first
+function panoFrames(f){const m=/^PANO_\d{14}_(\d+)\.jpg$/i.exec(f&&f.local||''); return m?tr('exif.panoOf',{n:m[1]}):null}
 function exifRows(s,x){
   const rows=[], add=(k,v)=>{if(v!=null&&v!=='')rows.push([tr('exif.'+k),v])};
   add('mode',exTr('prog',x.mode)); add('shutter',x.shutter); add('aperture',x.aperture!=null?fnum(x.aperture):null);
@@ -2865,7 +2872,7 @@ function exifRows(s,x){
   add('dof',x.dof_near!=null?m(x.dof_near)+' – '+(x.dof_far!=null?m(x.dof_far):'∞'):null);
   add('picture',exTr('pm',x.picture_mode));
   add('colorspace',x.color_space); add('pixels',x.pixels?x.pixels.replace('x','×'):null);
-  add('datetime',x.datetime); add('file',s.name);
+  add('datetime',x.datetime); add('pano',panoFrames(s.preview)); add('file',s.localUrl?s.preview.name:s.name);
   return rows;
 }
 // Map of where a saved copy was taken (GPS written by omcap, REQ-F40). Leaflet (BSD-2) is served by the app and
@@ -2910,9 +2917,14 @@ async function showInfo(s,token){
   $('#vInfo').hidden=gv.info==='image';
   if(gv.info==='image') return;
   strip.innerHTML=''; dl.innerHTML='';
-  const f=s.preview;
-  vGpsShow(s,token);
-  if(s.localUrl){
+  $('#vGps').hidden=$('#vMap').hidden=true; vGpsPos=null;
+  await showExif(s,token,strip,dl);
+  if(token===vToken) vGpsShow(s,token); // last: the rows above are written anew
+}
+async function showExif(s,token,strip,dl){
+  const f=s.preview, x0=s.localUrl?await exifOf(f):null;
+  if(token!==vToken) return;
+  if(s.localUrl&&!x0){
     const nm=document.createElement('span'); nm.className='nm'; nm.textContent=s.name; strip.append(nm);
     const dt=document.createElement('dt'), dd=document.createElement('dd');
     dt.textContent=tr('exif.file'); dd.textContent=f.name; dl.append(dt,dd);
@@ -2921,9 +2933,9 @@ async function showInfo(s,token){
   }
   if(!isJpg(f)){dl.textContent=tr('exif.jpgOnly');return}
   dl.textContent=tr('exif.loading');
-  const x=await exifOf(f);
+  const x=x0||await exifOf(f);
   if(token!==vToken) return;
-  dl.innerHTML='';
+  strip.innerHTML=dl.innerHTML='';
   if(!x){dl.textContent=tr('exif.none');return}
   // Simplified display: the value strip of the live view
   const mk=(c,t)=>{const e=document.createElement('span');if(c)e.className=c;e.textContent=t;strip.append(e)};

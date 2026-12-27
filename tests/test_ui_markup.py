@@ -72,6 +72,30 @@ console.log(JSON.stringify(out))""" % (cut("function pgText(", "\nfunction pgSay
 
 
 @unittest.skipUnless(NODE, "node missing")
+class LocalExif(unittest.TestCase):
+    """The preview reads the shooting data of a picture on the computer by name; a panorama names its pictures."""
+
+    def test_local(self):
+        html = read_html()
+        cut = lambda a, b: html[html.index(a):html.index(b, html.index(a))]
+        js = """
+const tr=(k,v)=>k+(v?v.n:''), isJpg=f=>/jpe?g$/i.test(f.name), exifCache=new Map(), asked=[];
+const api=async u=>{asked.push(u); return {exif:{iso:200}}};
+%s
+%s
+(async()=>{
+  const f={name:'PANO_20260101120000_3.jpg',local:'PANO_20260101120000_3.jpg'};
+  const x=await exifOf(f); await exifOf({name:'A.JPG',path:'/DCIM/A.JPG'}); const none=await exifOf({name:'last.jpg'});
+  console.log(JSON.stringify([x,none,asked,panoFrames(f),panoFrames({local:'A.JPG'})]));
+})()""" % (cut("async function exifOf(", "\nconst fnum="), cut("function panoFrames(", "\nfunction exifRows("))
+        r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr[:500])
+        self.assertEqual(json.loads(r.stdout), [
+            {"iso": 200}, None, ["/api/exif?name=PANO_20260101120000_3.jpg", "/api/exif?path=%2FDCIM%2FA.JPG"],
+            "exif.panoOf3", None])
+
+
+@unittest.skipUnless(NODE, "node missing")
 class ViewerPan(unittest.TestCase):
     """A zoomed picture can be moved to its own edges, never into the empty part of the box."""
 

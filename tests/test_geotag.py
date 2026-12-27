@@ -149,6 +149,19 @@ class ExifGps(unittest.TestCase):
             data = f.read()
         self.assertIs(geotag.add_exif_gps(data, POS), data)
 
+    def test_read_position_from_exif_only(self):  # a joined panorama has the EXIF of its first picture, no XMP
+        p = os.path.join(tempfile.mkdtemp(), "PANO.jpg")
+        for pos in (POS, {"lat": -33.5, "lon": -70.25, "alt": -12.0}):
+            data = geotag.add_exif_gps(_exif_jpeg()[0], pos)
+            self.assertNotIn(geotag.XMP_HEADER, data)
+            with open(p, "wb") as f:
+                f.write(data)
+            got = geotag.read_position(p)
+            self.assertAlmostEqual(got["lat"], pos["lat"], places=5)
+            self.assertAlmostEqual(got["lon"], pos["lon"], places=5)
+            if pos.get("alt") is not None:
+                self.assertAlmostEqual(got["alt"], pos["alt"], places=1)
+
     def test_read_position_back(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "P1.JPG")

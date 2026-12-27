@@ -78,6 +78,28 @@ def _locate(head):
         return None
 
 
+def gps_position(head):
+    """{"lat", "lon"[, "alt"]} from the GPS IFD of a JPG or TIFF/ORF head, or None."""
+    loc = _locate(head)
+    if not loc:
+        return None
+    tiff, _, t = loc
+    try:
+        gps = tiff.ifd(tiff.value(tiff.ifd(struct.unpack_from(tiff.e + "I", head, t + 4)[0])[0x8825]))
+
+        def degrees(tag, negative):
+            n = struct.unpack(tiff.e + "6I", gps[tag + 1][2])
+            v = n[0] / n[1] + n[2] / n[3] / 60 + n[4] / n[5] / 3600
+            return -v if tiff.value(gps[tag]) == negative else v
+        out = {"lat": degrees(1, "S"), "lon": degrees(3, "W")}
+        alt = tiff.value(gps[6]) if 6 in gps else None
+        if alt is not None:
+            out["alt"] = -alt if gps.get(5, (0, 0, b""))[2] == b"\1" else alt
+        return out
+    except (ValueError, KeyError, struct.error, TypeError, ZeroDivisionError):
+        return None
+
+
 def _maker_note(head, exif, t):
     """(reader, top IFD) of the Olympus MakerNote, or None. Its offsets count from its own start."""
     note = exif.get(0x927C)

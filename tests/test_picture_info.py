@@ -1,9 +1,12 @@
 """Picture info (playback Overall display): EXIF parser and /api/exif with a fake camera, no user photos."""
 import json
+import os
+import tempfile
 import socket
 import struct
 import threading
 import unittest
+from unittest import mock
 import urllib.request
 from http.server import ThreadingHTTPServer
 
@@ -230,6 +233,16 @@ class ExifEndpoint(unittest.TestCase):
         server.read_jpg(path)  # what /api/full does
         self.assertEqual(self.get("/api/exif?path=" + path)[0], 200)
         self.assertEqual(FakeCam.calls, 1)
+
+    def test_picture_on_the_computer_without_a_camera(self):
+        server.cam = server.conn_type = None
+        with tempfile.TemporaryDirectory() as folder:
+            with open(os.path.join(folder, "PANO_20260101120000_3.jpg"), "wb") as f:
+                f.write(synthetic_jpeg())
+            with mock.patch.dict(server.save_cfg, {"dir": folder}):
+                code, body = self.get("/api/exif?name=PANO_20260101120000_3.jpg")
+                self.assertEqual((code, body.get("exif", {}).get("shutter")), (200, "1/250"))
+                self.assertNotEqual(self.get("/api/exif?name=../secret.jpg")[0], 200)
 
     def test_usb_path_check(self):
         from omcap import usb_camera
