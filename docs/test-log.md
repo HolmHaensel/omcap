@@ -5,7 +5,7 @@ Short version: [CHANGELOG.md](../CHANGELOG.md).
 
 ## Unreleased
 
-- Camera clock set by itself over USB, GPS off by default without a question (REQ-F33, REQ-F67), 2026-12-27: offline tests with a simulated camera (clock off, clock right, busy camera, disconnect while waiting, errors, Wi-Fi and read-only do nothing) and browser tests at 1280 and 390 px. Not tested on the camera yet.
+- Camera clock set by itself over USB, GPS off by default without a question (REQ-F33, REQ-F67; build `6bd0680`). Camera-tested 2026-12-27, body 2, USB, mode P, 14-42 EZ: clock set 2 min back on purpose, set right 0.4 s after connecting (read back: 1 s behind), live view and card index went on; clock right: nothing set for 21 s; option off: still 2 min behind after 20 s; option on again: set within 1 s without reconnecting. The result shows under "Save to"; the short message in the status line was not seen (replaced by the card index messages at the latest after 7 s). GPS box off, no location request. Offline and browser tests at 1280 and 390 px cover a busy camera, errors, Wi-Fi and read-only. Not tested: a start during a real exposure, the browser's location, body 1.
 
 ## 0.12.0 – 2026-12-27
 
