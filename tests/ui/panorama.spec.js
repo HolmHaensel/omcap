@@ -261,6 +261,33 @@ test('a view that jumps is a guess: green, but released by hand', async ({ page 
   await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
 });
 
+test('USB: with RAW only nothing is released until the record mode has a JPG', async ({ page }, info) => {
+  const over = usbCam();
+  over.props.recordmode = { value: '32', writable: true, enum: ['257', '32', '289'] };
+  const cam = info.cam = await openApp(page, over), pics = await pictures(page, 2);
+  await press(page, '#panoGo');
+  await expect(chip(page)).toContainText('RAW alone cannot be joined');
+  await press(page, '#shoot');
+  await expect(page.locator('#msg')).toContainText('RAW alone cannot be joined');
+  expect(posts(cam, '/api/shoot')).toEqual([]);
+  await page.locator('#props label[data-id=recordmode] select').selectOption('289');
+  await expect(chip(page)).toContainText('Panorama on.');
+  await series(page, cam, pics.slice(0, 1));
+  cam.props.recordmode.value = '32'; // changed on the body in the middle of the series
+  cam.propsRev = 1;
+  await expect(chip(page)).toContainText('1 taken · RAW alone cannot be joined', { timeout: 10000 });
+  cam.frame = pics[1].half;
+  await page.waitForTimeout(700);
+  cam.frame = pics[1];
+  await page.waitForTimeout(2500);
+  expect(posts(cam, '/api/shoot').length, 'no automatic release either').toBe(1);
+  cam.props.recordmode.value = '257';
+  cam.propsRev = 2;
+  await expect(chip(page)).toContainText('Good, take the picture', { timeout: 10000 }); // turned meanwhile: a guess, so by hand
+  await press(page, '#shoot');
+  await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
+});
+
 /* Wi-Fi: the camera reports a release as done even when it took nothing, e.g. without focus (camera test 2026-12-27) */
 test('Wi-Fi: a release without a file does not count, the series goes on from the picture before', async ({ page }, info) => {
   const { cam, pics } = await turning(page, info);
