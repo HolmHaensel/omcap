@@ -1434,7 +1434,7 @@ const I18N={en:{
   "pg.dir": "Pan direction", "pg.right": "Pan to the right", "pg.left": "Pan to the left", "pg.up": "Pan upwards", "pg.down": "Pan downwards",
   "pg.turn": "Turn left or right ↔",
   "pg.unsure": "Direction not clear. Choose it below.",
-  "pg.wrong": "Wrong way, turn back {arrow}",
+  "pg.wrong": "Wrong way, turn forward {arrow}",
   "pg.undo": "Leave out last", "pg.finish": "Finish and join", "pg.cancel": "Cancel", "pg.again": "Try again",
   "pg.still": "The panorama needs a photo mode.",
   "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
@@ -1444,6 +1444,8 @@ const I18N={en:{
   "pg.first": "Panorama on. Take the first picture, then turn one way.", "pg.near": "The next pictures are taken by themselves when the overlap is right. Keep at least 2 m from the nearest object and turn around the lens, not around yourself.",
   "pg.more": "Keep turning {arrow}", "pg.hold": "Good, hold still", "pg.good": "Good, take the picture", "pg.lost": "Overlap not clear. Line up the strip, then take the picture", "pg.back": "Too far. Turn back a little {arrow}",
   "pg.next": "Turn {arrow} until the strip matches",
+  "pg.jump": "Focus jumped {a} to {b}. Leave out last to repeat, or go on {arrow}",
+  "pg.jumped": "The focus jumped from {a} to {b}, so the sharpness will change inside the panorama. To repeat the picture, tap something about as far away as before, press \"Leave out last\" and take it again.",
   "pg.held": "Focus held for the series", "pg.notHeld": "Focus is not held over Wi-Fi (USB only)",
   "pg.holdFail": "The focus could not be held: {err}",
   "pg.backFail": "The AF mode could not be set back. Please set it to {mode}.",
@@ -5139,13 +5141,16 @@ function pgPath(mine,s,p){
   if(late){s.gone=s.skip=mine.empty=false; if(!mine.way) mine.way=s.frame.way||null} // written later than expected
   s.file={path:p}; if(pg===mine&&!mine.busy) pgDraw();
 }
+function pgReturn(s,last){ // shot s does not count: follow the turn from the picture before again, no second try by itself at this place
+  pg.turn=last&&s.turn&&s.turn.shot===last?s.turn:null; if(pg.turn) pg.turn.tried=true;
+}
 // Wi-Fi: a release whose file does not come took no picture (mostly: no focus). The series goes on from the picture before
 const PG_GONE=12000; // ms; on the camera a new file was known within 7 s (2026-12-27)
 function pgGone(s){
   if(!pg||!s||s.file||s.skip||pg.busy||s!==pg.shots[pg.shots.length-1]||performance.now()-s.at<PG_GONE) return;
   s.gone=s.skip=true; pg.empty=true;
   const last=pgKept().pop();
-  pg.turn=last&&s.turn&&s.turn.shot===last?s.turn:null; if(pg.turn) pg.turn.tried=true; // no second try by itself at this place
+  pgReturn(s,last);
   if(!last){pg.dir='auto'; pg.way=null}
   pgDraw(); msg(tr('pg.gone'),true);
 }
@@ -5188,6 +5193,24 @@ async function pgFree(mine){
 let pgLeft=null; // said once: the AF mode is still MF
 function pgLeftSeen(mode){if(mode&&!lastProps) return; if(mode&&mode!==pgLeft) msg(tr('pg.backFail',{mode:valName('focusmode',mode)}),true); pgLeft=mode||null}
 addEventListener('pagehide',()=>{if(pg&&pg.hold) fetch('/api/focushold',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},body:'{"on":false}'}).catch(()=>{})});
+/* Wi-Fi cannot hold the focus, so the camera may pick another distance for the next picture. The file says which one it
+   was: warn while the picture can still be repeated. */
+const PG_BLUR=4.5; // blur the change adds to a distant thing, in circles of confusion of 0.015 mm. 34 real pairs at 14 mm: clearly visible from 5.4 on, slightly at 2.9 to 3.9, not up to 2.6
+async function pgFocus(s){
+  s.focus=null; s.asked=performance.now();
+  try{
+    const f=s.file, x=(await api('/api/exif?'+(f.path?'path='+encodeURIComponent(f.path):'name='+encodeURIComponent(f.local)))).exif||{};
+    if((x.focus_distance||x.focus_infinity)&&x.focal&&x.aperture)
+      s.focus={near:x.focus_infinity?0:1/x.focus_distance, text:x.focus_infinity?'∞':x.focus_distance.toFixed(x.focus_distance<1?2:1)+' m', k:x.focal*x.focal/x.aperture};
+  }catch{} // no warning then, the series goes on
+  s.asked=0;
+  if(!pg||pgKept().pop()!==s) return;
+  const j=pgJump(); pgDraw(); if(j) msg(tr('pg.jumped',j),true);
+}
+function pgJump(){ // {a, b}: the distances of the last two pictures when they are too different
+  const [a,b]=pgKept().slice(-2).map(s=>s.focus);
+  return a&&b&&Math.max(a.k,b.k)*Math.abs(a.near-b.near)/1000/.015>PG_BLUR?{a:a.text,b:b.text}:null;
+}
 const PG_BACK={right:'left',left:'right',up:'down',down:'up'};
 const PG_ARROW={right:'→',left:'←',up:'↑',down:'↓'};
 // The chip on the live view. A picture counts once the camera has reported its file, not at the release
@@ -5206,7 +5229,7 @@ function pgDraw(){
   $('#panoJoin').textContent=tr(pg.failed?'pg.again':'pg.finish');
   const wrong=!pg.fix&&pgWrong(), good=!pg.note&&!pg.fix&&!pg.busy&&!open&&!pg.empty&&n<10&&!wrong&&pgFarNow()==='good';
   if(pg.note) pgSay(tr('pg.notJoined'),'miss'); // the reason is in the message line
-  else pgSay(pg.fix?pgFixText(pg.fix):pgTip(n),pg.fix||wrong||pg.empty?'miss':good?'ok':'');
+  else pgSay(pg.fix?pgFixText(pg.fix):pgTip(n),pg.fix||wrong||pg.empty||n<10&&pg.way&&pgFarNow()!=='good'&&pgJump()?'miss':good?'ok':'');
   if(cv.hidden) return;
   const f=last.frame,w=cv.width=f.width,h=cv.height=f.height,g=cv.getContext('2d'),o=PG_STRIP,[x,y]=PG_VEC[pg.way];
   const sw=x?Math.round(w*o):w, sh=y?Math.round(h*o):h; // strip size
@@ -5304,6 +5327,7 @@ function pgTick(){
   if(pg.fix!==fix){pg.fix=fix; pgDraw()}
   if(fix) return;
   const kept=pgKept(), last=kept[kept.length-1], i=$('#live'); if(!last||!i.naturalWidth) return;
+  if(!isUsb&&last.file&&last.focus===undefined) pgFocus(last);
   if(!pg.turn||pg.turn.shot!==last) pg.turn={shot:last,ref:pgLook(last.frame,last.frame.width,last.frame.height),now:null,cand:null,n:0,bad:0,far:null};
   const t=pg.turn, state=()=>[pg.way,t.now,t.bad>=PG_UNSURE,t.far,t.tried,!!t.doubt,pgSlow(),pg.empty].join(), was=state(), cur=pgLook(i,i.naturalWidth,i.naturalHeight);
   if(cur.h!==t.ref.h) return;
@@ -5323,7 +5347,7 @@ function pgAuto(t,m,i){
   const was=t.sharp, d=pgLook(i,i.naturalWidth,i.naturalHeight,PG_CALM_W); t.pic=i.src; t.sharp=d; t.since=t.since||now;
   const move=was&&was.h===d.h?pgMove(was.d,d.d,d.w,d.h):1;
   t.calm=move<(now-t.since>1500?PG_CALM_LATER:PG_CALM)?t.calm+1:0;
-  if(t.calm<2||pgWrong()||pg.note||pg.taking||timerId!==null||!$('#viewer').hidden||panoBlock()) return;
+  if(t.calm<2||pgWrong()||pg.note||pg.taking||performance.now()-(t.shot.asked||-1e9)<4000||timerId!==null||!$('#viewer').hidden||panoBlock()) return;
   t.tried=true; pgRelease(true);
 }
 function pgMove(a,b,w,h){ // a small movement between two looks; 1: more than 4 points or not certain
@@ -5348,8 +5372,9 @@ function pgTip(n){
   if(!n) return tr('pg.first');
   if(n>=10) return tr('pg.full');
   if(!pg.way) return tr(pgUnsure()?'pg.unsure':'pg.turn');
-  const side=pgSide(pg.way), far=pgFarNow(), wrong=pgWrong();
-  return tr(wrong?'pg.wrong':far==='good'&&!pg.turn.tried&&!pg.turn.doubt?'pg.hold':far?'pg.'+far:'pg.next',{arrow:PG_ARROW[wrong||far==='back'?PG_BACK[side]:side]});
+  const side=pgSide(pg.way), far=pgFarNow(), wrong=pgWrong(), jump=far!=='good'&&pgJump();
+  if(jump) return tr('pg.jump',{...jump,arrow:PG_ARROW[side]});
+  return tr(wrong?'pg.wrong':far==='good'&&!pg.turn.tried&&!pg.turn.doubt?'pg.hold':far?'pg.'+far:'pg.next',{arrow:PG_ARROW[!wrong&&far==='back'?PG_BACK[side]:side]});
 }
 $('#panoGo').onclick=async()=>{
   if(pg){pgEnd();return}
@@ -5372,7 +5397,7 @@ async function pgEnd(quiet){const mine=pg; pg=null; pgDraw(); $('#panoGo').focus
   if(!quiet) msg(tr('pg.cancelled')); return true}
 addEventListener('beforeunload',e=>{if(pg&&connected&&pg.shots.length) e.preventDefault()}); // the series would be lost
 document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd; pg.note=null; pg.way=pgWay(); pgDraw()});
-$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){k[k.length-1].skip=true;pg.note=null;pg.failed=false;if(k.length===1){pg.dir='auto';pg.way=null;pgFree(pg)}pgDraw()}};
+$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){const s=k[k.length-1]; s.skip=true;pgReturn(s,k[k.length-2]);pg.note=null;pg.failed=false;if(k.length===1){pg.dir='auto';pg.way=null;pgFree(pg)}pgDraw()}};
 $('#panoEnd').onclick=()=>pgEnd();
 $('#panoJoin').onclick=async()=>{
   const mine=pg; mine.busy=true; mine.note=null; mine.failed=false; pgDraw(); pgSay(tr('pg.find'));
