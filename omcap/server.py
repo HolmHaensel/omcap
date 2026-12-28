@@ -2625,7 +2625,7 @@ def public_state():
         "power_zoom_gave_up": zoom_state["gave_up"],
         "star_af": dict(star_af_state),
         "focus_left": state.get("focus_left"),  # AF mode that could not be set back after a panorama (REQ-F78)
-        "props_rev": state["props_rev"] + (getattr(cam, "body_rev", 0) if conn_type == "usb" else 0),  # a page reloads the settings when
+        "props_rev": state["props_rev"] + (conn_type == "usb" and getattr(cam, "body_rev", 0) or 0),  # a page reloads the settings when
         # this changes (e.g. set by MCP, or the record mode on the camera over USB)
         "mcp_n": state["mcp_n"], "mcp_log": state["mcp_log"],
     }
