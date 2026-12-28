@@ -57,7 +57,7 @@ function state(cam) {
     lvperf: null, job: {}, transfer: 'off', latest: null, play: false, card: null, transfer_error: null,
     hsl_auto: null, take: null, movie: null, lvinfo: null, mode_at: null, fast_n: 0, loupe: false,
     loupe_ratio: 5, loupe_x: null, loupe_y: null, loupe_owner: null, loupe_owner_live: false,
-    power_zoom: null, power_zoom_gave_up: 0, star_af: {}, props_rev: 0, mcp_n: 0, mcp_log: [],
+    power_zoom: null, power_zoom_gave_up: 0, star_af: {}, props_rev: cam.propsRev || 0, mcp_n: 0, mcp_log: [],
     clock: cam.clock,
   };
 }

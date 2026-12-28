@@ -1438,6 +1438,7 @@ const I18N={en:{
   "pg.undo": "Leave out last", "pg.finish": "Finish and join", "pg.cancel": "Cancel", "pg.again": "Try again",
   "pg.still": "The panorama needs a photo mode.",
   "pg.loupe": "Turn off the magnified live view first, else the strip does not match.",
+  "pg.rawOnly": "RAW alone cannot be joined. Set Record mode with JPG, e.g. LF or LF+RAW",
   "pg.focal": "Zoomed. Go back to {mm} mm for this series.",
   "pg.count": "Panorama · {n} taken · {tip}", "pg.saving": "Panorama · {n} taken, saving… · {tip}", "pg.taking": "Please wait, the picture is still being taken.", "pg.stay": "Wait, do not turn yet", "pg.notYet": "No picture yet, stay here", "pg.empty": "No picture, probably no focus. Take it again here",
   "pg.gone": "The card has no new JPG after the last release, so it does not count. Usual reason: the camera found no focus. RAW alone cannot be joined.", "pg.notJoined": "Not joined, see below",
@@ -5117,8 +5118,9 @@ function pgWay(){
 const pgLoupe=()=>vp.classList.contains('loupe');
 const pgFocal=()=>{const f=st&&st.lvinfo&&st.lvinfo.focal; return f?f[2]:null};
 const pgZoomed=()=>{const k=pgKept(), a=k.length&&k[0].focal, b=pgFocal(); return !!(a&&b&&Math.abs(b-a)>a*.02)}; // the pictures only fit at one focal length
+const pgRawOnly=()=>isUsb&&!!lastProps&&!!lastProps.recordmode&&lastProps.recordmode.value==='32'; // Wi-Fi cannot read the record mode: pgGone names RAW there
 // what the user has to do before the series can go on
-const pgFix=()=>!st.live?'pg.needLive':pgLoupe()?'pg.loupe':pgZoomed()?'pg.focal':null;
+const pgFix=()=>!st.live?'pg.needLive':pgLoupe()?'pg.loupe':pgRawOnly()?'pg.rawOnly':pgZoomed()?'pg.focal':null;
 const pgFixText=k=>tr(k,{mm:pgKept().length?pgKept()[0].focal:''});
 const pgUnsure=()=>!!pg.turn&&pg.turn.bad>=PG_UNSURE;
 const pgKept=()=>pg.shots.filter(s=>!s.skip);

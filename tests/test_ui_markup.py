@@ -30,23 +30,25 @@ class Syntax(unittest.TestCase):
 
 @unittest.skipUnless(NODE, "node missing")
 class PanoramaFix(unittest.TestCase):
-    """What stops a running series: no live view, the magnified view, another focal length."""
+    """What stops a running series: no live view, the magnified view, RAW only (USB), another focal length."""
 
     def test_reasons(self):
         html = read_html()
         i = html.index("const pgFocal=")
         code = html[i:html.index("const pgFixText=", i)]
         js = """
-let st={live:true}, loupe=false, shots=[]; const pgLoupe=()=>loupe, pgKept=()=>shots; const out=[];
+let st={live:true}, loupe=false, shots=[], isUsb=true, lastProps=null; const pgLoupe=()=>loupe, pgKept=()=>shots; const out=[];
 %s
 const at=mm=>{st={live:true,lvinfo:mm&&{focal:[12,40,mm]}}};
 at(40); out.push(pgFix()); shots=[{focal:40}]; out.push(pgFix()); at(25); out.push(pgFix());
 at(null); out.push(pgFix()); shots=[{focal:null}]; at(25); out.push(pgFix());
+lastProps={recordmode:{value:'289'}}; out.push(pgFix()); lastProps={recordmode:{value:'32'}}; out.push(pgFix());
+isUsb=false; out.push(pgFix()); isUsb=true;
 loupe=true; out.push(pgFix()); st.live=false; out.push(pgFix());
 console.log(JSON.stringify(out))""" % code
         r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr[:500])
-        self.assertEqual(json.loads(r.stdout), [None, None, "pg.focal", None, None, "pg.loupe", "pg.needLive"])
+        self.assertEqual(json.loads(r.stdout), [None, None, "pg.focal", None, None, None, "pg.rawOnly", None, "pg.loupe", "pg.needLive"])
 
 
 @unittest.skipUnless(NODE, "node missing")

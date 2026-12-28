@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest import mock
 
-from omcap import ptp, ptp_gphoto as pg, usb_camera
+from omcap import ptp, ptp_gphoto as pg, server, usb_camera
 from tests.test_ptp import FakeTransport, pkt
 from tests.test_ptp_gphoto import FakePtp, camera
 
@@ -149,6 +149,29 @@ class Mode(unittest.TestCase):
         self.assertGreaterEqual(cam.mode_changed_at, t0)
         self.assertIn("M -> A", log.call_args_list[0][0][0])
         self.assertEqual(usb_camera.EXPOSURE_PROGRAM[str(cam._value("d006"))], "A")  # what props() shows
+
+    def test_record_mode_changed_on_the_camera_reaches_the_page(self):
+        fake = PollFake()
+        fake.props[0xD00D] = dict(fake.props[0xD006], value=257, enum=[257, 32, 289])
+        info = dict(INFO, properties=INFO["properties"] + [0xD00D])
+        cam, _ = self.make(fake)
+        cam._c.polling = cam._c._start_poll(fake, info)
+        cam.poll_mode()
+        self.assertEqual(cam.body_rev, 0)  # first look: nothing to compare
+        fake.props[0xD00D]["value"] = 32
+        self.assertFalse(cam.poll_mode())  # no turn of the mode dial
+        cam.poll_mode()
+        self.assertEqual((cam.body_rev, cam._value("d00d")), (1, "32"))
+
+        class Live:
+            running, age = False, 0
+        cam.lvqty = "0320x0240"
+        old = (server.cam, server.live, server.conn_type, server.state["props_rev"])
+        server.cam, server.live, server.conn_type, server.state["props_rev"] = cam, Live(), "usb", 7
+        try:
+            self.assertEqual(server.public_state()["props_rev"], 8)
+        finally:
+            server.cam, server.live, server.conn_type, server.state["props_rev"] = old
 
     def test_writable_flags_count_as_a_turn(self):
         cam, fake = self.make()
