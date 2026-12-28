@@ -624,6 +624,8 @@ class UsbCamera:
     loupe_owner = None  # client id of the page that sent the last zoom request; None when the server ended the zoom
     loupe_rev = 0  # counts every change of the camera's zoom state; live frames carry it (REQ-F54)
     mode_changed_at = None  # time.time() of the last mode dial turn (the page reloads the values)
+    body_rev = 0  # counts record mode changes seen by the change poll; part of props_rev, so the page reloads the values
+    _record = None  # record mode (d00d) at the last change poll
     _mode = None  # (d006, writable flags) seen by the last change poll
     live = None  # UsbLive (class default: objects built without __init__)
     _poll_failed = 0  # change polls failed in a row (3: back to the event check and session rebuild)
@@ -871,6 +873,11 @@ class UsbCamera:
                 self._c.polling = False
             return None
         self._poll_failed = 0
+        record = descs.get(0xD00D, {}).get("value")
+        if record is not None:  # RAW only stops the panorama guide, so the page must know (REQ-F78)
+            if self._record not in (None, record):
+                self.body_rev += 1
+            self._record = record
         mode = descs.get(0xD006, {}).get("value")
         sig = (mode, tuple(sorted((c, d.get("writable")) for c, d in descs.items())))
         old, self._mode = self._mode, sig
