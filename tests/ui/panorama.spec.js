@@ -323,6 +323,20 @@ test('Wi-Fi: a file that comes very late counts after all', async ({ page }, inf
   await expect(chip(page)).not.toContainText('No picture');
 });
 
+/* Camera test 2026-12-29: an old Adobe RGB file (_C280118.JPG) sorts behind all other names */
+test('Wi-Fi: an old file whose name sorts last does not stop the series', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info, { saveDelayMs: 1500, // not in the list at the first look
+    card: [{ dir: '/DCIM/100OLYMP', name: '_C280118.JPG', path: '/DCIM/100OLYMP/_C280118.JPG', size: 3000000, isdir: false, date: 23900, time: 32768 }] });
+  await series(page, cam, pics.slice(0, 2));
+  const asked = await page.evaluate(() => performance.getEntriesByType('resource').map(e => decodeURIComponent(e.name)).filter(u => u.includes('/api/newshot')));
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.filter(u => u.includes('_C280118')), 'the name after the newest picture is asked, not after the last name').toEqual([]);
+  await press(page, '#panoJoin');
+  await expect(page.locator('#viewer')).toBeVisible({ timeout: 10000 });
+  const [join] = posts(cam, '/api/panorama').filter(l => l.body.shots);
+  expect(join.body.shots.map(s => s.path)).toEqual(cam.card.slice(2).map(f => f.path));
+});
+
 test('turned the wrong way: the arrow points along the series', async ({ page }, info) => {
   const cam = info.cam = await openApp(page), v = await views(page, 6, { steps: [0, 0.31, 0.62, 0.31, 0.75, 0.9].map(t => Math.round(t * W)) });
   await start(page);

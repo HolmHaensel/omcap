@@ -1478,6 +1478,7 @@ const I18N={en:{
   "pg.next": "Turn {arrow} until the strip matches",
   "pg.jump": "Focus jumped {a} to {b}. Leave out last to repeat, or go on {arrow}",
   "pg.jumped": "The focus jumped from {a} to {b}, so the sharpness will change inside the panorama. To repeat the picture, tap something about as far away as before, press \"Leave out last\" and take it again.",
+  "pg.jumpedLate": "The focus jumped from {a} to {b}. Part of the panorama may be blurred.",
   "pg.held": "Focus held for the series", "pg.notHeld": "Focus is not held over Wi-Fi (USB only)",
   "pg.holdFail": "The focus could not be held: {err}",
   "pg.backFail": "The AF mode could not be set back. Please set it to {mode}.",
@@ -5257,8 +5258,12 @@ function pgGone(s){
 // newest card JPG before the next guide shot (Wi-Fi)
 function pgBefore(){
   const s=pg.shots.filter(x=>!x.gone).pop(); if(s) return s.file&&s.file.path||null;
-  return [...pg.known].sort().pop()||null;
+  return pg.newest||null;
 }
+// the last picture by its time, not by its name: Adobe RGB names (_C280118.JPG) sort behind all others
+const pgNewest=()=>pgJpgs().sort((a,b)=>b.date-a.date||b.time-a.time||(b.name.slice(4)>a.name.slice(4)?1:-1)).map(f=>f.path)[0]||null;
+// from before the series, or the file of another shot
+const pgOld=(p,s)=>!!(pg&&s&&(pg.known.has(p)||pg.shots.some(x=>x!==s&&x.file&&x.file.path===p)));
 async function pgLast(){try{return (await api('/api/lastshot')).path}catch{return null}} // USB
 async function panoTaken(frame,saved,latestBefore){
   if(!pg||!frame) return null;
@@ -5305,7 +5310,7 @@ async function pgFocus(s){
   }catch{} // no warning then, the series goes on
   s.asked=0;
   if(!pg||pgKept().pop()!==s) return;
-  const j=pgJump(); pgDraw(); if(j) msg(tr('pg.jumped',j),true);
+  const j=pgJump(); pgDraw(); if(j) msg(tr(pg.busy?'pg.jumpedLate':'pg.jumped',j),true); // busy: already joining
 }
 function pgJump(){ // {a, b}: the distances of the last two pictures when they are too different
   const [a,b]=pgKept().slice(-2).map(s=>s.focus);
@@ -5484,7 +5489,8 @@ $('#panoGo').onclick=async()=>{
   if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
   // Wi-Fi reports no file names of a shot: remember what is on the card now (times are too coarse to sort by)
   mine.busy=true; pgDraw(); pgSay(tr('pg.reading'));
-  try{await loadCard(); pgJpgs().forEach(f=>mine.known.add(f.path)); if(lastOpen) mine.known.add(lastOpen.preview.path)} // the last shot may not be listed yet
+  try{await loadCard(); pgJpgs().forEach(f=>mine.known.add(f.path)); mine.newest=pgNewest();
+    if(lastOpen){const l=lastOpen.preview.path; if(l&&!mine.known.has(l)&&isJpg(lastOpen.preview)) mine.newest=l; mine.known.add(l)}} // the last shot may not be listed yet
   catch(e){msg(e.message,true); if(pg===mine) pgEnd(true); return}
   finally{mine.busy=false}
   if(pg===mine) pgDraw();
@@ -5697,7 +5703,7 @@ let lastOpen=null;
 async function guessNew(before2,ps){
   if(isUsb||!before2) return false;
   let r; try{r=await fetch('/api/newshot?before='+encodeURIComponent(before2))}catch{return false}
-  const p=r.ok&&r.headers.get('X-Path'); if(!p) return false;
+  const p=r.ok&&r.headers.get('X-Path'); if(!p||pgOld(p,ps)) return false;
   if(pg) pgPath(pg,ps,p);
   if(lastOpen&&lastOpen.preview.blob) URL.revokeObjectURL(lastOpen.preview.blob); // free the previous one
   const img=$('#lastShot'), blob=URL.createObjectURL(await r.blob()); img.onerror=null; img.src=blob; img.hidden=false; lastShotFade();
@@ -5728,7 +5734,7 @@ async function showLast(before,retry,before2,ps){ // ps: shot of the Panorama gu
   try{
     {
       // Wi-Fi: the newest folder of the card list (shared with the gallery refresh); USB: what the camera reported
-      const s=isUsb?null:(await loadCard()).find(x=>isJpg(x.preview));
+      const s=isUsb?null:(await loadCard()).find(x=>isJpg(x.preview)&&!pgOld(x.preview.path,ps));
       const p=isUsb?(await api('/api/lastshot')).path:s&&s.preview.path;
       if(isUsb&&p&&p!==before2) shotMode(p);
       if(p&&p===before2) throw new Error('not yet on the card'); // Wi-Fi: still the previous picture

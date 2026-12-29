@@ -22,6 +22,7 @@ This first block was tested on a camera over USB and Wi-Fi (body 2, 2026-12-29) 
 
 ### Fixed
 - **Space or Enter in the picture view could take a picture:** the keyboard focus stayed on Take picture behind it. ✅
+- **Panorama guide over Wi-Fi** could stay at "0 taken, saving…" after a picture when the card held an older Adobe RGB file (name with _). Found on the camera, the fix is checked in the browser only.
 - A failed release said "Picture taken: No focus"; it now says "No picture taken".
 - The zoom overview covered mode, shutter speed and aperture. The mode names iAUTO and Movie were cut off in narrow windows.
 - A finished time lapse says so (before: "started" stayed). "1 shots saved" is now "1 shot saved".
