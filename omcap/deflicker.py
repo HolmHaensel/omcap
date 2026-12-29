@@ -124,8 +124,8 @@ def make_movie(frame_dir, dest, fps=25, size=DEFAULT_SIZE):
     first = os.path.join(frame_dir, "%05d.jpg" % 1)
     height, width = _read(first).shape[:2]
     cmd = [ffmpeg, "-y", "-loglevel", "error", "-framerate", str(fps), "-i", os.path.join(frame_dir, "%05d.jpg"),
-           "-vf", "scale=%d:%d:flags=lanczos,setsar=1" % movie_size(width, height, size),
-           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", dest]
+           "-vf", "scale=%d:%d:flags=lanczos:out_range=tv,format=yuv420p,setsar=1" % movie_size(width, height, size),
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-color_range", "tv", "-crf", "18", dest]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("ffmpeg failed: %s" % (r.stderr.strip() or r.returncode))

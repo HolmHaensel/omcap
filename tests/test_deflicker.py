@@ -61,6 +61,19 @@ class Deflicker(unittest.TestCase):
             out = deflicker.make_movie(dst, os.path.join(dst, size + ".mp4"), size=size)
             self.assertEqual(self._movie_size(out), want)
 
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg not installed")
+    def test_movie_has_the_usual_video_range(self):
+        folder = tempfile.mkdtemp()
+        for i in (1, 2):  # white: 255 in the JPG, 235 in the movie
+            imageio.imwrite(os.path.join(folder, "%05d.jpg" % i), np.full((48, 64, 3), 255, np.uint8))
+        out = deflicker.make_movie(folder, os.path.join(folder, "m.mp4"))
+        info = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=pix_fmt,color_range",
+                               "-of", "csv=p=0", out], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(info.strip(), "yuv420p,tv")
+        raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-"],
+                             capture_output=True, check=True).stdout
+        self.assertAlmostEqual(raw[0], 235, delta=1)
+
     def test_upright_pictures_stay_upright(self):
         src, dst = tempfile.mkdtemp(), tempfile.mkdtemp()
         paths = []
