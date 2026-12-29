@@ -121,6 +121,14 @@ class TestAiCore(unittest.TestCase):
                         self.assertEqual(sh.call_count, calls)
         ai._crop_cache.clear()
 
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow")
+    def test_raw_preview_before_equals_after_at_strength_zero(self):
+        rgb = np.random.default_rng(3).random((200, 300, 3), dtype=np.float32)
+        with mock.patch.object(ai, "_read_rgb", return_value=(rgb, True)):
+            before = ai.process_preview("x.orf", max_width=100, denoise=False)
+            after = ai.process_preview("x.orf", max_width=100, strength=0.0, iso=1600)
+        self.assertEqual(before, after)
+
     def test_read_iso_from_olympus_orf_header(self):
         # Minimal little-endian Olympus IIRO ORF: IFD0 at 8 -> ExifIFD (0x8769) at 26 -> ISO (0x8827) = 3200
         hdr = b"IIRO" + struct.pack("<I", 8)

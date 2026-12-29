@@ -409,8 +409,9 @@ def process_preview(src, max_width=960, denoise=True, strength=0.75, scale=1, is
         half = bool(max_width and max_width <= 1200)
         cleaned = _read_raw_denoised(src, strength, models_dir, engine, half) if denoise else None
         rgb, is_raw = (cleaned, True) if cleaned is not None else _read_rgb(src, half_size=half)
-        if cleaned is not None or (is_raw and not denoise):
-            rgb = sharpen_raw(rgb, 0.5 if half else 1.0)  # before resizing, so it looks like the saved file
+        if is_raw:
+            # before resizing and the same for Before and After, so the divider shows only the denoise effect
+            rgb = sharpen_raw(rgb, 0.5 if half else 1.0)
         if iso is None:
             iso = read_iso_from_file(src)
     else:
@@ -420,8 +421,6 @@ def process_preview(src, max_width=960, denoise=True, strength=0.75, scale=1, is
         sigma = sigma_for_iso(iso, strength) if is_raw else sigma_for_jpg(iso, strength, measure_noise(rgb))
         if sigma > 0.0:
             rgb, _ = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
-        if is_raw:
-            rgb = sharpen_raw(rgb, 0.5)
     if int(scale) > 1:
         # Keep preview crisp (avoid crushing 4x down to 240 px before upscaling) while capping output <= 1920 px
         sc = int(scale)
