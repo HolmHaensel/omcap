@@ -161,6 +161,13 @@ test('start page: help when no camera is found', async ({ page }) => {
   await expect(page.locator('#startHelp')).toBeHidden({ timeout: 10000 });
 });
 
+test('Wi-Fi: a camera that cannot be reached is named in plain words', async ({ page }) => {
+  await open(page, { shootFail: 'switch_cammode.cgi: <urlopen error [Errno 61] Connection refused>' });
+  await page.locator('#shoot').click();
+  await expect(page.locator('#msg')).toHaveText(/Camera not found/);
+  await expect(page.locator('#msg')).not.toHaveText(/cgi/);
+});
+
 test('read-only: the empty live view says why it cannot start', async ({ page }) => {
   await useFake(page, { readOnly: true, live: false });
   await page.goto('/');
