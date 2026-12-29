@@ -697,6 +697,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <label><span data-i18n="prog.frame">Frame</span> <input type="number" id="ivCount" min="1" max="999" value="10"></label>
       <label><span data-i18n="prog.interval">Interval Time</span> <input type="number" id="ivSec" min="5" value="10"> s</label>
       <button class="w" id="ivStart" aria-label="Start time lapse shooting" data-i18n-aria="prog.startIv" data-i18n="prog.start">Start</button>
+      <select id="ivSize" aria-label="Movie size" data-i18n-aria="prog.movieSize" title="Keeps the aspect ratio of the pictures: 4:3 gives 1440 × 1080 or 2880 × 2160, 16:9 gives 1920 × 1080 or 3840 × 2160. Smaller pictures are enlarged." data-i18n-title="prog.movieSizeTitle"><option value="1080p" selected>Full HD</option><option value="4k">4K</option></select>
       <button id="ivDefl" data-i18n="prog.deflicker" title="Evens out brightness jumps of the last series on the computer and makes an MP4" data-i18n-title="prog.deflickerTitle">Deflicker + movie</button>
       <span id="ivDeflInfo" class="mut"></span>
     </div>
@@ -1301,6 +1302,8 @@ const I18N={en:{
   "msg.tlStarted": "Time lapse shooting started",
   "prog.deflicker": "Deflicker + movie",
   "prog.deflickerTitle": "Evens out brightness jumps of the last series on the computer and makes an MP4",
+  "prog.movieSize": "Movie size",
+  "prog.movieSizeTitle": "Keeps the aspect ratio of the pictures: 4:3 gives 1440 × 1080 or 2880 × 2160, 16:9 gives 1920 × 1080 or 3840 × 2160. Smaller pictures are enlarged.",
   "msg.deflStarted": "Deflicker started",
   "defl.progress": "Deflicker {pct} %",
   "defl.done": "Saved: {name}",
@@ -5872,7 +5875,9 @@ async function deflPoll(){
     if(d.error) msg(d.error,true)}
   catch(e){msg(e.message,true)}
 }
-$('#ivDefl').onclick=async()=>{try{await api('/api/deflicker',{window:15,fps:25,movie:true}); msg(tr('msg.deflStarted')); deflPoll()}catch(e){msg(e.message,true)}};
+try{const v=localStorage.getItem('omcap.movieSize'); if(['1080p','4k'].includes(v)) $('#ivSize').value=v}catch{}
+$('#ivSize').onchange=()=>{try{localStorage.setItem('omcap.movieSize',$('#ivSize').value)}catch{}};
+$('#ivDefl').onclick=async()=>{try{await api('/api/deflicker',{window:15,fps:25,movie:true,size:$('#ivSize').value}); msg(tr('msg.deflStarted')); deflPoll()}catch(e){msg(e.message,true)}};
 $('#brStart').onclick=()=>act(tr('msg.bktStarted'),'/api/bracket',{frames:+$('#brFrames').value,step:+$('#brStep').value});
 $('#jobStop').onclick=()=>act(tr('msg.stopping'),'/api/job/stop',{});
 $('#takePrep').onclick=()=>act(tr('msg.lcPrepared'),'/api/take',{action:'prepare'});

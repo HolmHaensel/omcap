@@ -13,6 +13,7 @@ This first block was tested on a camera over USB and Wi-Fi (body 2, 2026-12-29) 
 - **Movie mode:** Start / Stop recording is the main button; Take picture is smaller beside it. ✅
 
 ### Changed
+- **Time lapse movie in Full HD or 4K:** choose the size next to "Deflicker + movie"; Full HD is preset and your choice is remembered. The movie keeps the aspect ratio set for the pictures (4:3: 1440 × 1080 or 2880 × 2160, 16:9: 1920 × 1080 or 3840 × 2160), nothing is cut. Before, it had the full picture size. Runs on the computer, for series taken over USB and Wi-Fi. ✅ over USB and Wi-Fi (one series of 5 each, 4:3)
 - **Options** replaces "Customize layout" in the header: camera clock (USB only), GPS, Rotate portrait, Focus tone (Wi-Fi only; over USB the camera beeps itself) and the layout are there now, also on the phone.
 - **Take picture stays on screen:** the live view takes the height that is really left. At 1280×720 to 1440×900 the button was partly or fully below the window. The header fits into one row from 1280 px on over Wi-Fi. ✅
 - **Live view size (Wi-Fi):** Size stays in its place when Auto is switched, and shows the size in use. ✅
@@ -35,6 +36,7 @@ This first block was tested on a camera over USB and Wi-Fi (body 2, 2026-12-29) 
 - **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under **Options**, it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
 
 ### Fixed
+- **Time lapse movie, upright pictures:** a series taken with the camera turned upright no longer lies on its side. 🟡
 - **Disconnect stays disconnected:** with a second tab (or the phone) open, that page connected to the camera again a few seconds later. Now no page connects by itself after **Disconnect** until you connect again or restart the app. ✅ over USB, Wi-Fi 🟡
 - **Panorama guide over Wi-Fi:** a release that took no picture (mostly: no focus) no longer counts. The guide waits until the file is on the card, says so when none comes, and goes on from the picture before; before, such a series could not be joined. Simulator only 🟡 (REQ-F78)
 - **Panorama guide with RAW only:** joining needs JPGs, but over USB the guide kept releasing with "0 taken, saving…" and said so only at the end. It now asks for a record mode with JPG and does not release before; a record mode changed on the camera is noticed. **USB only:** over Wi-Fi the camera added a JPG to the RAW in our test, so the guide works there. ✅ over USB (REQ-F78)
