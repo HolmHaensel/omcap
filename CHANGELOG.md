@@ -6,6 +6,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 ## Unreleased
 
 ### Changed
+- **Time lapse movie in Full HD or 4K:** choose the size next to "Deflicker + movie"; Full HD is preset and your choice is remembered. The movie keeps the aspect ratio set for the pictures (4:3: 1440 × 1080 or 2880 × 2160, 16:9: 1920 × 1080 or 3840 × 2160), nothing is cut. Before, it had the full picture size. Runs on the computer, for series taken over USB and Wi-Fi. 🟡
 - **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. ✅ over USB and Wi-Fi (one series of 3 each) (REQ-F78)
 - **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. ✅ over USB and Wi-Fi (REQ-F78) The start hint now names a distance: at least 2 m to the nearest object.
 - **Panorama guide over Wi-Fi, focus:** Wi-Fi cannot hold the focus, so the app now says when it jumped so far between two pictures that the panorama changes its sharpness visibly. **Leave out last** then lets you take that picture again; without it the series goes on as before. The limit comes from 34 real picture pairs at 14 mm; the message itself is simulator only 🟡 (REQ-F78)
@@ -13,6 +14,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 - **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under "Save to", it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
 
 ### Fixed
+- **Time lapse movie, upright pictures:** a series taken with the camera turned upright no longer lies on its side. 🟡
 - **Disconnect stays disconnected:** with a second tab (or the phone) open, that page connected to the camera again a few seconds later. Now no page connects by itself after **Disconnect** until you connect again or restart the app. ✅ over USB, Wi-Fi 🟡
 - **Panorama guide over Wi-Fi:** a release that took no picture (mostly: no focus) no longer counts. The guide waits until the file is on the card, says so when none comes, and goes on from the picture before; before, such a series could not be joined. Simulator only 🟡 (REQ-F78)
 - **Panorama guide with RAW only:** joining needs JPGs, but over USB the guide kept releasing with "0 taken, saving…" and said so only at the end. It now asks for a record mode with JPG and does not release before; a record mode changed on the camera is noticed. **USB only:** over Wi-Fi the camera added a JPG to the RAW in our test, so the guide works there. ✅ over USB (REQ-F78)

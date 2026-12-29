@@ -7,7 +7,8 @@ Only global flicker is removed, not rolling flicker from mains-powered lights.
 
 Needs numpy and imageio (pip install "em1-capture[film]"); the movie needs ffmpeg on the PATH.
 
-  python3 -m omcap.deflicker FOLDER_WITH_JPGS OUT_FOLDER [--window 15] [--movie timelapse.mp4 --fps 25]
+  python3 -m omcap.deflicker FOLDER_WITH_JPGS OUT_FOLDER [--window 15]
+                             [--movie timelapse.mp4 --fps 25 --size 1080p]
 """
 import argparse
 import glob
@@ -16,6 +17,8 @@ import shutil
 import subprocess
 
 EXTS = (".jpg", ".jpeg", ".png")
+MOVIE_SIZES = {"1080p": (1920, 1080), "4k": (3840, 2160)}
+DEFAULT_SIZE = "1080p"
 
 
 def _np():
@@ -66,6 +69,13 @@ def frames_in(folder):
     return sorted(p for p in glob.glob(os.path.join(folder, "*")) if p.lower().endswith(EXTS))
 
 
+def _read(path):
+    """Picture as an array, turned upright: the written copies carry no EXIF orientation."""
+    import imageio.v2 as imageio
+    turn = {"rotate": True} if path.lower().endswith((".jpg", ".jpeg")) else {}
+    return _np().asarray(imageio.imread(path, **turn))
+
+
 def deflicker(paths, out_dir, window=15, quality=95, progress=None):
     """Write deflickered copies of `paths` (in order) to out_dir as NNNNN.jpg. Returns the written paths."""
     import imageio.v2 as imageio
@@ -75,7 +85,7 @@ def deflicker(paths, out_dir, window=15, quality=95, progress=None):
     os.makedirs(out_dir, exist_ok=True)
     cdfs = []
     for i, p in enumerate(paths):  # pass 1: histograms only, one picture in memory at a time
-        img = np.asarray(imageio.imread(p))
+        img = _read(p)
         if img.dtype != np.uint8:
             raise ValueError("Only 8-bit pictures (JPG/PNG): %s" % os.path.basename(p))
         cdfs.append(histograms(img[..., :3] if img.ndim == 3 else img))
@@ -85,7 +95,7 @@ def deflicker(paths, out_dir, window=15, quality=95, progress=None):
     targets = rolling(cdfs, window)
     written = []
     for i, p in enumerate(paths):  # pass 2: match each frame to its neighbours' average
-        img = np.asarray(imageio.imread(p))
+        img = _read(p)
         img = img[..., :3] if img.ndim == 3 else img
         dest = os.path.join(out_dir, "%05d.jpg" % (i + 1))
         imageio.imwrite(dest, apply_lut(img, lut_for(cdfs[i], targets[i])), quality=quality)
@@ -95,13 +105,27 @@ def deflicker(paths, out_dir, window=15, quality=95, progress=None):
     return written
 
 
-def make_movie(frame_dir, dest, fps=25):
-    """H.264 MP4 of frame_dir/NNNNN.jpg with ffmpeg (even size, yuv420p for QuickTime). Returns dest."""
+def movie_size(width, height, size=DEFAULT_SIZE):
+    """Largest even size with the pictures' own aspect ratio inside Full HD or 4K (upright: turned)."""
+    if size not in MOVIE_SIZES:
+        raise ValueError("Movie size: one of %s" % ", ".join(MOVIE_SIZES))
+    w, h = MOVIE_SIZES[size]
+    if height > width:
+        w, h = h, w
+    k = min(w / width, h / height)
+    return min(w, 2 * round(width * k / 2)), min(h, 2 * round(height * k / 2))
+
+
+def make_movie(frame_dir, dest, fps=25, size=DEFAULT_SIZE):
+    """H.264 MP4 of frame_dir/NNNNN.jpg with ffmpeg in Full HD or 4K (yuv420p for QuickTime). Returns dest."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("ffmpeg not found: install it (macOS: brew install ffmpeg) for the movie")
+    first = os.path.join(frame_dir, "%05d.jpg" % 1)
+    height, width = _read(first).shape[:2]
     cmd = [ffmpeg, "-y", "-loglevel", "error", "-framerate", str(fps), "-i", os.path.join(frame_dir, "%05d.jpg"),
-           "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", dest]
+           "-vf", "scale=%d:%d:flags=lanczos,setsar=1" % movie_size(width, height, size),
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", dest]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError("ffmpeg failed: %s" % (r.stderr.strip() or r.returncode))
@@ -116,13 +140,15 @@ def main(argv=None):
     p.add_argument("--quality", type=int, default=95, help="JPEG quality (default 95)")
     p.add_argument("--movie", help="also write this MP4 (needs ffmpeg)")
     p.add_argument("--fps", type=int, default=25, help="movie frame rate (default 25)")
+    p.add_argument("--size", choices=list(MOVIE_SIZES), default=DEFAULT_SIZE,
+                   help="movie size, aspect ratio as the pictures (default %s)" % DEFAULT_SIZE)
     a = p.parse_args(argv)
     frames = frames_in(a.source)
     out = deflicker(frames, a.dest, a.window, a.quality,
                     progress=lambda d, t: print("\r%d/%d" % (d, t), end="", flush=True))
     print("\n%d frames -> %s" % (len(out), a.dest))
     if a.movie:
-        print("movie:", make_movie(a.dest, a.movie, a.fps))
+        print("movie:", make_movie(a.dest, a.movie, a.fps, a.size))
 
 
 if __name__ == "__main__":

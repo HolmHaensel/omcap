@@ -1,7 +1,11 @@
 """Time lapse deflicker (omcap.deflicker): brightness jumps evened out, slow changes kept."""
 import os
+import shutil
+import subprocess
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 try:
     import imageio.v2 as imageio
@@ -9,7 +13,7 @@ try:
 except ImportError:  # optional extra "film"
     np = None
 
-from omcap import deflicker
+from omcap import deflicker, server
 
 
 @unittest.skipIf(np is None, "numpy/imageio not installed")
@@ -43,9 +47,84 @@ class Deflicker(unittest.TestCase):
         b = np.asarray(imageio.imread(out[1])).astype(int)
         self.assertLess(np.abs(a - b).mean(), 2.0)  # only JPEG loss
 
+    def _movie_size(self, path):
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height,nb_frames", "-of", "csv=p=0", path],
+                           capture_output=True, text=True, check=True)
+        return [int(v) for v in r.stdout.strip().split(",")]
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg not installed")
+    def test_movie_sizes(self):
+        src, dst = tempfile.mkdtemp(), tempfile.mkdtemp()
+        deflicker.deflicker(self._series(src, [10] * 3), dst, window=3)
+        for size, want in (("1080p", [1440, 1080, 3]), ("4k", [2880, 2160, 3])):
+            out = deflicker.make_movie(dst, os.path.join(dst, size + ".mp4"), size=size)
+            self.assertEqual(self._movie_size(out), want)
+
+    def test_upright_pictures_stay_upright(self):
+        src, dst = tempfile.mkdtemp(), tempfile.mkdtemp()
+        paths = []
+        for i in range(2):
+            p = os.path.join(src, "P%d.jpg" % i)
+            imageio.imwrite(p, np.full((48, 64, 3), 90, np.uint8))
+            with open(p, "rb") as f:
+                data = f.read()
+            tiff = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0"  # orientation 6
+            app1 = b"Exif\0\0" + tiff
+            with open(p, "wb") as f:
+                f.write(data[:2] + b"\xff\xe1" + (len(app1) + 2).to_bytes(2, "big") + app1 + data[2:])
+            paths.append(p)
+        out = deflicker.deflicker(paths, dst, window=3)
+        self.assertEqual(np.asarray(imageio.imread(out[0])).shape[:2], (64, 48))
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "ffmpeg not installed")
+    def test_series_over_usb_and_wifi_becomes_a_4k_movie(self):
+        src = tempfile.mkdtemp()
+        pics = []
+        for i in range(3):
+            pics.append(os.path.join(src, "P%d.JPG" % i))
+            imageio.imwrite(pics[-1], np.full((48, 64, 3), 90, np.uint8))
+        cam = mock.Mock()
+        cam.shoot.side_effect = lambda: [pics[len(server.series_frames)]]
+        cam.fetch_file.side_effect = shutil.copyfile
+        for conn in ("usb", "wifi"):
+            folder = tempfile.mkdtemp()
+            job = {**server.job, "running": True, "name": "Intervall"}
+            with mock.patch.multiple(server, cam=cam, conn_type=conn, job=job, series_frames=[],
+                                     captures_dir=lambda: folder, invalidate_device=mock.Mock(),
+                                     pull_new=lambda seen: server.save_capture(cam.shoot()[0])), \
+                    mock.patch.dict(server.state, transfer="both"):
+                for _ in pics:
+                    server.shot(set())
+                self.assertEqual(len(server.series_frames), 3)
+                job["running"] = False
+                server.start_deflicker(size="4k")
+                for _ in range(400):
+                    if not server.deflicker_state["running"]:
+                        break
+                    time.sleep(0.05)
+                self.assertIsNone(server.deflicker_state["error"])
+                self.assertEqual(self._movie_size(server.deflicker_state["movie"]), [2880, 2160, 3])
+                with self.assertRaises(ValueError):
+                    server.start_deflicker(size="8k")
+
     def test_needs_two_frames(self):
         with self.assertRaises(ValueError):
             deflicker.deflicker([], tempfile.mkdtemp())
+
+
+class MovieSize(unittest.TestCase):
+    def test_keeps_the_aspect_ratio(self):
+        self.assertEqual(deflicker.movie_size(4608, 3456), (1440, 1080))        # 4:3
+        self.assertEqual(deflicker.movie_size(4608, 3456, "4k"), (2880, 2160))
+        self.assertEqual(deflicker.movie_size(4608, 2592, "4k"), (3840, 2160))  # 16:9
+        self.assertEqual(deflicker.movie_size(4608, 3072, "4k"), (3240, 2160))  # 3:2
+        self.assertEqual(deflicker.movie_size(3456, 3456), (1080, 1080))        # 1:1
+        self.assertEqual(deflicker.movie_size(3456, 4608, "4k"), (2160, 2880))  # upright
+
+    def test_unknown_size(self):
+        with self.assertRaises(ValueError):
+            deflicker.movie_size(4608, 3456, "8k")
 
 
 if __name__ == "__main__":

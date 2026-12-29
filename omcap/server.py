@@ -1201,7 +1201,7 @@ def astro_action(b):
     return astro_status()
 
 
-def start_deflicker(window=15, fps=25, movie=True):
+def start_deflicker(window=15, fps=25, movie=True, size=None):
     """Deflicker the last time lapse series' JPGs into captures/timelapse_<time>/ and make an MP4 (if ffmpeg)."""
     from . import deflicker as dfl
     if deflicker_state["running"]:
@@ -1214,6 +1214,9 @@ def start_deflicker(window=15, fps=25, movie=True):
     window, fps = int(window), int(fps)
     if not 1 <= window <= 99 or not 1 <= fps <= 60:
         raise ValueError("Window 1 to 99 frames, 1 to 60 fps")
+    size = size or dfl.DEFAULT_SIZE
+    if size not in dfl.MOVIE_SIZES:
+        raise ValueError("Movie size: one of %s" % ", ".join(dfl.MOVIE_SIZES))
     folder = os.path.join(captures_dir(), time.strftime("timelapse_%Y%m%d_%H%M%S"))
     deflicker_state.update(running=True, done=0, total=2 * len(frames), error=None, folder=folder, movie=None)
 
@@ -1222,7 +1225,7 @@ def start_deflicker(window=15, fps=25, movie=True):
             dfl.deflicker(frames, folder, window, progress=lambda d, t: deflicker_state.update(done=d, total=t))
             if movie:
                 try:
-                    deflicker_state["movie"] = dfl.make_movie(folder, folder + ".mp4", fps)
+                    deflicker_state["movie"] = dfl.make_movie(folder, folder + ".mp4", fps, size)
                 except RuntimeError as e:
                     deflicker_state["error"] = str(e)
         except (ImportError, OSError, ValueError) as e:
@@ -3067,7 +3070,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/astro":
             return {"astro": astro_action(b)}
         if path == "/api/deflicker":
-            start_deflicker(b.get("window", 15), b.get("fps", 25), bool(b.get("movie", True)))
+            start_deflicker(b.get("window", 15), b.get("fps", 25), bool(b.get("movie", True)),
+                            b.get("size"))
             return {"deflicker": dict(deflicker_state)}
         if path == "/api/panorama":
             if "auto" in b:
