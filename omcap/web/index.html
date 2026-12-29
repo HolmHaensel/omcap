@@ -1861,10 +1861,6 @@ function flashChanged(old){ // settings another client changed look tapped for 1
   }
 }
 let lvLost=false, camGone=false, jobRan=false; // said once, when it changes
-document.addEventListener('click',e=>{ // no camera: the big buttons send nothing
-  if(!camGone||!e.target.closest('#shoot,#half,#movMain')) return;
-  e.preventDefault(); e.stopPropagation(); msg(tr(isUsb?'lv.cameraGone':'lv.wifiGone'),true);
-},true);
 async function tick(){
   if(view||!connected||quitting) return;
   const liOld=JSON.stringify(st&&st.lvinfo);
@@ -2302,6 +2298,10 @@ function renderProps(){
   applyContext();
 }
 // Movie mode: Start/Stop recording takes the place of the bright shutter button; it presses the button of the Movie panel
+document.addEventListener('click',e=>{ // no camera: the big buttons send nothing
+  if(!camGone||!e.target.closest('#shoot,#half,#movMain')) return;
+  e.preventDefault(); e.stopPropagation(); msg(tr(isUsb?'lv.cameraGone':'lv.wifiGone'),true);
+},true);
 function movMainShow(){
   const b=$('#movMain'), rec=st.movie!=null, off=!isMovie()||$('#movStart').hidden&&$('#movStop').hidden;
   b.hidden=off; $('#shutterBox').classList.toggle('movie',!off);
