@@ -81,6 +81,9 @@ class TestAiCore(unittest.TestCase):
         self.assertAlmostEqual(noise, 1.5, delta=0.25)
         self.assertAlmostEqual(ai.sigma_for_jpg(1600, 0.75, noise), noise, delta=0.01)
         self.assertLess(ai.sigma_for_jpg(1600, 0.75, noise), ai.sigma_for_iso(1600, 0.75))
+        # smooth dark areas do not pull the value down
+        dark = np.full((320, 320, 3), 0.08, np.float32)
+        self.assertAlmostEqual(ai.measure_noise(np.concatenate([rgb, dark])), noise, delta=0.01)
         # never above the profile, off stays off, no usable block -> profile
         self.assertEqual(ai.sigma_for_jpg(1600, 0.75, 40.0), ai.sigma_for_iso(1600, 0.75))
         self.assertEqual(ai.sigma_for_jpg(1600, 0.0, noise), 0.0)

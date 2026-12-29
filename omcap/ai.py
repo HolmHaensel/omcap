@@ -102,18 +102,24 @@ def read_iso_from_file(path):
     return None
 
 
+def _luma(rgb):
+    return np.float32(0.299) * rgb[..., 0] + np.float32(0.587) * rgb[..., 1] + np.float32(0.114) * rgb[..., 2]
+
+
 def measure_noise(rgb):
     """Luma noise (0..255) of a picture, read from its flattest 16x16 blocks; None if it has no usable block.
 
-    Flat areas still hold some texture, so this is rather an upper bound of the real noise.
+    Midtones only, if there are enough of them: near black and white a camera JPG shows hardly any noise, and those
+    blocks would always win (checked on 14 E-M1 JPGs, ISO 200-1600).
     """
     h, w = rgb.shape[0] // 16 * 16, rgb.shape[1] // 16 * 16
     if not h or not w:
         return None
-    y = (rgb[:h, :w] @ np.array([0.299, 0.587, 0.114], dtype=np.float32)) * 255.0
+    y = _luma(rgb[:h, :w]) * np.float32(255.0)
     blocks = y.reshape(h // 16, 16, w // 16, 16)
     mean, std = blocks.mean(axis=(1, 3)), blocks.std(axis=(1, 3))
-    std = np.sort(std[(mean >= 10) & (mean <= 245)])  # clipped blocks have no noise left
+    mid = std[(mean >= 40) & (mean <= 200)]
+    std = np.sort(mid if mid.size >= 20 else std[(mean >= 10) & (mean <= 245)])
     if not std.size:
         return None
     return float(np.median(std[:max(1, std.size // 10)]))
@@ -133,7 +139,7 @@ def sharpen_raw(rgb, radius=1.0, amount=1.0):
     n = max(1, math.ceil(3 * radius))
     k = np.exp(-0.5 * (np.arange(-n, n + 1) / radius) ** 2)
     k = (k / k.sum()).astype(np.float32)
-    y = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    y = _luma(rgb)
     blur = y
     for axis in (0, 1):
         pad = [(0, 0), (0, 0)]
