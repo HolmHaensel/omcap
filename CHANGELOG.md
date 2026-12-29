@@ -5,40 +5,36 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 
 ## Unreleased
 
-This first block was tested on a camera over USB and Wi-Fi (body 2, 2026-12-29) where it says ✅. The rest was only checked in the browser with a simulated camera. 🟡
+## 0.12.1 – 2026-12-29
 
 ### Added
 - **Keyboard:** choose the AF target with the arrow keys and focus with Enter; with Star AF the arrows move the star mark. Playback, the picture view, selecting and the calendar work by keyboard. The focus goes into Playback and back to where you were. ✅ AF target (with Single Target)
-- **Start page:** short help for USB and Wi-Fi while no camera is found.
+- **Start page:** short help for USB and Wi-Fi while no camera is found. 🟡
 - **Movie mode:** Start / Stop recording is the main button; Take picture is smaller beside it. ✅
 
 ### Changed
 - **Time lapse movie in Full HD or 4K:** choose the size next to "Deflicker + movie"; Full HD is preset and your choice is remembered. The movie keeps the aspect ratio set for the pictures (4:3: 1440 × 1080 or 2880 × 2160, 16:9: 1920 × 1080 or 3840 × 2160), nothing is cut. Before, it had the full picture size. Runs on the computer, for series taken over USB and Wi-Fi. ✅ over USB and Wi-Fi (one series of 5 each, 4:3)
-- **Options** replaces "Customize layout" in the header: camera clock (USB only), GPS, Rotate portrait, Focus tone (Wi-Fi only; over USB the camera beeps itself) and the layout are there now, also on the phone.
+- **Options** replaces "Customize layout" in the header: camera clock (USB only), GPS, Rotate portrait, Focus tone (Wi-Fi only; over USB the camera beeps itself) and the layout are there now, also on the phone. 🟡
 - **Take picture stays on screen:** the live view takes the height that is really left. At 1280×720 to 1440×900 the button was partly or fully below the window. The header fits into one row from 1280 px on over Wi-Fi. ✅
 - **Live view size (Wi-Fi):** Size stays in its place when Auto is switched, and shows the size in use. ✅
 - **Panorama guide:** the direction is always found by itself. When it is not clear the app asks you to turn back to the last picture; the four arrow buttons are gone. (REQ-F78) ✅ USB, turned to the left; not the "not clear" case
 - **Camera gone:** the old picture is greyed out and the message line no longer says "Live view running" ✅. The dot in the header turns red, and Take picture and Start recording are dimmed and send nothing until the camera is back ✅ (Wi-Fi).
-- **Screen readers:** messages are read out, chosen buttons say so, every field has a name.
-
-### Fixed
-- **Space or Enter in the picture view could take a picture:** the keyboard focus stayed on Take picture behind it. ✅
-- **Panorama guide over Wi-Fi** could stay at "0 taken, saving…" after a picture when the card held an older Adobe RGB file (name with _). Found on the camera, the fix is checked in the browser only.
-- A failed release said "Picture taken: No focus"; it now says "No picture taken".
-- The zoom overview covered mode, shutter speed and aperture. The mode names iAUTO and Movie were cut off in narrow windows.
-- A finished time lapse says so (before: "started" stayed). "1 shots saved" is now "1 shot saved".
-
-### Changed (panorama, clock, GPS)
+- **Screen readers:** messages are read out, chosen buttons say so, every field has a name. 🟡
 - **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. ✅ over USB and Wi-Fi (one series of 3 each) (REQ-F78)
 - **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. ✅ over USB and Wi-Fi (REQ-F78) The start hint now names a distance: at least 2 m to the nearest object.
-- **Panorama guide over Wi-Fi, focus:** Wi-Fi cannot hold the focus, so the app now says when it jumped so far between two pictures that the panorama changes its sharpness visibly. **Leave out last** then lets you take that picture again; without it the series goes on as before. The limit comes from 34 real picture pairs at 14 mm; the message itself is simulator only 🟡 (REQ-F78)
+- **Panorama guide over Wi-Fi, focus:** Wi-Fi cannot hold the focus, so the app now says when it jumped so far between two pictures that the panorama changes its sharpness visibly. **Leave out last** then lets you take that picture again; without it the series goes on as before. The limit comes from 34 real picture pairs at 14 mm; the message was seen on the camera once (1.5 m to 0.48 m) ✅ (REQ-F78)
 - **Camera clock sets itself:** when the camera connects over USB and its clock is 3 s or more off, the app sets it to the computer's time and says so. On by default; switch it off under **Options**. **USB only** (Wi-Fi cannot read the clock), needs write access. Replaces the question after connecting. ✅ over USB (REQ-F33)
 - **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under **Options**, it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
 
 ### Fixed
+- **Space or Enter in the picture view could take a picture:** the keyboard focus stayed on Take picture behind it. ✅
+- **Panorama guide over Wi-Fi** could stay at "0 taken, saving…" after a picture when the card held an older Adobe RGB file (name with _). Found on the camera. The new search works there over Wi-Fi (3 pictures) ✅; the case with the older file is checked in the browser only 🟡
+- A failed release said "Picture taken: No focus"; it now says "No picture taken". 🟡
+- The zoom overview covered mode, shutter speed and aperture. The mode names iAUTO and Movie were cut off in narrow windows. 🟡
+- A finished time lapse says so (before: "started" stayed). "1 shots saved" is now "1 shot saved". 🟡
 - **Time lapse movie, upright pictures:** a series taken with the camera turned upright no longer lies on its side. 🟡
 - **Disconnect stays disconnected:** with a second tab (or the phone) open, that page connected to the camera again a few seconds later. Now no page connects by itself after **Disconnect** until you connect again or restart the app. ✅ over USB, Wi-Fi 🟡
-- **Panorama guide over Wi-Fi:** a release that took no picture (mostly: no focus) no longer counts. The guide waits until the file is on the card, says so when none comes, and goes on from the picture before; before, such a series could not be joined. Simulator only 🟡 (REQ-F78)
+- **Panorama guide over Wi-Fi:** a release that took no picture (mostly: no focus) no longer counts. The guide waits until the file is on the card, says so when none comes, and goes on from the picture before; before, such a series could not be joined. ✅ over Wi-Fi for the first picture of a series (REQ-F78)
 - **Panorama guide with RAW only:** joining needs JPGs, but over USB the guide kept releasing with "0 taken, saving…" and said so only at the end. It now asks for a record mode with JPG and does not release before; a record mode changed on the camera is noticed. **USB only:** over Wi-Fi the camera added a JPG to the RAW in our test, so the guide works there. ✅ over USB (REQ-F78)
 - **Panorama guide, wrong way:** when you turn back past the last picture, the arrow now points forward along the series; it pointed further back. ✅ over USB (REQ-F78)
 - **Panorama, joining:** with a large brightness step between two pictures, the background beside near things could appear twice; the line between near and far is now also looked for on equally bright pictures. Checked with 15 real series on the computer; near things at very different distances can still show a visible edge. 🟡 (REQ-F78)
