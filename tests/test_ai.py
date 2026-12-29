@@ -74,6 +74,50 @@ class TestAiCore(unittest.TestCase):
         self.assertGreater(ai.sigma_for_iso(1600, 1.0), s1600)
         self.assertLessEqual(ai.sigma_for_iso(25600, 1.0), 50.0)
 
+    def test_jpg_sigma_follows_measured_noise_below_the_iso_profile(self):
+        rng = np.random.default_rng(1)
+        rgb = np.full((320, 320, 3), 0.5, np.float32) + rng.normal(0, 1.5 / 255, (320, 320, 1)).astype(np.float32)
+        noise = ai.measure_noise(rgb)
+        self.assertAlmostEqual(noise, 1.5, delta=0.25)
+        self.assertAlmostEqual(ai.sigma_for_jpg(1600, 0.75, noise), noise, delta=0.01)
+        self.assertLess(ai.sigma_for_jpg(1600, 0.75, noise), ai.sigma_for_iso(1600, 0.75))
+        # never above the profile, off stays off, no usable block -> profile
+        self.assertEqual(ai.sigma_for_jpg(1600, 0.75, 40.0), ai.sigma_for_iso(1600, 0.75))
+        self.assertEqual(ai.sigma_for_jpg(1600, 0.0, noise), 0.0)
+        self.assertIsNone(ai.measure_noise(np.zeros((64, 64, 3), np.float32)))
+        self.assertEqual(ai.sigma_for_jpg(1600, 0.75, None), ai.sigma_for_iso(1600, 0.75))
+
+    def test_sharpen_raw_steepens_edges_and_keeps_flat_areas(self):
+        rgb = np.full((40, 60, 3), 0.3, np.float32)
+        rgb[:, 30:] = 0.6
+        out = ai.sharpen_raw(rgb)
+        self.assertEqual((out.shape, out.dtype), (rgb.shape, np.float32))
+        self.assertTrue(np.allclose(out[:, :20], 0.3, atol=1e-5) and np.allclose(out[:, 40:], 0.6, atol=1e-5))
+        self.assertLess(out[20, 29, 0], 0.28)
+        self.assertGreater(out[20, 30, 0], 0.62)
+
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow")
+    def test_raw_is_sharpened_and_jpg_is_not(self):
+        rgb = np.full((64, 64, 3), 0.5, np.float32)
+        with tempfile.TemporaryDirectory() as tmp:
+            for raw, calls in ((True, 1), (False, 0)):
+                f = os.path.join(tmp, "x.orf" if raw else "x.jpg")
+                open(f, "wb").close()
+                ai._crop_cache.clear()
+                with mock.patch.object(ai, "_read_rgb", return_value=(rgb, raw)), \
+                        mock.patch.object(ai, "sharpen_raw", side_effect=lambda r, *a: r) as sh:
+                    for run in (
+                        lambda: ai.process_image(f, os.path.join(tmp, "out")),
+                        lambda: ai.process_preview(f, max_width=64),
+                        lambda: ai.process_preview(f, max_width=64, denoise=False),
+                        lambda: ai.process_crop_preview(f, scale=1),
+                        lambda: ai.process_crop_preview(f, scale=1, before=True),
+                    ):
+                        sh.reset_mock()
+                        run()
+                        self.assertEqual(sh.call_count, calls)
+        ai._crop_cache.clear()
+
     def test_read_iso_from_olympus_orf_header(self):
         # Minimal little-endian Olympus IIRO ORF: IFD0 at 8 -> ExifIFD (0x8769) at 26 -> ISO (0x8827) = 3200
         hdr = b"IIRO" + struct.pack("<I", 8)

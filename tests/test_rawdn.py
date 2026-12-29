@@ -68,7 +68,7 @@ class RawDenoiseTest(unittest.TestCase):
             open(src, "wb").close()
             ai._raw_crop_cache.clear()
             with mock.patch.object(ai, "_read_raw_denoised", return_value=picture) as dev, \
-                    mock.patch.object(ai, "_center_crop_100", return_value=picture[:360, :480]):
+                    mock.patch.object(ai, "_center_crop_100", return_value=(picture[:360, :480], True, None)):
                 ai.process_crop_preview(src, scale=1, strength=0.75)
                 ai.process_crop_preview(src, scale=1, strength=0.75)
                 self.assertEqual(dev.call_count, 1)

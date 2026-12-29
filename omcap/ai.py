@@ -102,6 +102,50 @@ def read_iso_from_file(path):
     return None
 
 
+def measure_noise(rgb):
+    """Luma noise (0..255) of a picture, read from its flattest 16x16 blocks; None if it has no usable block.
+
+    Flat areas still hold some texture, so this is rather an upper bound of the real noise.
+    """
+    h, w = rgb.shape[0] // 16 * 16, rgb.shape[1] // 16 * 16
+    if not h or not w:
+        return None
+    y = (rgb[:h, :w] @ np.array([0.299, 0.587, 0.114], dtype=np.float32)) * 255.0
+    blocks = y.reshape(h // 16, 16, w // 16, 16)
+    mean, std = blocks.mean(axis=(1, 3)), blocks.std(axis=(1, 3))
+    std = np.sort(std[(mean >= 10) & (mean <= 245)])  # clipped blocks have no noise left
+    if not std.size:
+        return None
+    return float(np.median(std[:max(1, std.size // 10)]))
+
+
+def sigma_for_jpg(iso, strength, noise):
+    """DRUNet sigma for a camera JPG: the camera has already denoised it, so the RAW based ISO profile is only the
+    upper limit. The default strength 0.75 is 1.0x the noise measured in the picture."""
+    profile = sigma_for_iso(iso, strength)
+    if profile <= 0.0 or noise is None:
+        return profile
+    return round(max(0.5, min(profile, noise * min(1.0, float(strength)) / 0.75)), 2)
+
+
+def sharpen_raw(rgb, radius=1.0, amount=1.0):
+    """Unsharp mask on the luma of a developed RAW. rawpy does not sharpen at all, the camera JPG is sharpened."""
+    n = max(1, math.ceil(3 * radius))
+    k = np.exp(-0.5 * (np.arange(-n, n + 1) / radius) ** 2)
+    k = (k / k.sum()).astype(np.float32)
+    y = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    blur = y
+    for axis in (0, 1):
+        pad = [(0, 0), (0, 0)]
+        pad[axis] = (n, n)
+        src = np.pad(blur, pad, mode="edge")
+        size = y.shape[axis]
+        blur = np.zeros_like(y)
+        for i, f in enumerate(k):
+            blur += f * (src[i:i + size] if axis == 0 else src[:, i:i + size])
+    return np.clip(rgb + np.float32(amount) * (y - blur)[:, :, None], 0.0, 1.0)
+
+
 def _find_model(models_dir, names):
     if not models_dir:
         return None
@@ -354,18 +398,24 @@ def process_preview(src, max_width=960, denoise=True, strength=0.75, scale=1, is
     """In-memory JPEG preview bytes for interactive single-frame comparison. Writes nothing to disk."""
     from PIL import Image
     cleaned = None
+    is_raw = False
     if isinstance(src, str):
         half = bool(max_width and max_width <= 1200)
         cleaned = _read_raw_denoised(src, strength, models_dir, engine, half) if denoise else None
-        rgb = cleaned if cleaned is not None else _read_rgb(src, half_size=half)[0]
+        rgb, is_raw = (cleaned, True) if cleaned is not None else _read_rgb(src, half_size=half)
+        if cleaned is not None or (is_raw and not denoise):
+            rgb = sharpen_raw(rgb, 0.5 if half else 1.0)  # before resizing, so it looks like the saved file
         if iso is None:
             iso = read_iso_from_file(src)
     else:
         rgb = src
     rgb = _resize_max_width(rgb, max_width)
-    sigma = sigma_for_iso(iso, strength) if denoise else 0.0
-    if denoise and sigma > 0.0 and cleaned is None:
-        rgb, _ = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
+    if denoise and cleaned is None:
+        sigma = sigma_for_iso(iso, strength) if is_raw else sigma_for_jpg(iso, strength, measure_noise(rgb))
+        if sigma > 0.0:
+            rgb, _ = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
+        if is_raw:
+            rgb = sharpen_raw(rgb, 0.5)
     if int(scale) > 1:
         # Keep preview crisp (avoid crushing 4x down to 240 px before upscaling) while capping output <= 1920 px
         sc = int(scale)
@@ -388,14 +438,16 @@ def _center_of(rgb, size):
 
 
 def _center_crop_100(path, size=(480, 360)):
-    """Centre crop at 100 % of the full-resolution development of `path` (last file cached, develop takes seconds)."""
+    """(centre crop at 100 %, is_raw, noise of the whole picture) of `path` (last file cached, develop takes seconds)."""
     key = (path, os.path.getmtime(path), size)
     hit = _crop_cache.get("k")
     if hit and hit[0] == key:
         return hit[1]
-    crop = _center_of(_read_rgb(path, half_size=False)[0], size)
-    _crop_cache["k"] = (key, crop)
-    return crop
+    rgb, is_raw = _read_rgb(path, half_size=False)
+    # noise of the whole picture, so the crop gets the same sigma as the saved file
+    res = (_center_of(rgb, size), is_raw, None if is_raw else measure_noise(rgb))
+    _crop_cache["k"] = (key, res)
+    return res
 
 
 _raw_crop_cache = {}
@@ -421,7 +473,9 @@ def process_crop_preview(path, scale=2, denoise=True, strength=0.75, iso=None, m
     enlarged with Lanczos for Upscale), otherwise denoised and AI-upscaled exactly like the full-size result. Writes nothing to disk."""
     from PIL import Image
     scale = int(scale)
-    crop = _center_crop_100(path)
+    crop, is_raw, noise = _center_crop_100(path)
+    if before and is_raw:
+        crop = sharpen_raw(crop)  # same development as After, the divider shows only denoise/upscale
     if before and scale == 1:
         rgb = crop
     elif before:
@@ -436,9 +490,11 @@ def process_crop_preview(path, scale=2, denoise=True, strength=0.75, iso=None, m
         elif denoise:
             if iso is None:
                 iso = read_iso_from_file(path)
-            sigma = sigma_for_iso(iso, strength)
+            sigma = sigma_for_iso(iso, strength) if is_raw else sigma_for_jpg(iso, strength, noise)
             if sigma > 0.0:
                 rgb, _ = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
+        if is_raw:
+            rgb = sharpen_raw(rgb)
         if scale > 1:
             rgb, _ = upscale_rgb(rgb, scale=scale, models_dir=models_dir, engine=engine)
     buf = io.BytesIO()
@@ -465,13 +521,17 @@ def process_image(path, out_dir, denoise=True, strength=0.75, scale=1, iso=None,
         raise ValueError("Result would exceed %d MP; use a smaller scale or picture" % (MAX_OUTPUT_PIXELS // 1_000_000))
     if iso is None:
         iso = read_iso_from_file(path)
-    sigma = sigma_for_iso(iso, strength) if denoise else 0.0
+    sigma = 0.0
+    if denoise and cleaned is None:
+        sigma = sigma_for_iso(iso, strength) if is_raw else sigma_for_jpg(iso, strength, measure_noise(rgb))
     d_eng = "none"
     u_eng = "none"
     if cleaned is not None:
         d_eng = "raw (CPU)"
     elif denoise and sigma > 0.0:
         rgb, d_eng = denoise_rgb(rgb, sigma, models_dir=models_dir, engine=engine)
+    if is_raw:
+        rgb = sharpen_raw(rgb)
     if scale > 1:
         rgb, u_eng = upscale_rgb(rgb, scale=scale, models_dir=models_dir, engine=engine)
 

@@ -22,6 +22,7 @@ This first block was tested on a camera over USB and Wi-Fi (body 2, 2026-12-29) 
 - **Screen readers:** messages are read out, chosen buttons say so, every field has a name.
 
 ### Fixed
+- **AI Denoise made pictures too soft:** for JPG the strength now follows the noise in the picture, not only the ISO; ORF files are sharpened lightly after denoising (also in "Before" and the 16-bit TIFF). 🟡 (REQ-F58)
 - **Space or Enter in the picture view could take a picture:** the keyboard focus stayed on Take picture behind it. ✅
 - **Panorama guide over Wi-Fi** could stay at "0 taken, saving…" after a picture when the card held an older Adobe RGB file (name with _). Found on the camera, the fix is checked in the browser only.
 - A failed release said "Picture taken: No focus"; it now says "No picture taken".
