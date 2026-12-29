@@ -247,6 +247,7 @@ body.autoPhone label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!im
 }
 #autoLvStatus:not([hidden]){display:inline-flex}
 #viewport.rec{box-shadow:0 0 0 2px var(--rec)}
+body.gone #connChip .dot{background:var(--rec)} body.gone :is(#shoot,#half,#movMain){opacity:.45}
 #viewport.stale #live,#viewport.stale #liveBack{opacity:.35;filter:grayscale(1)} /* old picture */
 #dropChip{position:absolute;left:50%;top:54px;transform:translateX(-50%);height:32px;display:flex;align-items:center;padding:0 14px;border-radius:16px;background:var(--overlay);border:1px solid var(--rec);color:var(--rec-text);z-index:4;pointer-events:none}
 #empty{flex-direction:column;gap:var(--s2);text-align:center}
@@ -1858,7 +1859,11 @@ function flashChanged(old){ // settings another client changed look tapped for 1
     markRemote(k,1500);
   }
 }
-let lvLost=false, jobRan=false; // said once, when it changes
+let lvLost=false, camGone=false, jobRan=false; // said once, when it changes
+document.addEventListener('click',e=>{ // no camera: the big buttons send nothing
+  if(!camGone||!e.target.closest('#shoot,#half,#movMain')) return;
+  e.preventDefault(); e.stopPropagation(); msg(tr(isUsb?'lv.cameraGone':'lv.wifiGone'),true);
+},true);
 async function tick(){
   if(view||!connected||quitting) return;
   const liOld=JSON.stringify(st&&st.lvinfo);
@@ -1906,6 +1911,7 @@ async function tick(){
   if(rec) $('#recText').textContent=tr('movie.rec',{t:clock(st.movie)});
   const dc=$('#dropChip'); dc.hidden=!stale&&!gone; if(stale||gone) dc.textContent=gone||tr('lv.noSignal',{s:Math.round(st.lv_age)});
   const lost=!!gone||!!stale; $('#viewport').classList.toggle('stale',lost);
+  if(document.body.classList.toggle('gone',!!gone)!==camGone){camGone=!!gone; for(const b of ['#shoot','#half','#movMain']) camGone?$(b).setAttribute('aria-disabled','true'):$(b).removeAttribute('aria-disabled')}
   if(lost!==lvLost){lvLost=lost; if(lost) msg(gone||tr('msg.lvStale'),true); else if($('#msg').className==='warn'&&st.live) msg(tr('msg.lvRunning'))}
   $('#lvTools').hidden=!st.live;
   // Zoom AF is not offered while the camera is busy (the server refuses it then, like other commands)

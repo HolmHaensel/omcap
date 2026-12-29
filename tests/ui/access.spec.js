@@ -100,8 +100,12 @@ for (const [name, over] of Object.entries(CONNECTIONS)) {
     cam.gone = true;
     await expect(page.locator('#viewport')).toHaveClass(/stale/);
     await expect(page.locator('#msg')).toHaveText(/Camera not found/);
+    await expect(page.locator('#shoot')).toHaveAttribute('aria-disabled', 'true');
+    await page.locator('#shoot').dispatchEvent('click');
+    expect(posts(cam, '/api/shoot')).toHaveLength(0);
     cam.gone = false;
     await expect(page.locator('#viewport')).not.toHaveClass(/stale/);
+    await expect(page.locator('#shoot')).not.toHaveAttribute('aria-disabled');
     await expect(page.locator('#msg')).toHaveText('Live view running');
   });
 
