@@ -59,6 +59,14 @@ if the sharp size is too slow the app falls back and uses it only for focusing (
 measuring star size/sharpness in the magnified sensor crop and focusing with the focus ring or the focus drive
 (`0x9487`) needs a steady, sharp, correctly placed crop at ×10/×14. This zoom is the base for REQ-F24.
 
+## Keyboard and screen readers
+
+Goal: WCAG 2.2 AA; targets at least 44 px on touch screens, at least 24 px with a mouse.
+- Everything works by keyboard. The live view is one Tab stop: arrows move the AF target, Enter focuses.
+- Playback and the picture view take the focus; what lies behind them is `inert`, so no key reaches *Take picture*. Closing returns the focus.
+- The message line is a live region. Values that change all the time (fps, signal age, polling) stay silent.
+- Settings that are set once live under **Options**, not in the shooting tools.
+
 ## Live view and shutter always together
 
 The live view and *Take picture* are visible at the same time on every screen size, without scrolling:
@@ -74,7 +82,7 @@ The live view and *Take picture* are visible at the same time on every screen si
 
 | Area | Content |
 |---|---|
-| Header | App name, connection chip (E-M1 · Wi-Fi/USB), *Write enabled* chip, lens, battery (USB), card space, Playback, On the computer, Disconnect, Turn off camera (Wi-Fi) |
+| Header | App name, connection chip (E-M1 · Wi-Fi/USB), *Write enabled* chip, lens, battery (USB), card space, Playback, On the computer, Options, Disconnect, Quit, Turn off camera (Wi-Fi) |
 | Live view | Image, AF grid, Displayed Grid, Histogram, Highlight&Shadow, Peaking, focus status chip, self-timer countdown, last shot, value strip |
 | Under the image | Zoom: over USB 1×/×3–×14 (camera Zoom frame AF, see "Zoom and drag"), over Wi-Fi smooth view zoom 1×–4× with buttons 1×/2×/4× (app only, see "Zoom and drag") and Electric Zoom (`W\|` / `W −` / mm / `T +` / `\|T`, power zoom lenses with `--allow-write` and live view), Size (Wi-Fi; USB only with libgphoto2 2.5.34.1 or later), live view aids as toggles, Second monitor, Webcam (OBS), Stop live view; one status line |
 | Right column (340 px) | LV super control panel: shooting mode, value tiles; AF target (USB); read-only settings line; Movie and Shooting options; Self-timer; Press halfway + Take picture; Save to |

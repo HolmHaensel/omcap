@@ -15,13 +15,13 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 | Live view size (up to 1280×960) | ✅ | ✅ | USB: with the app's own USB layer (macOS default); with libgphoto2 see [Larger USB live view](docs/setup.md#larger-usb-live-view-libgphoto2) |
 | Histogram, Highlight&Shadow, Peaking | ✅ | ✅ | Peaking follows the focus best at a live view size of 640×480 or more |
 | Frames per second shown next to the live view size (and "libgphoto2" when USB uses the slower fallback) | ✅ | 🟡 | same page code; not yet looked at over USB |
-| Live view turns with the camera in portrait ("Rotate portrait") | ✅ | 🟡 | from the camera's own orientation value; USB camera-tested 2026-12-16 (both portrait positions, AF tap, level gauge); USB: own USB layer only, not with libgphoto2; the webcam view keeps the landscape frame |
+| Live view turns with the camera in portrait ("Rotate portrait" under "Options") | ✅ | 🟡 | from the camera's own orientation value; USB camera-tested 2026-12-16 (both portrait positions, AF tap, level gauge); USB: own USB layer only, not with libgphoto2; the webcam view keeps the landscape frame |
 | Level gauge (horizon line and tilt dot, "Level ✓", optional sound, "Hold angle") | – | ✅ | the camera sends no tilt over Wi-Fi; USB: own USB layer only, not with libgphoto2 |
 | Free card space in the header | ✅ | ✅ | |
 | Battery level in the header | – | 🟡 | USB: coarse level on stock bodies (100 or 50; grip charge not reported), plus smoothed % and voltage on bodies that expose battery voltage over USB (sags under load, no load correction); Wi-Fi: not available (no Wi-Fi counterpart) |
 | Current focal length in header and hyperfocal readout | ✅ | 🟡 | Wi-Fi: sent with every live view frame; USB: display only, read from the camera (own USB layer, throttled so live view is not slowed; live ring movement during a running USB session untested, REQ-F08) |
 | ISO with ISO Auto ("now 800"); shutter speed and aperture the camera uses in auto modes | ✅ | – | sent with the Wi-Fi live view; no live USB value found |
-| Camera clock set by itself after connecting when it is 3 s or more off (on by default, option under "Save to") | – | ✅ | USB only, labelled in the app: no Wi-Fi command reads the clock (REQ-F33) |
+| Camera clock set by itself after connecting when it is 3 s or more off (on by default, switch under "Options") | – | ✅ | USB only, labelled in the app: no Wi-Fi command reads the clock (REQ-F33) |
 | GPS position in saved photos (off by default; once switched on it works by itself) | 🟡 | ✅ | written on the computer, both connections; browser location not tested (REQ-F67) |
 
 ### Focus
@@ -30,7 +30,7 @@ Every feature over Wi-Fi and USB, with test status and details. Short overview: 
 |---|---|---|---|
 | Tap the 9×9 AF grid to focus, AF target in green | ✅ | ✅ | grid in the camera's real size (read 2026-11-22); Wi-Fi: outer fields focus where tapped (the camera takes points outside its touch area) |
 | AF frame on tap (white focusing, green in focus, red no focus) | ✅ | ✅ | |
-| Focus tone in the app after a tap focus (high = in focus, low = no focus; switch "Focus tone", off by default) | ✅ | – | over USB the camera beeps itself on the half press (menu "Beep"), so no app tone; over Wi-Fi a tap sets the AF frame without a camera beep, a half press would need mode "shutter" and pause the live view; tried over Wi-Fi 2026-11-22 (user: works) (REQ-F59) |
+| Focus tone in the app after a tap focus (high = in focus, low = no focus; switch "Focus tone" under "Options", off by default) | ✅ | – | over USB the camera beeps itself on the half press (menu "Beep"), so no app tone; over Wi-Fi a tap sets the AF frame without a camera beep, a half press would need mode "shutter" and pause the live view; tried over Wi-Fi 2026-11-22 (user: works) (REQ-F59) |
 | "In focus" / "No focus" chip | ✅ | ✅ | Wi-Fi after a tap; USB also after Press halfway and Take picture. With S-AF the camera only releases in focus |
 | AF Area (All Targets, Single Target, Small Target, Group Target) | – | ✅ | no Wi-Fi command |
 | Focus ring (MF): Near/Far in three step sizes | – | ✅ | AF mode MF or S-AF+MF; no Wi-Fi command |
