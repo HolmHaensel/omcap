@@ -35,8 +35,9 @@ open source. The only network access is the optional one-time model download.
 
 - **ORF: denoised on the Bayer sensor data** with the [RawNIND](https://arxiv.org/abs/2501.08924) model, the same one
   as darktable's raw denoise. Strength blends original and result (100 = full effect).
-- **JPG: DRUNet** ([cszn/DPIR](https://github.com/cszn/DPIR)), strength follows the ISO and a measured E-M1 Mark I noise
-  profile (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). **2×/4× upscale** with SPAN.
+  The developed picture is then sharpened lightly, because the RAW developer does not sharpen as the camera does.
+- **JPG: DRUNet** ([cszn/DPIR](https://github.com/cszn/DPIR)), strength follows the noise measured in the picture itself,
+  because the camera has already denoised a JPG. The upper limit is the ISO noise profile of the E-M1 Mark I (`omcap/data/em1_noise_profile.json`, from darktable, GPL-3.0). **2×/4× upscale** with SPAN.
 
 **Speed** – one E-M1 ORF (16 MP, ISO 1600, strength 75), Apple M5 with 32 GB, macOS 27.2, command line, median of
 three runs (2026-12-07). RAW denoise runs on the CPU, upscale uses CoreML:

@@ -5,6 +5,8 @@ Short version: [CHANGELOG.md](../CHANGELOG.md).
 
 ## Unreleased
 
+- AI Denoise too soft (REQ-F58), 2026-12-29, on the computer with 8 ORF and 14 JPG files of an E-M1 (ISO 200 to 1600), strength 75, no camera. Sharpness is the Laplace variance in the most detailed blocks. ORF (RawNIND, build 511b3f4), against the camera JPG: 15 to 37 % before, 24 to 65 % after (6 files with a full-size camera JPG), noise in flat areas at most about 0.1 of 255 above the camera JPG in these; no halos seen. JPG (DRUNet) at ISO 1600, against the original, 3 files on a 1024 px crop: 58, 87 and 93 % before, 77, 93 and 97 % after. At strength 50 the ORF grain is above the camera JPG. ISO 3200 and up not checked, no pictures.
+
 ## 0.12.1 – 2026-12-29
 
 - Panorama guide over Wi-Fi, last picture found by time (REQ-F78), 2026-12-29, camera test, Wi-Fi, mode P, 14 mm, JPG+RAW, build 29d1b3a. First release: no file on the card (most likely no focus); about 18 s after "saving…" the guide said "No picture, probably no focus. Take it again here" and did not count it. Then a series of 3 to the left: picture 1 by the button, 2 and 3 by themselves; each file known 2.3 to 2.9 s after "saving…", none stuck. The focus jumped from 1.5 m to 0.48 m at picture 3 and the warning came 1.7 s after the picture counted (first time on the camera). Not joined: "Frames 2 and 3 do not overlap enough" after about 99 s, most of it loading JPGs of about 7.5 MB; a person was close to the camera and moved, the likely cause, not checked further. Not tested: an older Adobe RGB file (_...JPG) on the card, none was there; that case stays browser only.
