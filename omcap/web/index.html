@@ -1763,6 +1763,7 @@ function lvSlowNow(zoomed){ // too few frames, too many lost, or stalled
 }
 async function reduceAutoLiveSize(){
   if(autoLvBusy||!wzSizingEnabled()||(!autoLvEnabled()&&!wzSharp())||Date.now()-autoLvLastChange<8000||(wzSharp()&&(!wzSharpOn||wzFocusOnly))) return; // an explicit size is never stepped down, only the sharp zoom size falls back // zoomed: no step down for slowness (REQ-F55); the sharp size falls back below
+  if(st.gone){autoLvSlowSince=0;return} // no camera: a smaller size does not help
   if(st.stage>0||st.busy||st.indexing||st.movie!=null||st.take!=null||(st.job&&st.job.running)||pzActive||pzTermBusy||!!st.power_zoom) return;
   const current=st.lvqty||$('#lvqty').value, i=AUTO_LV_SIZES.indexOf(current);
   if(i<=0) return;
@@ -1908,7 +1909,7 @@ async function tick(){
   if(rec) $('#recText').textContent=tr('movie.rec',{t:clock(st.movie)});
   const dc=$('#dropChip'); dc.hidden=!stale&&!gone; if(stale||gone) dc.textContent=gone||tr('lv.noSignal',{s:Math.round(st.lv_age)});
   const lost=!!gone||!!stale; $('#viewport').classList.toggle('stale',lost);
-  if(document.body.classList.toggle('gone',!!gone)!==camGone){camGone=!!gone; for(const b of ['#shoot','#half','#movMain']) camGone?$(b).setAttribute('aria-disabled','true'):$(b).removeAttribute('aria-disabled')}
+  if(document.body.classList.toggle('gone',!!gone)!==camGone){camGone=!!gone; for(const b of ['#shoot','#half','#movMain']) camGone?$(b).setAttribute('aria-disabled','true'):$(b).removeAttribute('aria-disabled'); if(camGone) msg(gone,true)}
   if(lost!==lvLost){lvLost=lost; if(lost) msg(gone||tr('msg.lvStale'),true); else if($('#msg').className==='warn'&&st.live) msg(tr('msg.lvRunning'))}
   $('#lvTools').hidden=!st.live;
   // Zoom AF is not offered while the camera is busy (the server refuses it then, like other commands)

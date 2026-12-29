@@ -5,7 +5,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 
 ## Unreleased
 
-This first block was tested over USB on a camera (body 2, 2026-12-29) where it says ✅. The rest, and everything over Wi-Fi, was only checked in the browser with a simulated camera. 🟡
+This first block was tested on a camera over USB and Wi-Fi (body 2, 2026-12-29) where it says ✅. The rest was only checked in the browser with a simulated camera. 🟡
 
 ### Added
 - **Keyboard:** choose the AF target with the arrow keys and focus with Enter; with Star AF the arrows move the star mark. Playback, the picture view, selecting and the calendar work by keyboard. The focus goes into Playback and back to where you were. ✅ AF target (with Single Target)
@@ -15,9 +15,9 @@ This first block was tested over USB on a camera (body 2, 2026-12-29) where it s
 ### Changed
 - **Options** replaces "Customize layout" in the header: camera clock (USB only), GPS, Rotate portrait, Focus tone (Wi-Fi only; over USB the camera beeps itself) and the layout are there now, also on the phone.
 - **Take picture stays on screen:** the live view takes the height that is really left. At 1280×720 to 1440×900 the button was partly or fully below the window. The header fits into one row from 1280 px on over Wi-Fi. ✅
-- **Live view size (Wi-Fi):** Size stays in its place when Auto is switched, and shows the size in use.
+- **Live view size (Wi-Fi):** Size stays in its place when Auto is switched, and shows the size in use. ✅
 - **Panorama guide:** the direction is always found by itself. When it is not clear the app asks you to turn back to the last picture; the four arrow buttons are gone. (REQ-F78)
-- **Camera gone:** the old picture is greyed out and the message line no longer says "Live view running" ✅. The dot in the header turns red, and Take picture and Start recording are dimmed and send nothing until the camera is back 🟡.
+- **Camera gone:** the old picture is greyed out and the message line no longer says "Live view running" ✅. The dot in the header turns red, and Take picture and Start recording are dimmed and send nothing until the camera is back ✅ (Wi-Fi).
 - **Screen readers:** messages are read out, chosen buttons say so, every field has a name.
 
 ### Fixed
