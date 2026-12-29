@@ -22,7 +22,6 @@ async function start(page) {
 async function shoot(page, n) {
   await press(page, '#shoot');
   await expect(chip(page)).toContainText(`${n} taken ·`, { timeout: 10000 });
-  if (n === 1) await press(page, '[data-pd=right]'); // the simulated picture does not move
 }
 
 test.afterEach(async ({}, info) => {
@@ -30,15 +29,18 @@ test.afterEach(async ({}, info) => {
 });
 
 test('a picture counts when it is saved, and only the pictures of the series are joined', async ({ page }, info) => {
-  const cam = info.cam = await openApp(page, { saveDelayMs: 700 });
-  await start(page);
+  const { cam, pics } = await turning(page, info, { saveDelayMs: 700 });
+  cam.frame = pics[0];
+  await page.waitForTimeout(500); // the first view is on screen
   await press(page, '#shoot');
   await press(page, '#shoot'); // pressed twice: still one picture
   await expect(chip(page)).toContainText('0 taken, saving…');
   await expect(chip(page)).toContainText('1 taken ·', { timeout: 10000 });
   expect(posts(cam, '/api/shoot').length).toBe(1);
-  await press(page, '[data-pd=right]');
-  await shoot(page, 2);
+  cam.frame = pics[1].half;
+  await page.waitForTimeout(700);
+  cam.frame = pics[1]; // the page finds the direction and takes this one
+  await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
   const texts = [];
   await page.exposeFunction('chipText', t => texts.push(t));
   await page.evaluate(() => new MutationObserver(() => chipText(document.querySelector('#focusChipText').textContent))
@@ -61,10 +63,8 @@ test('a release without a picture does not count', async ({ page }, info) => {
 });
 
 test('a picture taken on the body is reported and nothing is joined', async ({ page }, info) => {
-  const cam = info.cam = await openApp(page);
-  await start(page);
-  await shoot(page, 1);
-  await shoot(page, 2);
+  const { cam, pics } = await turning(page, info);
+  await series(page, cam, pics.slice(0, 2));
   addShot(cam);
   await press(page, '#panoJoin');
   await expect(page.locator('#msg')).toContainText('Found 3 new pictures on the card, but 2 were taken here');
@@ -74,14 +74,13 @@ test('a picture taken on the body is reported and nothing is joined', async ({ p
 // "Finish and join" is part of the whole way below
 for (const [name, end] of [['the Panorama button', '#panoGo'], ['Cancel', '#panoEnd']]) {
   test(`Star AF is back after ${name}`, async ({ page }, info) => {
-    info.cam = await openApp(page);
+    const cam = info.cam = await openApp(page), pics = await pictures(page, 2);
     const on = page.locator('#starAfOn'), label = page.locator('#starAfLab');
     if (!await on.isChecked()) await press(page, '#starAfOn');
     await expect(page.locator('body')).toHaveClass(/astro/);
     await start(page);
     await expect(label).toBeHidden();
-    await shoot(page, 1);
-    await shoot(page, 2);
+    await series(page, cam, pics);
     await press(page, end);
     await expect(page.locator('body')).not.toHaveClass(/pano/, { timeout: 10000 });
     await expect(label).not.toHaveCSS('display', 'none');
@@ -101,10 +100,8 @@ test('Star AF is back when the page is reloaded during a panorama', async ({ pag
 });
 
 test('viewer shows the shooting data and the place of the panorama', async ({ page }, info) => {
-  info.cam = await openApp(page);
-  await start(page);
-  await shoot(page, 1);
-  await shoot(page, 2);
+  const { cam, pics } = await turning(page, info);
+  await series(page, cam, pics.slice(0, 2));
   await press(page, '#panoJoin');
   await expect(page.locator('#vStrip')).toContainText('1/125', { timeout: 10000 });
   while (await page.locator('#vPanel').isHidden()) await press(page, '#vInfoBtn');
