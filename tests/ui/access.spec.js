@@ -75,7 +75,8 @@ for (const [name, over] of Object.entries(CONNECTIONS)) {
     await open(page, over());
     await page.locator('#layoutBtn').click();
     const dlg = page.locator('#layoutDlg');
-    for (const id of ['#clkAuto', '#gpsTag', '#focusTone']) await expect(dlg.locator(id)).toBeVisible();
+    for (const id of ['#clkAuto', '#gpsTag']) await expect(dlg.locator(id)).toBeVisible();
+    await expect(dlg.locator('#focusTone')).toBeVisible({ visible: name === 'Wi-Fi' }); // over USB the camera beeps itself
     await expect(page.locator('[data-id=transfer] #gpsTag')).toHaveCount(0);
     await dlg.locator('#layoutDet summary').click();
     await expect(dlg.getByRole('checkbox', { name: 'Save to' })).toBeChecked();
@@ -154,4 +155,11 @@ test('start page: help when no camera is found', async ({ page }) => {
   await expect(page.locator('#startHelp')).toBeVisible();
   cam.found = { wifi: true, usb: false };
   await expect(page.locator('#startHelp')).toBeHidden({ timeout: 10000 });
+});
+
+test('read-only: the empty live view says why it cannot start', async ({ page }) => {
+  await useFake(page, { readOnly: true, live: false });
+  await page.goto('/');
+  await expect(page.locator('#lvOffHint')).toContainText('--allow-write');
+  await expect(page.locator('#lvStart')).toBeHidden();
 });

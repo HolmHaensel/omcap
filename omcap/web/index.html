@@ -577,7 +577,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <div id="valStrip" hidden></div>
     <div id="timerCount" hidden></div>
     <img id="lastShot" role="button" tabindex="0" hidden data-i18n-title="last.title" data-i18n-aria="last.title">
-    <div id="empty"><span data-i18n="lv.off">Live view off</span><small data-i18n="lv.offHint">Start live view to see the picture and the AF targets.</small></div>
+    <div id="empty"><span data-i18n="lv.off">Live view off</span><small id="lvOffHint" data-i18n="lv.offHint">Start live view to see the picture and the AF targets.</small></div>
   </div>
   <div class="tb" id="lvBar">
     <div class="seg" id="zoomApp" role="group" data-i18n-aria="lv.zoomGroup" aria-label="View zoom (in the app, not the camera)">
@@ -6085,6 +6085,7 @@ async function enterApp(){
     $('#lvAutoLab').hidden=isUsb||!features.has('lvsize'); // Wi-Fi only; the phone has no choice
     statusBase={model:s.model,conn:s.type==='usb'?'USB':'Wi-Fi',rights:canWrite?tr('app.write'):tr('app.readOnly')};
     showStatus();
+    $('#lvOffHint').textContent=tr(canWrite?'lv.offHint':'na.readOnly'); // read-only: there is no start button
     if(!canWrite) document.querySelectorAll('button.w,#half,#shoot').forEach(b=>{b.disabled=true;b.classList.add('na');b.title=tr('na.readOnly')});
     usbZoom=features.has('loupe')&&canWrite; // read-only: no camera zoom, the screen zoom stays
     $('#zoomApp').hidden=usbZoom; $('#zoomUsb').hidden=!usbZoom;

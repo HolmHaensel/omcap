@@ -13,7 +13,7 @@ Everything in this first block was checked in the browser with a simulated camer
 - **Movie mode:** Start / Stop recording is the main button; Take picture is smaller beside it.
 
 ### Changed
-- **Options** replaces "Customize layout" in the header: camera clock, GPS, Rotate portrait, Focus tone and the layout are there now, also on the phone.
+- **Options** replaces "Customize layout" in the header: camera clock (USB only), GPS, Rotate portrait, Focus tone (Wi-Fi only; over USB the camera beeps itself) and the layout are there now, also on the phone.
 - **Take picture stays on screen:** the live view takes the height that is really left. At 1280×720 to 1440×900 the button was partly or fully below the window. The header fits into one row from 1280 px on over Wi-Fi.
 - **Live view size (Wi-Fi):** Size stays in its place when Auto is switched, and shows the size in use.
 - **Panorama guide:** the direction is always found by itself. When it is not clear the app asks you to turn back to the last picture; the four arrow buttons are gone. (REQ-F78)

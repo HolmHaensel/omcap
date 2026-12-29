@@ -11,7 +11,7 @@ const PANO = '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="900">
 const WIFI_FEATURES = ['liveview', 'lvsize', 'af_area', 'stages', 'scp', 'time_lapse', 'ae_bkt', 'movie',
   'long', 'playback', 'transfer', 'share_order', 'poweroff', 'focus_tone', 'star_af', 'power_zoom'];
 // the part of USB_FEATURES the panorama flow needs
-const USB_FEATURES = ['liveview', 'stages', 'scp', 'playback', 'focus_tone', 'star_af', 'mf_drive'];
+const USB_FEATURES = ['liveview', 'stages', 'scp', 'playback', 'star_af', 'mf_drive'];
 
 function wifiProps() {
   return {
@@ -95,7 +95,7 @@ async function answer(cam, method, p, body, query) {
   if (p === '/live.jpg') return cam.live ? { status: 200, contentType: 'image/jpeg', body: cam.frame } : { status: 204, body: '' };
   if (p === '/api/status') {
     return json({ type: cam.type || 'wifi', features: cam.features || WIFI_FEATURES, model: 'E-M1', host: '192.168.0.10', cgis: [],
-      allow_write: true, om_workspace: false, open_apps: [], open_app: null, lan: false, usb_backend: null });
+      allow_write: !cam.readOnly, om_workspace: false, open_apps: [], open_app: null, lan: false, usb_backend: null });
   }
   if (p === '/api/clock' && body && 'auto' in body) {
     if (cam.clockFail) return json({ error: cam.clockFail }, 502);
