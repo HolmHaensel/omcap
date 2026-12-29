@@ -21,6 +21,7 @@ npx playwright test            # --headed to watch, --project=mobile-390 for one
 | Panorama guide (`panorama.spec.js`) | only saved pictures count and are joined; a second press, a failed release and a picture taken on the body; progress in %; Star AF back after every way out; the viewer stops at the edge of the panorama and shows its shooting data and place |
 | Panorama, whole way (`panorama.spec.js`) | over Wi-Fi and over USB: Star AF, three pictures while the live view turns, direction and overlap found, join, viewer, Star AF back; focus held and freed (USB); a failed join can be tried again |
 | Panorama, automatic release (`panorama.spec.js`) | over Wi-Fi and over USB with near objects that move further (parallax): no picture while the view moves, one when it stands still in the right place, none twice, no self-timer; a failed release is not repeated |
+| Keyboard, names and layout (`access.spec.js`) | over Wi-Fi and over USB: Playback, selection and AF target by keyboard, no key behind an overlay; Options; failed release; camera gone; Movie mode; Take picture on screen at 1280×720 to 1920×1080; Size and Auto keep their place |
 
 Every test also fails on a JavaScript error in the page.
 

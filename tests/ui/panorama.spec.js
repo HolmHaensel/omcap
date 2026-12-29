@@ -22,7 +22,6 @@ async function start(page) {
 async function shoot(page, n) {
   await press(page, '#shoot');
   await expect(chip(page)).toContainText(`${n} taken ·`, { timeout: 10000 });
-  if (n === 1) await press(page, '[data-pd=right]'); // the simulated picture does not move
 }
 
 test.afterEach(async ({}, info) => {
@@ -30,15 +29,18 @@ test.afterEach(async ({}, info) => {
 });
 
 test('a picture counts when it is saved, and only the pictures of the series are joined', async ({ page }, info) => {
-  const cam = info.cam = await openApp(page, { saveDelayMs: 700 });
-  await start(page);
+  const { cam, pics } = await turning(page, info, { saveDelayMs: 700 });
+  cam.frame = pics[0];
+  await page.waitForTimeout(500); // the first view is on screen
   await press(page, '#shoot');
   await press(page, '#shoot'); // pressed twice: still one picture
   await expect(chip(page)).toContainText('0 taken, saving…');
   await expect(chip(page)).toContainText('1 taken ·', { timeout: 10000 });
   expect(posts(cam, '/api/shoot').length).toBe(1);
-  await press(page, '[data-pd=right]');
-  await shoot(page, 2);
+  cam.frame = pics[1].half;
+  await page.waitForTimeout(700);
+  cam.frame = pics[1]; // the page finds the direction and takes this one
+  await expect(chip(page)).toContainText('2 taken ·', { timeout: 10000 });
   const texts = [];
   await page.exposeFunction('chipText', t => texts.push(t));
   await page.evaluate(() => new MutationObserver(() => chipText(document.querySelector('#focusChipText').textContent))
@@ -61,10 +63,8 @@ test('a release without a picture does not count', async ({ page }, info) => {
 });
 
 test('a picture taken on the body is reported and nothing is joined', async ({ page }, info) => {
-  const cam = info.cam = await openApp(page);
-  await start(page);
-  await shoot(page, 1);
-  await shoot(page, 2);
+  const { cam, pics } = await turning(page, info);
+  await series(page, cam, pics.slice(0, 2));
   addShot(cam);
   await press(page, '#panoJoin');
   await expect(page.locator('#msg')).toContainText('Found 3 new pictures on the card, but 2 were taken here');
@@ -74,14 +74,13 @@ test('a picture taken on the body is reported and nothing is joined', async ({ p
 // "Finish and join" is part of the whole way below
 for (const [name, end] of [['the Panorama button', '#panoGo'], ['Cancel', '#panoEnd']]) {
   test(`Star AF is back after ${name}`, async ({ page }, info) => {
-    info.cam = await openApp(page);
+    const cam = info.cam = await openApp(page), pics = await pictures(page, 2);
     const on = page.locator('#starAfOn'), label = page.locator('#starAfLab');
     if (!await on.isChecked()) await press(page, '#starAfOn');
     await expect(page.locator('body')).toHaveClass(/astro/);
     await start(page);
     await expect(label).toBeHidden();
-    await shoot(page, 1);
-    await shoot(page, 2);
+    await series(page, cam, pics);
     await press(page, end);
     await expect(page.locator('body')).not.toHaveClass(/pano/, { timeout: 10000 });
     await expect(label).not.toHaveCSS('display', 'none');
@@ -101,10 +100,8 @@ test('Star AF is back when the page is reloaded during a panorama', async ({ pag
 });
 
 test('viewer shows the shooting data and the place of the panorama', async ({ page }, info) => {
-  info.cam = await openApp(page);
-  await start(page);
-  await shoot(page, 1);
-  await shoot(page, 2);
+  const { cam, pics } = await turning(page, info);
+  await series(page, cam, pics.slice(0, 2));
   await press(page, '#panoJoin');
   await expect(page.locator('#vStrip')).toContainText('1/125', { timeout: 10000 });
   while (await page.locator('#vPanel').isHidden()) await press(page, '#vInfoBtn');
@@ -324,6 +321,20 @@ test('Wi-Fi: a file that comes very late counts after all', async ({ page }, inf
   await expect(chip(page)).toContainText('No picture, probably no focus', { timeout: 20000 });
   await expect(chip(page)).toContainText('1 taken ·', { timeout: 10000 });
   await expect(chip(page)).not.toContainText('No picture');
+});
+
+/* Camera test 2026-12-29: an old Adobe RGB file (_C280118.JPG) sorts behind all other names */
+test('Wi-Fi: an old file whose name sorts last does not stop the series', async ({ page }, info) => {
+  const { cam, pics } = await turning(page, info, { saveDelayMs: 1500, // not in the list at the first look
+    card: [{ dir: '/DCIM/100OLYMP', name: '_C280118.JPG', path: '/DCIM/100OLYMP/_C280118.JPG', size: 3000000, isdir: false, date: 23900, time: 32768 }] });
+  await series(page, cam, pics.slice(0, 2));
+  const asked = await page.evaluate(() => performance.getEntriesByType('resource').map(e => decodeURIComponent(e.name)).filter(u => u.includes('/api/newshot')));
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.filter(u => u.includes('_C280118')), 'the name after the newest picture is asked, not after the last name').toEqual([]);
+  await press(page, '#panoJoin');
+  await expect(page.locator('#viewer')).toBeVisible({ timeout: 10000 });
+  const [join] = posts(cam, '/api/panorama').filter(l => l.body.shots);
+  expect(join.body.shots.map(s => s.path)).toEqual(cam.card.slice(2).map(f => f.path));
 });
 
 test('turned the wrong way: the arrow points along the series', async ({ page }, info) => {
