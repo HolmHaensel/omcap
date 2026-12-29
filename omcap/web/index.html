@@ -99,7 +99,7 @@ main{display:grid;grid-template-columns:minmax(0,1044px) 340px;justify-content:c
 .tog:has(input:checked){border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent)}
 .tog:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
 .tog select{border:0;background:transparent;padding:0 2px;color:inherit}
-.tb .lab{display:inline-flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--muted)}
+.tb .lab{min-height:38px;display:inline-flex;align-items:center;gap:6px;padding:0 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--muted)}
 .tb .lab select{border:0;background:transparent;padding:0;color:var(--text);font-family:var(--font-value)}
 .tb .vsep{width:1px;height:24px;background:var(--line);margin:0 4px}
 #lvTools{display:contents}
@@ -127,8 +127,8 @@ button{cursor:pointer} button.w{border-color:var(--accent-line)} button.on{backg
 button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
 .row:last-child{margin-bottom:0}
-.row label{display:flex;gap:4px;align-items:center}
-#zoomMap{display:none;position:absolute;left:8px;bottom:8px;width:20%;aspect-ratio:4/3;z-index:3;pointer-events:none;border:1px solid rgba(255,255,255,.7);background:rgba(0,0,0,.45);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+.row label{display:flex;gap:4px;align-items:center;min-height:24px}
+#zoomMap{display:none;position:absolute;left:8px;bottom:52px;width:20%;aspect-ratio:4/3;z-index:3;pointer-events:none;border:1px solid rgba(255,255,255,.7);background:rgba(0,0,0,.45);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
 #viewport.loupe #zoomMap{display:block;pointer-events:auto;cursor:pointer;touch-action:none}
 #zoomMap{min-width:96px}@media(pointer:coarse){#zoomMap{width:28%}}
 #zoomMap img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:.75}
@@ -159,6 +159,7 @@ button:disabled{color:var(--disabled);opacity:.6;cursor:not-allowed}
 @media(prefers-reduced-motion:no-preference){#live.xf{animation:lvfade .18s ease-out}}
 @keyframes lvfade{from{opacity:.35}to{opacity:1}}
 #ovl,#panoCv,#grid,#afGrid,#aidCv{pointer-events:none}
+#afGrid:focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 body.pano #focusChip{max-width:calc(100% - 24px);width:max-content;height:auto;min-height:32px;padding:5px 14px;text-align:center} #focusChip.ok.good{background:var(--focus);color:#000} #focusChip.ok.good .dot{display:none} body.pano #focusChip .dot{flex:none} /* panorama texts may wrap on a phone */
 #panoBar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)} #panoBar [hidden],#panoBar[hidden]{display:none}
 #panoJoin{flex:1 0 auto;white-space:nowrap} #panoJoin.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)} #panoUndo{background:transparent}
@@ -190,10 +191,12 @@ body.pano #starAfLab,body.pano #starRow,body.pano #ovlRow{display:none}
 .ctile small{color:var(--mut);font-size:12px}
 .ctile.found small{color:var(--focus)}
 #startMsg{min-height:1.3em}
+#startHelp{max-width:560px} #startHelp p{margin:0 0 var(--s2)}
 #afMark{display:none;position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;border:2px solid var(--accent);border-radius:4px;pointer-events:none}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);pointer-events:none}
 #timerCount{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20vmin;font-weight:700;color:var(--hi);text-shadow:0 0 12px #000;pointer-events:none;z-index:2}
 #lastShot.faded{opacity:0;pointer-events:none}
+#lastShot.faded:focus-visible{opacity:1}
 #lastShot{transition:opacity .6s;position:absolute;right:12px;bottom:56px;width:14%;min-width:96px;max-height:30%;object-fit:contain;background:#000;border:2px solid var(--text);border-radius:var(--r-sm);cursor:pointer;z-index:3}
 #msg{margin:8px 0 0;min-height:1.3em}
 #props{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2)}
@@ -217,9 +220,10 @@ body.pano #starAfLab,body.pano #starRow,body.pano #ovlRow{display:none}
 .cring text{fill:var(--muted);font:500 7px var(--font-ui,system-ui);text-anchor:middle} /* colour name in the centre, small and grey, one word per line */
 #modeBox{margin-bottom:var(--s2)}
 #modeBox .seg{flex-wrap:wrap}
-#modeBox .seg button{flex:1;width:auto;min-width:0;padding:0 2px;height:38px;font-family:var(--font-value);font-size:13px}
+#modeBox .seg button{flex:1 0 auto;width:auto;min-width:0;padding:0 4px;height:38px;font-family:var(--font-value);font-size:13px}
+.lr input{width:18px;height:18px;margin:3px} .lr button{min-width:32px;min-height:28px}
 .hrow{display:flex;align-items:center;justify-content:space-between}
-.mini{font-size:11px;padding:1px 8px;background:transparent;color:var(--muted);font-weight:400;letter-spacing:0}
+.mini{font-size:12px;min-height:24px;padding:1px 8px;background:transparent;color:var(--muted);font-weight:400;letter-spacing:0}
 .hint,#roProps{font-size:var(--fs-label);color:var(--muted)} /* small grey hints, one size everywhere (user 2026-11-23) */
 #roProps{margin-top:var(--s2)}
 #panels .row label:has(input[type=text]),#panels .row label:has(select#svScheme){flex:1;min-width:0}
@@ -235,7 +239,7 @@ body.pano #starAfLab,body.pano #starRow,body.pano #ovlRow{display:none}
 @media(prefers-reduced-motion:reduce){#recChip .dot{animation:none}}
 /* Wi-Fi on phone width: the live view size follows the screen and the signal (REQ-F45), the manual choice is hidden */
 /* only while the automatic size is on (Wi-Fi, write enabled); on a phone the choice is hidden anyway (REQ-F49, below) */
-body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!important}
+body.autoPhone label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!important}
 /* Phone, upright or turned (REQ-F49): the app picks the live view size itself (Wi-Fi: adaptive, USB: 1024×768),
    and second-monitor windows and the OBS webcam window make no sense on a phone */
 @media(max-width:700px),(orientation:landscape) and (max-height:520px) and (max-width:1100px){
@@ -243,6 +247,7 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 }
 #autoLvStatus:not([hidden]){display:inline-flex}
 #viewport.rec{box-shadow:0 0 0 2px var(--rec)}
+#viewport.stale #live,#viewport.stale #liveBack{opacity:.35;filter:grayscale(1)} /* old picture */
 #dropChip{position:absolute;left:50%;top:54px;transform:translateX(-50%);height:32px;display:flex;align-items:center;padding:0 14px;border-radius:16px;background:var(--overlay);border:1px solid var(--rec);color:var(--rec-text);z-index:4;pointer-events:none}
 #empty{flex-direction:column;gap:var(--s2);text-align:center}
 #empty small{font-size:var(--fs-label);color:var(--disabled)}
@@ -257,6 +262,8 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 #shutRow #shoot{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-size:var(--fs-shutter)}
 #shutRow #shoot:disabled{background:var(--surface-raised);border-color:var(--line);color:var(--disabled)}
 #shutRow #shoot.cancel{background:transparent;color:var(--accent);border-color:var(--accent)}
+#movMain{height:var(--shutter-h);background:var(--rec);border-color:var(--rec);color:#1A0000;font-size:var(--fs-shutter);font-weight:600}
+#shutterBox.movie #shoot:not(:disabled){background:transparent;color:var(--accent)} #shutterBox.movie #shutRow{grid-template-columns:1fr 1fr} #shutterBox.movie #shutRow button{height:var(--touch);font-size:var(--fs-body);padding:0 6px;white-space:nowrap} /* one bright control */
 #movStop{background:var(--rec);border-color:var(--rec);color:var(--rec-ink);font-weight:600}
 #movTime{color:var(--rec-text);font-family:var(--font-value)}
 #movQuality{font-family:var(--font-value);font-size:var(--fs-label)}
@@ -324,11 +331,14 @@ body.autoLv label[data-feat=lvsize],body.autoPhone #lvAutoLab{display:none!impor
 @media(max-width:560px){.hsl-tiles{grid-template-columns:1fr}}
 #hslSaveRow input[type=text]{flex:1;min-width:140px;min-height:var(--touch);padding:0 10px;border-radius:var(--r-sm);border:1px solid var(--line-strong);background:var(--ground);color:var(--text);font:inherit}
 .hsl-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:12px;border-top:1px solid var(--line);margin-top:12px}
-#gal button,#local button{font-size:11px;padding:2px 5px}
+#gal button,#local button{font-size:12px;min-height:24px;padding:2px 8px}
 #local div{display:flex;gap:4px;align-items:center;padding:3px 0;font-size:12px}
 #local span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r-lg);width:min(420px,calc(100vw - 32px))}
 dialog h2{margin-top:12px}
+#layoutDlg{width:min(520px,calc(100vw - 32px))}
+#layoutDlg .hint{margin:-4px 0 8px 26px}
+#layoutDet{margin-top:16px;border-top:1px solid var(--line);padding-top:4px} #layoutDet summary{cursor:pointer;min-height:32px;display:list-item;padding:6px 0;font-weight:600}
 .lr{display:flex;gap:6px;align-items:center;padding:2px 0}
 .lr span{flex:1}
 #galOv,#viewer{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:30} /* above the fixed shutter bar (20) */
@@ -378,7 +388,7 @@ dialog h2{margin-top:12px}
 .calhead{color:var(--mut);font-size:12px;text-align:center;padding-bottom:4px}
 .calgrid{max-width:1100px;margin:0 auto}
 .calhead{max-width:1100px;margin:0 auto}
-.cal0{aspect-ratio:4/3;background:var(--panel);opacity:.45;border-radius:3px;padding:3px 6px;font-size:12px;color:var(--mut)}
+.cal0{aspect-ratio:4/3;background:transparent;border-radius:3px;padding:3px 6px;font-size:12px;color:var(--mut)}
 .tile .dn{position:absolute;left:0;top:0;padding:2px 8px;font-size:15px;font-weight:700;color:var(--hi);background:#000b;border-bottom-right-radius:var(--r-sm)} /* calendar: day of the month */
 .tile .ct{position:absolute;right:6px;bottom:6px;padding:1px 8px;font-size:11px;font-weight:600;color:var(--accent-ink);background:var(--accent);border-radius:var(--r-pill)} /* calendar: number of shots that day */
 @media(max-width:700px),(orientation:landscape) and (max-height:520px) and (max-width:1100px){.tile .ct{right:2px;bottom:2px;padding:0 5px;font-size:10px}.tile .dn{padding:1px 5px;font-size:12px}} /* phone: the day stays visible */
@@ -429,12 +439,13 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 }
 /* Shooting view always shows the live view and the shutter button together (no page scrolling needed).
    Wide: the page fits the window, only the right column scrolls, the shutter block stays in view. */
+@media(min-width:1101px) and (max-width:1340px){header{gap:var(--s2);padding:10px 16px} #hdrInfo{display:none}} /* one header row: the lens gives way first */
 @media(min-width:1101px){
   #app:not([hidden]){display:flex;flex-direction:column;height:100vh}
   main{flex:1;min-height:0;padding-bottom:var(--s3)}
   #liveCol{min-height:0}
-  #viewport{width:min(100%,calc((100vh - 190px) * var(--lv-ratio,1.3333)))}
-  #panels{max-height:calc(100vh - 92px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+  #viewport{width:min(100%,calc(max(240px,100vh - var(--top,57px) - var(--below,105px) - 28px) * var(--lv-ratio,1.3333)))} /* fitView() measures both */
+  #panels{max-height:calc(100vh - var(--top,57px) - 28px);scroll-padding:calc(var(--shut,150px) + 8px) 0;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
   #panels>[data-id=shutter]{position:sticky;top:0;bottom:0;z-index:5;box-shadow:0 0 0 6px var(--ground)}
 }
 /* Stacked (narrow window, tablet, phone portrait): live view sticks to the top,
@@ -443,6 +454,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   #liveCol{position:sticky;top:0;z-index:10;background:var(--ground);padding-bottom:var(--s2)}
   #viewport{width:min(100%,calc(45vh * var(--lv-ratio,1.3333)))}
   main{padding-bottom:190px}
+  html{scroll-padding-bottom:calc(var(--shut,170px) + 8px)} /* keyboard focus is not hidden by the shutter bar */
   #panels>[data-id=shutter]{position:fixed!important;left:0;right:0;bottom:0;z-index:20;border-radius:var(--r-lg) var(--r-lg) 0 0;border-bottom:0;padding:var(--s2) 12px calc(var(--s2) + env(safe-area-inset-bottom,0px));background:var(--surface)}
 }
 /* Phone, portrait: header, image full width, chips, panels below; Take picture stays at the bottom */
@@ -450,7 +462,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   html,body{overflow-x:hidden}
   #panels>[data-id=shutter] *{min-width:0}
   header{padding:8px 12px;gap:var(--s2)}
-  #hdrInfo,#hdrCard,#layoutBtn,#writeChip{display:none}
+  #hdrInfo,#hdrCard,#writeChip{display:none}
   main{padding:var(--s2) 12px 190px;gap:var(--s3)}
   #viewport{border-radius:var(--r-md)}
   #valStrip{font-size:13px;gap:10px;padding:0 10px;height:36px;overflow:hidden;white-space:nowrap}
@@ -474,7 +486,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 /* Phone, landscape (short): values on the left, image in the middle, shutter column on the right */
 @media(orientation:landscape) and (max-height:520px) and (max-width:1100px){
   header{padding:4px 12px}
-  #hdrInfo,#hdrCard,#hdrBat,#layoutBtn{display:none}
+  #hdrInfo,#hdrCard,#hdrBat{display:none}
   main{display:grid;grid-template-columns:200px minmax(0,1fr) 230px;padding:var(--s2);gap:var(--s2)}
   main{padding-bottom:var(--s3)}
   #panels{display:contents}
@@ -495,7 +507,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 </head>
 <body>
 <img id="single" alt="" hidden>
-<div id="start" hidden>
+<div id="start" role="main" hidden>
   <h1>E-M1 Capture</h1>
   <div id="tiles">
     <button class="ctile" data-conn="usb">
@@ -509,8 +521,13 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <small data-note="wifi" data-i18n="start.searching">searching …</small>
     </button>
   </div>
+  <div id="startHelp" class="mut" hidden>
+    <p data-i18n="start.helpUsb">USB: connect the cable, switch the camera on and choose the third entry (computer + camera icon) in its USB menu. On a Mac, quit the Photos app first.</p>
+    <p data-i18n="start.helpWifi">Wi-Fi: on the camera choose Playback Menu, Connection to Smartphone, then join the network it shows on this computer.</p>
+    <p data-i18n="start.helpWait">This page keeps looking and shows the camera as soon as it answers.</p>
+  </div>
   <button id="startGo" disabled data-i18n="start.connect">Connect</button>
-  <p id="startMsg" class="mut" style="text-align:center;max-width:560px;margin:8px auto"></p>
+  <p id="startMsg" role="status" class="mut" style="text-align:center;max-width:560px;margin:8px auto"></p>
   <p id="startAuto" hidden style="text-align:center;margin:4px auto"><span id="startAutoText"></span> <button id="startAutoStop" class="hbtn quiet" data-i18n="start.autoStop">Stay here</button></p>
   <button id="startPhone" class="hbtn quiet" hidden data-i18n="phone.btn">Phone</button>
   <button class="hbtn quiet quitBtn" data-i18n="app.quit">Quit E-M1 Capture</button>
@@ -528,11 +545,11 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   <span id="hdrBat" class="bat" hidden></span>
   <button id="hdrPlay" class="hbtn" data-feat="playback" data-i18n="panel.card">Playback</button>
   <button id="hdrLocal" class="hbtn" data-i18n="local.title">On the computer</button>
-  <button id="layoutBtn" class="hbtn quiet" data-i18n="app.layout">Customize layout</button>
+  <button id="layoutBtn" class="hbtn quiet" data-i18n="app.options">Options</button>
   <button id="reset" class="hbtn w" data-i18n="app.reset" data-i18n-title="app.resetTitle">Reset camera</button>
   <button id="phoneBtn" class="hbtn quiet" hidden data-i18n="phone.btn">Phone</button>
   <button id="discon" class="hbtn quiet" data-i18n="app.disconnect">Disconnect</button>
-  <button class="hbtn quiet quitBtn" data-i18n="app.quit">Quit E-M1 Capture</button>
+  <button class="hbtn quiet quitBtn" data-i18n="app.quitShort" data-i18n-title="app.quit">Quit</button>
   <button id="poweroff" class="hbtn icon w" data-feat="poweroff" data-i18n-aria="app.poweroff" data-i18n-title="app.poweroff"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg></button>
 </header>
 <main>
@@ -544,7 +561,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <img id="ovl" alt="" hidden draggable="false">
       <canvas id="panoCv" hidden></canvas>
       <canvas id="grid"></canvas>
-      <canvas id="afGrid"></canvas>
+      <canvas id="afGrid" role="application" tabindex="-1" aria-describedby="afInfo" data-i18n-aria="af.keys" aria-label="AF target: arrow keys move it, Enter focuses"></canvas>
       <canvas id="aidCv"></canvas>
       <div id="afMark"></div>
     </div></div>
@@ -559,7 +576,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <div id="levelChip" hidden><span class="dot"></span><span id="levelChipText"></span></div>
     <div id="valStrip" hidden></div>
     <div id="timerCount" hidden></div>
-    <img id="lastShot" alt="" hidden data-i18n-title="last.title">
+    <img id="lastShot" role="button" tabindex="0" hidden data-i18n-title="last.title" data-i18n-aria="last.title">
     <div id="empty"><span data-i18n="lv.off">Live view off</span><small data-i18n="lv.offHint">Start live view to see the picture and the AF targets.</small></div>
   </div>
   <div class="tb" id="lvBar">
@@ -570,11 +587,11 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <button class="w" data-lz="1">1×</button><button class="w" data-lz="3">×3</button><button class="w" data-lz="5">×5</button><button class="w" data-lz="7">×7</button><button class="w" data-lz="10">×10</button><button class="w" data-lz="14">×14</button>
     </span></span>
     <span data-feat="power_zoom"><span id="powerZoom" class="seg" role="group" hidden data-i18n-aria="lv.pzGroup" aria-label="Electric Zoom (power zoom lens)" data-i18n-title="lv.pzTitle">
-      <button class="w" id="pzWideTerm" data-i18n-aria="lv.pzWideTerm" aria-label="Zoom to wide end" data-i18n-title="lv.pzWideTerm">W|</button>
-      <button class="w" id="pzWide" data-i18n-aria="lv.pzWide" aria-label="Zoom out (wide, hold)" data-i18n-title="lv.pzWide">W −</button>
+      <button class="w" id="pzWideTerm" data-i18n-aria="lv.pzWideTermAria" aria-label="W|: Zoom to wide end" data-i18n-title="lv.pzWideTerm">W|</button>
+      <button class="w" id="pzWide" data-i18n-aria="lv.pzWideAria" aria-label="W −: Zoom out (wide, hold)" data-i18n-title="lv.pzWide">W −</button>
       <span id="pzFocal" aria-live="polite"></span>
-      <button class="w" id="pzTele" data-i18n-aria="lv.pzTele" aria-label="Zoom in (tele, hold)" data-i18n-title="lv.pzTele">T +</button>
-      <button class="w" id="pzTeleTerm" data-i18n-aria="lv.pzTeleTerm" aria-label="Zoom to tele end" data-i18n-title="lv.pzTeleTerm">|T</button>
+      <button class="w" id="pzTele" data-i18n-aria="lv.pzTeleAria" aria-label="T +: Zoom in (tele, hold)" data-i18n-title="lv.pzTele">T +</button>
+      <button class="w" id="pzTeleTerm" data-i18n-aria="lv.pzTeleTermAria" aria-label="|T: Zoom to tele end" data-i18n-title="lv.pzTeleTerm">|T</button>
     </span></span>
     <label class="lab" data-feat="lvsize"><span data-i18n="lv.size">Size</span> <select id="lvqty">
       <option>0320x0240</option><option>0640x0480</option><option selected>0800x0600</option><option>1024x0768</option><option>1280x0960</option>
@@ -595,8 +612,6 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
         <label class="tog"><input type="checkbox" id="lvlSound"> <span data-i18n="lv.sound">Sound</span></label>
       </span></span>
       <span id="lvlInfo" class="mut" data-feat="level"></span>
-      <label class="tog" data-feat="focus_tone" data-i18n-title="lv.focusToneHint" title="App tone after a tap focus; the camera beep stays as set in the menu"><input type="checkbox" id="focusTone"> <span data-i18n="lv.focusTone">Focus tone</span></label>
-      <label class="tog" data-feat="rotate" data-i18n-title="lv.rotHint" title="Turn the live view when the camera is held in portrait"><input type="checkbox" id="rotOn" checked> <span data-i18n="lv.rot">Rotate portrait</span></label>
       <label class="tog"><span data-i18n="lv.grid">Displayed Grid</span> <select id="gridType"><option value="" data-i18n="lv.gridOff">Off</option><option value="thirds" data-i18n="lv.gridThirds">Rule of thirds</option><option value="cross" data-i18n="lv.gridCross">Crosshair</option><option value="mesh" data-i18n="lv.gridMesh">Grid</option></select></label>
       <label class="gridAdj" hidden>X <input type="range" id="gridX" min="-50" max="50" value="0"></label>
       <label class="gridAdj" hidden>Y <input type="range" id="gridY" min="-50" max="50" value="0"></label>
@@ -633,7 +648,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     <label class="lab"><span data-i18n="lv.overlay">Overlay</span> <input type="range" id="ovlOp" min="0" max="100" value="50"></label>
     <button id="ovlOff" data-i18n="lv.overlayRemove">Remove</button>
   </div>
-  <div id="statusLine"><span id="lvSize" class="mut"></span><p id="msg" class="mut" data-i18n="msg.ready">Ready.</p><button id="ciStop" class="mini" data-i18n="msg.cardIndexStop" hidden>Stop reading the card</button></div>
+  <div id="statusLine"><span id="lvSize" class="mut"></span><p id="msg" class="mut" role="status" data-i18n="msg.ready">Ready.</p><button id="ciStop" class="mini" data-i18n="msg.cardIndexStop" hidden>Stop reading the card</button></div>
   <details id="mcpBox" hidden><summary data-i18n="mcp.title">MCP activity</summary><ol id="mcpLog"></ol></details>
 </div>
 <div id="panels">
@@ -662,7 +677,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     </div></div>
     <div class="row" id="afShowRow">
       <label><input type="checkbox" id="afShow" checked> <span data-i18n="af.show">Show AF targets</span></label>
-      <span id="afInfo" class="mut"></span>
+      <span id="afInfo" class="mut" role="status"></span>
     </div>
   </section>
   <section data-id="movie" data-label="Movie" data-i18n-label="panel.movie" data-feat="movie">
@@ -680,7 +695,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <span data-i18n="prog.timelapse">Time lapse shooting</span>
       <label><span data-i18n="prog.frame">Frame</span> <input type="number" id="ivCount" min="1" max="999" value="10"></label>
       <label><span data-i18n="prog.interval">Interval Time</span> <input type="number" id="ivSec" min="5" value="10"> s</label>
-      <button class="w" id="ivStart" data-i18n="prog.start">Start</button>
+      <button class="w" id="ivStart" aria-label="Start time lapse shooting" data-i18n-aria="prog.startIv" data-i18n="prog.start">Start</button>
       <button id="ivDefl" data-i18n="prog.deflicker" title="Evens out brightness jumps of the last series on the computer and makes an MP4" data-i18n-title="prog.deflickerTitle">Deflicker + movie</button>
       <span id="ivDeflInfo" class="mut"></span>
     </div>
@@ -688,7 +703,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
       <span>AE BKT</span>
       <select id="brFrames" aria-label="Frames" data-i18n-aria="prog.frames"><option value="3">3f</option><option value="5">5f</option><option value="7">7f</option></select>
       <select id="brStep" aria-label="Step" data-i18n-aria="prog.step"><option value="1">0.3EV</option><option value="2">0.7EV</option><option value="3" selected>1.0EV</option></select>
-      <button class="w" id="brStart" data-i18n="prog.start">Start</button>
+      <button class="w" id="brStart" aria-label="Start AE BKT" data-i18n-aria="prog.startBr" data-i18n="prog.start">Start</button>
     </div>
     <div class="row" id="jobRow" hidden>
       <button id="jobStop" data-i18n="prog.stop">Stop</button>
@@ -708,20 +723,18 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   <section data-id="shutter" data-label="Shutter button" data-i18n-label="panel.shutter">
     <div id="shutterBox">
       <div id="timerBox">
-        <div id="timerLab"><span data-i18n="timer.label">Self-timer</span></div>
-        <div class="seg" id="timerSeg" role="group" data-i18n-aria="timer.label" aria-label="Self-timer">
-          <button type="button" data-t="0" class="on" data-i18n="timer.off">Off</button><button type="button" data-t="2" data-i18n="timer.s2">2 s</button><button type="button" data-t="12" data-i18n="timer.s12">12 s</button>
+        <div id="timerLab"><span data-i18n="timer.label">Self-timer (app)</span></div>
+        <div class="seg" id="timerSeg" role="group" data-i18n-aria="timer.label" aria-label="Self-timer (app)">
+          <button type="button" data-t="0" class="on" aria-pressed="true" data-i18n="timer.off">Off</button><button type="button" data-t="2" aria-pressed="false" data-i18n="timer.s2">2 s</button><button type="button" data-t="12" aria-pressed="false" data-i18n="timer.s12">12 s</button>
         </div>
         <select id="timerSel" hidden><option value="0">0</option><option value="2">2</option><option value="12">12</option></select>
       </div>
       <div id="panoBar" hidden>
-        <div class="seg" id="panoDir" role="group" data-i18n-aria="pg.dir" aria-label="Pan direction" hidden>
-          <button data-pd="right" data-i18n-aria="pg.right" aria-label="Pan to the right">→</button><button data-pd="left" data-i18n-aria="pg.left" aria-label="Pan to the left">←</button><button data-pd="up" data-i18n-aria="pg.up" aria-label="Pan upwards">↑</button><button data-pd="down" data-i18n-aria="pg.down" aria-label="Pan downwards">↓</button>
-        </div>
         <button id="panoUndo" class="quiet" data-i18n="pg.undo">Leave out last</button>
         <button id="panoJoin" class="on" data-i18n="pg.finish">Finish and join</button>
         <button id="panoEnd" data-i18n="pg.cancel">Cancel</button>
       </div>
+      <button class="w" id="movMain" hidden></button>
       <div id="shutRow">
         <button id="half" data-feat="stages" aria-pressed="false" data-i18n="shutter.half">Press halfway</button>
         <button id="shoot" data-i18n="shutter.take">Take picture</button>
@@ -749,17 +762,8 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
     </div>
     <div id="svInfo" class="mut"></div>
     <div class="row">
-      <label><input type="checkbox" id="gpsTag"> <span data-i18n="gps.tag">Write my GPS position into saved photos</span></label>
-      <span id="gpsInfo" class="mut"></span>
-    </div>
-    <div class="mut hint" data-i18n="gps.hint">Uses this device's location. Only the copies on the computer get it (JPG inside, ORF as .xmp next to it); the camera is not changed.</div>
-    <div class="row">
-      <label><input type="checkbox" id="clkAuto" checked> <span data-i18n="clock.auto">Set the camera clock to this computer's time when connecting (USB only)</span></label>
-      <span id="clkInfo" class="mut"></span>
-    </div>
-    <div class="row">
       <label><input type="checkbox" id="hslAuto"> <span data-i18n="hsl.auto">Also save an HSL copy (PEN-F colors)</span></label>
-      <select id="hslAutoPreset"></select>
+      <select id="hslAutoPreset" aria-label="Look for the HSL copy" data-i18n-aria="hsl.autoPreset"></select>
     </div>
     <div class="mut hint" data-i18n="hsl.autoHint">HSL is the color profile of the PEN-F camera. It makes a copy of your photo with other colors. Your original stays as it is. The copy is saved as ..._hsl.jpg in the folder out/hsl.</div>
     <div id="trErr" class="warn"></div>
@@ -772,7 +776,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
 </div>
 </main>
 </div>
-<div id="galOv" hidden>
+<div id="galOv" role="dialog" aria-modal="true" data-i18n-aria="panel.card" aria-label="Playback" tabindex="-1" hidden>
   <div class="galbar">
     <strong data-i18n="panel.card">Playback</strong>
     <span id="galCount" class="mut"></span>
@@ -803,7 +807,7 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   </div>
   <div id="galBody"></div>
 </div>
-<div id="viewer" hidden>
+<div id="viewer" role="dialog" aria-modal="true" data-i18n-aria="view.title" aria-label="Picture" tabindex="-1" hidden>
   <div class="galbar">
     <button id="vPrev" aria-label="Previous picture" data-i18n-aria="card.prev">‹</button><button id="vNext" aria-label="Next picture" data-i18n-aria="card.next">›</button>
     <span id="vInfo"></span>
@@ -993,9 +997,29 @@ body.webcam{cursor:none;display:flex;align-items:center;justify-content:center}
   <p id="phoneUrl" class="mut" style="word-break:break-all;font-size:12px"></p>
   <div class="row" style="margin-top:12px"><button data-i18n="layout.close">Close</button></div>
 </form></dialog>
-<dialog id="layoutDlg"><form method="dialog">
-  <div id="layoutBody"></div>
-  <div class="row" style="margin-top:12px"><button data-i18n="layout.close">Close</button><button type="button" id="layoutReset" data-i18n="layout.reset">Reset</button></div>
+<dialog id="layoutDlg" aria-labelledby="optTitle"><form method="dialog">
+  <h1 id="optTitle" data-i18n="app.options">Options</h1>
+  <h2 data-i18n="options.connect">When connecting</h2>
+  <div class="row">
+    <label><input type="checkbox" id="clkAuto" checked> <span data-i18n="clock.auto">Set the camera clock to this computer's time when connecting (USB only)</span></label>
+    <span id="clkInfo" class="mut"></span>
+  </div>
+  <h2 data-i18n="options.photos">Saved photos</h2>
+  <div class="row">
+    <label><input type="checkbox" id="gpsTag"> <span data-i18n="gps.tag">Write my GPS position into saved photos</span></label>
+    <span id="gpsInfo" class="mut"></span>
+  </div>
+  <div class="mut hint" data-i18n="gps.hint">Uses this device's location. Only the copies on the computer get it (JPG inside, ORF as .xmp next to it); the camera is not changed.</div>
+  <h2 data-i18n="lv.title">Live view</h2>
+  <div class="row"><label data-feat="rotate"><input type="checkbox" id="rotOn" checked> <span data-i18n="lv.rot">Rotate portrait</span></label></div>
+  <div class="mut hint" data-feat="rotate" data-i18n="lv.rotHint">Turn the live view when the camera is held in portrait</div>
+  <div class="row"><label data-feat="focus_tone"><input type="checkbox" id="focusTone"> <span data-i18n="lv.focusTone">Focus tone</span></label></div>
+  <div class="mut hint" data-feat="focus_tone" data-i18n="lv.focusToneHint">App tone after a tap focus; the camera beep stays as set in the menu</div>
+  <details id="layoutDet"><summary data-i18n="app.layout">Customize layout</summary>
+    <div id="layoutBody"></div>
+    <button type="button" id="layoutReset" data-i18n="layout.reset">Reset</button>
+  </details>
+  <div class="row" style="margin-top:12px"><button data-i18n="layout.close">Close</button></div>
 </form></dialog>
 <script>
 const $=s=>document.querySelector(s);
@@ -1062,11 +1086,13 @@ const I18N={en:{
   "card.eraseDone1": "1 picture erased",
   "card.eraseFail": "{n} pictures could not be erased (protected?)",
   "card.eraseFail1": "1 picture could not be erased (protected?)",
-  "card.saveSelDone": "{n} shots saved on the computer",
+  "card.month": "Month",
+  "card.saveSelDone": "{n} shots saved on the computer", "card.saveSelDone1": "1 shot saved on the computer",
   "info.image": "Info off",
   "info.simple": "Info minimal",
   "info.overall": "Info on",
   "info.title": "Picture information (INFO button on the camera)",
+  "view.title": "Picture",
   "view.fit": "Fit",
   "view.full": "100 %",
   "exif.mode": "Shooting mode",
@@ -1108,6 +1134,9 @@ const I18N={en:{
   "start.usb": "USB connection",
   "start.wifi": "Wi-Fi connection",
   "start.searching": "searching …",
+  "start.helpUsb": "USB: connect the cable, switch the camera on and choose the third entry (computer + camera icon) in its USB menu. On a Mac, quit the Photos app first.",
+  "start.helpWifi": "Wi-Fi: on the camera choose Playback Menu, Connection to Smartphone, then join the network it shows on this computer.",
+  "start.helpWait": "This page keeps looking and shows the camera as soon as it answers.",
   "start.connect": "Connect",
   "start.found": "Found: {name}",
   "start.foundCamera": "Camera found",
@@ -1126,13 +1155,15 @@ const I18N={en:{
   "app.poweroffConfirm": "The camera will be turned off and the Wi-Fi connection will end. You have to switch the camera on again at the camera to reconnect.",
   "app.tapAgain": "Click again within 4 s to confirm.",
   "app.layout": "Customize layout",
+  "app.options": "Options", "app.quitShort": "Quit", "app.quitAgain": "Click again to quit",
+  "options.connect": "When connecting", "options.photos": "Saved photos",
   "app.reset": "Reset camera",
   "app.resetTitle": "If the camera is stuck in shutter mode",
   "app.write": "Write enabled",
   "app.readOnly": "Read only",
   "lv.start": "Start live view",
   "lv.stop": "Stop live view",
-  "lv.size": "Size", "lv.autoSize": "Auto",
+  "lv.title": "Live view", "lv.size": "Size", "lv.autoSize": "Auto",
   "lv.auto": "Auto · {size}", "lv.autoFocus": "Auto · {size} · sharp on focus", "lv.sizeFocus": "{size} · sharp on focus",
   "lv.autoReduced": "Live view adjusted to {size} for a smoother signal",
   "lv.second": "Second monitor",
@@ -1228,8 +1259,8 @@ const I18N={en:{
   "lv.zoomUsbGroup": "Zoom (camera Zoom AF)", "lv.loupeLabel": "Zoom AF ×{n}", "lv.loupeMove": "Move the zoom frame", "lv.zoomMap": "Zoom overview: click or drag to move the zoom frame",
   "lv.pzGroup": "Electric Zoom (power zoom lens)",
   "lv.pzTitle": "Electric Zoom for power zoom lenses (Wi-Fi only, e.g. M.Zuiko EZ). Hold W − / T + to zoom, release to stop; W| / |T drives to the wide or tele end. Needs a power zoom lens; with other zoom lenses nothing may happen.",
-  "lv.pzWide": "Zoom out (wide, hold)", "lv.pzTele": "Zoom in (tele, hold)",
-  "lv.pzWideTerm": "Zoom to wide end", "lv.pzTeleTerm": "Zoom to tele end",
+  "lv.pzWide": "Zoom out (wide, hold)", "lv.pzWideAria": "W −: Zoom out (wide, hold)", "lv.pzTele": "Zoom in (tele, hold)", "lv.pzTeleAria": "T +: Zoom in (tele, hold)",
+  "lv.pzWideTerm": "Zoom to wide end", "lv.pzWideTermAria": "W|: Zoom to wide end", "lv.pzTeleTerm": "Zoom to tele end", "lv.pzTeleTermAria": "|T: Zoom to tele end",
   "msg.pzRefused": "The camera refused Electric Zoom",
   "msg.pzStuck": "Electric Zoom could not be stopped: the lens may still be moving",
   "lv.left": "Left", "lv.up": "Up", "lv.down": "Down", "lv.right": "Right",
@@ -1245,7 +1276,7 @@ const I18N={en:{
   "msg.cardIndex": "Reading the card in the background: {read} of {total} files. Live view and shooting work meanwhile.",
   "msg.cardIndexStop": "Stop reading the card",
   "msg.cardIndexStopped": "Card reading stopped: the card list loads when you open it, the rest is read at the next connect",
-  "msg.lvRunning": "Live view running",
+  "msg.lvRunning": "Live view running", "msg.lvStale": "No new picture from the camera. The live view shows the last one.", "msg.jobDone": "{name} finished: {done}/{total}",
   "msg.lvStopped": "Live view stopped",
   "msg.settingsNeedRec": "Settings can only be read in shooting mode: start live view",
   "msg.focusing": "Focusing …",
@@ -1255,7 +1286,7 @@ const I18N={en:{
   "msg.halfHeld": "Release Press halfway first: while it is held the camera takes no AF target over Wi-Fi",
   "msg.overlaySet": "Overlay set",
   "msg.shooting": "Taking picture …",
-  "msg.taken": "Picture taken",
+  "msg.taken": "Picture taken", "msg.notTaken": "No picture taken",
   "msg.savedNoCard": "Saved to the computer (no card): {n}",
   "msg.shutter": "Shutter button",
   "msg.reset": "Reset done",
@@ -1277,7 +1308,7 @@ const I18N={en:{
   "panel.shutter": "Shutter button",
   "shutter.take": "Take picture",
   "last.title": "Last shot, click to open",
-  "timer.label": "Self-timer",
+  "timer.label": "Self-timer (app)",
   "timer.off": "Off",
   "timer.s2": "2 s",
   "timer.s12": "12 s",
@@ -1293,7 +1324,7 @@ const I18N={en:{
   "mf.title": "Focus ring (MF)",
   "mf.near3": "Near 3", "mf.near2": "Near 2", "mf.near1": "Near 1",
   "mf.far1": "Far 1", "mf.far2": "Far 2", "mf.far3": "Far 3",
-  "af.pos": "Row {r}, column {c}",
+  "af.pos": "Row {r}, column {c}", "af.keys": "AF target: arrow keys move it, Enter focuses", "af.keysStar": "Star: arrow keys move the mark, Enter measures there",
   "panel.scp": "LV super control panel",
   "scp.reload": "reload",
   "status.card": "Card: {v} GB free",
@@ -1386,7 +1417,7 @@ const I18N={en:{
   "prog.timelapse": "Time lapse shooting",
   "prog.frame": "Frame",
   "prog.interval": "Interval Time",
-  "prog.start": "Start",
+  "prog.start": "Start", "prog.startIv": "Start time lapse shooting", "prog.startBr": "Start AE BKT",
   "prog.stop": "Stop",
   "prog.prepare": "Prepare",
   "prog.frames": "Frames",
@@ -1431,9 +1462,8 @@ const I18N={en:{
   "card.shareNone": "No shots selected for Share Order.",
   "pano.title": "Panorama",
   "pg.start": "Panorama", "pg.startTitle": "Shows the edge of the last picture over the live view, so the next one lines up",
-  "pg.dir": "Pan direction", "pg.right": "Pan to the right", "pg.left": "Pan to the left", "pg.up": "Pan upwards", "pg.down": "Pan downwards",
   "pg.turn": "Turn left or right ↔",
-  "pg.unsure": "Direction not clear. Choose it below.",
+  "pg.unsure": "Direction not clear. Turn back to the last picture, then slowly one way",
   "pg.wrong": "Wrong way, turn forward {arrow}",
   "pg.undo": "Leave out last", "pg.finish": "Finish and join", "pg.cancel": "Cancel", "pg.again": "Try again",
   "pg.still": "The panorama needs a photo mode.",
@@ -1502,7 +1532,7 @@ const I18N={en:{
   "hsl.after": "After",
   "hsl.compare": "Before and after comparison, drag or use the arrow keys",
   "hsl.close": "Close",
-  "hsl.auto": "Also save an HSL copy (PEN-F colors)",
+  "hsl.auto": "Also save an HSL copy (PEN-F colors)", "hsl.autoPreset": "Look for the HSL copy",
   "hsl.autoHint": "HSL is the color profile of the PEN-F camera. It makes a copy of your photo with other colors. Your original stays as it is. The copy is saved as ..._hsl.jpg in the folder out/hsl.",
   "hsl.notLocal": "Save the picture to the computer first",
   "hsl.custom": "Custom",
@@ -1596,6 +1626,7 @@ const I18N={en:{
   "ai.lanczos": "Lanczos",
   "ai.denoiseShort": "Denoise",
   "ai.applyShort": "Apply",
+  "layout.up": "Move {name} up", "layout.down": "Move {name} down",
   "layout.panels": "Panels",
   "layout.settings": "Settings",
   "layout.close": "Close",
@@ -1627,18 +1658,20 @@ async function api(path,body){
   if(r.status===409&&connected&&!view){connected=false;location.reload()}
   if(!r.ok){const e=j.error||txt; throw new Error(tr('srv.'+e,null,e))} return j;
 }
+const press=(b,on)=>{b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')}; // the chosen button of a group, also for screen readers
 function msg(t,err){const m=$('#msg');m.textContent=t;m.className=err?'warn':'mut'}
 /* Second click confirms (no browser dialog: embedded browsers may suppress confirm()) */
-function armed(btn,text,show){
-  if(btn.classList.contains('armed')){btn.classList.remove('armed');clearTimeout(btn._arm);return true}
-  btn.classList.add('armed'); show(text+' '+tr('app.tapAgain'));
-  btn._arm=setTimeout(()=>{btn.classList.remove('armed');show('')},4000);
+function armed(btn,text,show,again){ // again: label of the button while it waits for the second click
+  const label=btn._label;
+  if(btn.classList.contains('armed')){btn.classList.remove('armed');clearTimeout(btn._arm);if(label)btn.textContent=label;return true}
+  btn.classList.add('armed'); if(again){btn._label=btn.textContent;btn.textContent=again} show(text+' '+tr('app.tapAgain'));
+  btn._arm=setTimeout(()=>{btn.classList.remove('armed');if(again)btn.textContent=btn._label;show('')},4000);
   return false;
 }
 let actErr=null; // message of the last failed act(), e.g. to show "No focus" after Take picture
-async function act(label,path,body){
+async function act(label,path,body,failed){ // failed: what to say instead of the label when it did not work
   actErr=null;
-  try{const j=await api(path,body);msg(label+' ✓');await tick();return j}catch(e){actErr=e.message;msg(label+': '+e.message,true)}
+  try{const j=await api(path,body);msg(label+' ✓');await tick();return j}catch(e){actErr=e.message;msg((failed||label)+': '+e.message,true)}
 }
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 
@@ -1700,8 +1733,8 @@ const autoLvEnabled=()=>(MOBILE_LIVE.matches||$('#lvAuto').checked)&&wzSizingEna
 const lvSizeText=size=>size.replace(/^0+/,'').replace('x0','×');
 function autoLvLabel(size){
   const el=$('#autoLvStatus'), on=autoLvEnabled(), sizing=wzSizingEnabled();
-  el.hidden=!(on||(sizing&&wzFocusOnly)); // an explicit size shows the chip only in the "sharp on focus" fallback
-  document.body.classList.toggle('autoLv',on); // Auto on: the chip shows the size, the Size select hides (untick Auto to get it back)
+  el.hidden=!((on&&MOBILE_LIVE.matches)||(sizing&&wzFocusOnly)); // on the computer the Size select shows the size; the chip only adds the "sharp on focus" fallback
+  document.body.classList.toggle('autoLv',on); // the Size select stays where it is and shows the size in use
   document.body.classList.toggle('autoPhone',on&&MOBILE_LIVE.matches); // the phone has no choice: the Auto box hides too
   if(sizing&&size) $('#lvqty').value=size; // the select shows the size in use, not an old pick
   if(size) el.textContent=tr(wzFocusOnly?(on?'lv.autoFocus':'lv.sizeFocus'):'lv.auto',{size:lvSizeText(size)}); // wzFocusOnly: sharp only on focus while zoomed (REQ-F55)
@@ -1825,6 +1858,7 @@ function flashChanged(old){ // settings another client changed look tapped for 1
     markRemote(k,1500);
   }
 }
+let lvLost=false, jobRan=false; // said once, when it changes
 async function tick(){
   if(view||!connected||quitting) return;
   const liOld=JSON.stringify(st&&st.lvinfo);
@@ -1857,17 +1891,22 @@ async function tick(){
   $('#lvSize').className=off||stale?'warn':'mut';
   const j=st.job;
   $('#jobInfo').textContent=j.name?tr('prog.job',{name:j.name,done:j.done,total:j.total})+(j.running?tr('prog.running'):'')+(j.error?tr('prog.error',{e:j.error}):''):'';
+  if(jobRan&&!j.running&&j.name) msg(j.error?j.name+': '+j.error:tr('msg.jobDone',{name:j.name,done:j.done,total:j.total}),!!j.error);
+  jobRan=!!j.running;
   $('#jobRow').hidden=!j.name; $('#jobStop').hidden=!j.running;
   $('#takeInfo').textContent=st.take!=null?clock(st.take):'';
   const rec=st.movie!=null;
   applyTransferView(st);  // sets trNoCard, used right below
   $('#movStart').hidden=rec||trNoCard; $('#movStop').hidden=!rec; // a movie needs a card (USB without one: hidden)
+  movMainShow();
   $('#movTime').textContent=rec?tr('movie.time',{t:clock(st.movie)}):'';
   $('#trErr').textContent=st.transfer_error||(st.hsl_auto&&st.hsl_auto.error)||'';
   if(st.hsl_auto) hslSyncAuto(st.hsl_auto);
   $('#recChip').hidden=!rec; $('#viewport').classList.toggle('rec',rec);
   if(rec) $('#recText').textContent=tr('movie.rec',{t:clock(st.movie)});
   const dc=$('#dropChip'); dc.hidden=!stale&&!gone; if(stale||gone) dc.textContent=gone||tr('lv.noSignal',{s:Math.round(st.lv_age)});
+  const lost=!!gone||!!stale; $('#viewport').classList.toggle('stale',lost);
+  if(lost!==lvLost){lvLost=lost; if(lost) msg(gone||tr('msg.lvStale'),true); else if($('#msg').className==='warn'&&st.live) msg(tr('msg.lvRunning'))}
   $('#lvTools').hidden=!st.live;
   // Zoom AF is not offered while the camera is busy (the server refuses it then, like other commands)
   const starRun=!!(st.star_af&&st.star_af.running);
@@ -2113,7 +2152,7 @@ function renderModeBox(p){
   const seg=document.createElement('div'); seg.className='seg'; seg.setAttribute('role','group'); seg.setAttribute('aria-label',tr('prop.takemode'));
   for(const o of v.enum){
     const b=document.createElement('button'); b.type='button'; b.textContent=MODE_SHORT[o]||valName('takemode',o); b.title=valName('takemode',o);
-    b.classList.toggle('on',o===v.value); b.disabled=!canWrite; b.dataset.mode=o;
+    press(b,o===v.value); b.disabled=!canWrite; b.dataset.mode=o;
     b.onclick=()=>api('/api/set',{prop:'takemode',value:o}).then(()=>{v.value=o;msg(tr('prop.takemode')+': '+valName('takemode',o));renderProps();setTimeout(props,800)})
       .catch(e=>msg(tr('prop.takemode')+': '+e.message,true));
     seg.append(b);
@@ -2255,6 +2294,13 @@ function renderProps(){
   reRemote();
   applyContext();
 }
+// Movie mode: Start/Stop recording takes the place of the bright shutter button; it presses the button of the Movie panel
+function movMainShow(){
+  const b=$('#movMain'), rec=st.movie!=null, off=!isMovie()||$('#movStart').hidden&&$('#movStop').hidden;
+  b.hidden=off; $('#shutterBox').classList.toggle('movie',!off);
+  const t=tr(rec?'movie.stop':'movie.start'); if(b.textContent!==t) b.textContent=t;
+}
+$('#movMain').onclick=()=>$(st.movie!=null?'#movStop':'#movStart').click();
 /* Show and hide shooting options depending on the mode (manual p.41, 85) */
 function applyContext(){
   const m=lastProps&&lastProps.takemode.value, sp=lastProps&&lastProps.shutspeedvalue.value;
@@ -2285,6 +2331,7 @@ function applyContext(){
   const hideAf=fm==='1'||isStarActive();
   $('#afModes').hidden=hideAf||!features.has('af_modes');
   $('#afShowRow').hidden=hideAf;
+  movMainShow();
   renderLongSeg(m,sp);
   const sec=$('[data-id=prog]');
   sec.style.display=[...sec.querySelectorAll('.row')].some(r=>!r.hidden)?'':'none';
@@ -2388,7 +2435,7 @@ function renderStrip12(){
     const im=new Image(); im.loading='lazy'; im.alt=s.name; im.src=thumbUrl(s.preview);
     // click or Enter opens the single-frame view, like a tile in Index display
     im.tabIndex=0; im.setAttribute('role','button'); im.title=tr('card.open');
-    im.onclick=()=>{im.blur();openViewer(cardShots,i)}; // no focus left behind the viewer
+    im.onclick=()=>openViewer(cardShots,i);
     im.onkeydown=e=>{if(!$('#viewer').hidden)return; if(e.key==='Enter'||e.key===' '){e.preventDefault();im.click()}};
     const get=document.createElement('button'); get.textContent=tr('card.save');
     get.onclick=()=>downloadShot(s,msg).catch(e=>msg(e.message,true));
@@ -2513,6 +2560,7 @@ function makeTile(file){
   const im=new Image(); im.alt=''; t.append(im);
   // show an already loaded thumbnail at once (e.g. after switching 25 -> 4)
   const known=thumbs.get(thumbUrl(file)); if(known) im.src=known;
+  t.tabIndex=0; t.setAttribute('role','button'); t.onkeydown=keyClick;
   io.observe(t); ioTiles.set(t,1);
   const c=exifCache.get(file.path); if(c&&gv.exif) setExifLine(t,c);
   return t;
@@ -2522,10 +2570,10 @@ function renderGal(){
   if(!cardShots) return;
   resetTiles();
   const body=$('#galBody'); body.innerHTML=''; body.scrollTop=0;
-  document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===gv.mode));
+  document.querySelectorAll('[data-v]').forEach(b=>press(b,b.dataset.v===gv.mode));
   if(gv.mode==='cal'&&selMode){selMode=false;selSet.clear()}
   $('#galOv').classList.toggle('cal',gv.mode==='cal'); // Calendar display: no size, shooting data, select or Share Order buttons
-  document.querySelectorAll('[data-sz]').forEach(b=>b.classList.toggle('on',+b.dataset.sz===gv.n));
+  document.querySelectorAll('[data-sz]').forEach(b=>press(b,+b.dataset.sz===gv.n));
   $('#galExif').checked=gv.exif;
   $('#galSelect').classList.toggle('on',selMode); $('#galSelect').textContent=tr(selMode?'card.selectDone':'card.select');
   $('#galSaveSel').hidden=!selMode; $('#galSaveSel').textContent=tr('card.saveSel',{n:selSet.size}); $('#galSaveSel').disabled=!selSet.size;
@@ -2533,7 +2581,7 @@ function renderGal(){
   const chip=$('#galChip'); chip.hidden=!(gv.day&&gv.mode==='index');
   if(gv.mode==='cal') shareSet=null;
   const sh=features.has('share_order');
-  $('#galShare').classList.toggle('on',!!shareSet);
+  press($('#galShare'),!!shareSet);
   $('#galShareSave').hidden=$('#galShareReset').hidden=!(sh&&shareSet);
   $('#galShareReset').disabled=!canWrite;
   if(gv.mode==='cal'){$('#galCount').textContent=tr('card.shots',{n:cardShots.length});renderCal(body);return}
@@ -2556,11 +2604,11 @@ function renderGal(){
       body.append(h,grid);
     }
     const t=makeTile(s.preview);
-    t.classList.toggle('sel',selSet.has(s.preview.path));
+    t.classList.toggle('sel',selSet.has(s.preview.path)); if(selMode) t.setAttribute('aria-pressed',selSet.has(s.preview.path));
     const bd=document.createElement('div'); bd.className='bd'; bd.textContent=s.types; t.append(bd);
     if(gv.n<=25){const c=document.createElement('div');c.className='cap';c.textContent=`${s.name} · ${tr('date.short',{mon:MONTHS[s.dt.m-1].slice(0,3),d:s.dt.d,time:pad(s.dt.h)+':'+pad(s.dt.mi)})}`;t.append(c)}
     t.onclick=()=>{
-      if(selMode){const k=s.preview.path;selSet.has(k)?selSet.delete(k):selSet.add(k);t.classList.toggle('sel',selSet.has(k));
+      if(selMode){const k=s.preview.path;selSet.has(k)?selSet.delete(k):selSet.add(k);t.classList.toggle('sel',selSet.has(k));t.setAttribute('aria-pressed',selSet.has(k));
         $('#galSaveSel').textContent=tr('card.saveSel',{n:selSet.size});$('#galSaveSel').disabled=!selSet.size;setErase();return}
       openViewer(list,i);
     };
@@ -2606,7 +2654,7 @@ $('#galSaveSel').onclick=async()=>{
   try{
     for(const s of l){$('#galCount').textContent=tr('card.shareSaving',{i:++i,n:l.length});await downloadShot(s,()=>{})}
     selSet.clear(); selMode=false; renderGal();
-    $('#galCount').textContent=tr('card.saveSelDone',{n:l.length});
+    $('#galCount').textContent=tr(l.length===1?'card.saveSelDone1':'card.saveSelDone',{n:l.length});
   }catch(e){$('#galCount').textContent=e.message}
 };
 // Erase (USB only, E-M1 manual p.33; both RAW and JPEG go for selected pictures, p.72): confirm with the count, then delete JPG and ORF of each selected picture
@@ -2649,7 +2697,7 @@ function renderCal(body){
   const go=(t,to,label)=>{const b=document.createElement('button');b.textContent=t;b.setAttribute('aria-label',label);b.disabled=to<0||to>=months.length;b.onclick=()=>{gv.month=months[to];renderGal()};return b};
   const sel=document.createElement('select');
   for(const k of months){const [a,b]=k.split('-').map(Number);sel.add(new Option(tr('date.month',{month:MONTHS[b-1],y:a}),k))}
-  sel.value=gv.month; sel.onchange=()=>{gv.month=sel.value;renderGal()};
+  sel.setAttribute('aria-label',tr('card.month')); sel.value=gv.month; sel.onchange=()=>{gv.month=sel.value;renderGal()};
   nav.append(go('‹',i+1,tr('card.prevMonth')),sel,go('›',i-1,tr('card.nextMonth')));
   const head=document.createElement('div'); head.className='calhead';
   for(const d of tr('weekdays').split(',')){const e=document.createElement('div');e.textContent=d;head.append(e)}
@@ -2665,7 +2713,7 @@ function renderCal(body){
     c.className='ct';c.title=full;
     if(MOBILE_LIVE.matches){c.textContent=String(shots.length);const sr=document.createElement('span');sr.className='sr-only';sr.textContent=' '+full;c.append(sr)} // phone: only the number shows
     else c.textContent=full;
-    t.append(n,c);
+    t.append(n,c); t.setAttribute('aria-label',`${d} ${full}, ${dayLabel(key)}`);
     t.onclick=()=>{gv.day=key;gv.mode='index';saveGal();renderGal()};
     grid.append(t);
   }
@@ -2702,8 +2750,15 @@ function panoShow(p){
 function panoPoll(){api('/api/panorama').then(panoShow).catch(e=>{panoNote(e.message,true);panoT=setTimeout(panoPoll,3000)})}
 async function panoScan(){try{panoShow((await api('/api/panorama',{scan:true})).panorama)}catch(e){panoNote(e.message,true)}}
 $('#panoAuto').onchange=async()=>{try{await api('/api/panorama',{auto:$('#panoAuto').checked});await panoScan()}catch(e){panoNote(e.message,true)}};
+/* Playback and the picture view cover the page: what lies behind takes no key (Space would press Take picture), and the focus returns on closing */
+const overBack={};
+function overlayOpen(id){const o=$(id); if(o.hidden) overBack[id]=document.activeElement; o.hidden=false; overlayInert(); o.focus({preventScroll:true})}
+function overlayClose(id,fallback){const o=$(id), was=!o.hidden, b=overBack[id]; o.hidden=true; overlayInert(); if(!was) return;
+  const to=b&&b!==document.body&&b.isConnected&&!b.closest('[inert]')&&b.checkVisibility()?b:!$('#galOv').hidden?$('#galOv'):$(fallback); to.focus({preventScroll:true})}
+function overlayInert(){const v=!$('#viewer').hidden, g=!$('#galOv').hidden; $('#app').inert=v||g; $('#galOv').inert=v}
+const keyClick=e=>{if((e.key==='Enter'||e.key===' ')&&e.target===e.currentTarget){e.preventDefault();e.currentTarget.click()}}; // a picture that works like a button
 async function openGal(){
-  $('#galOv').hidden=false;
+  overlayOpen('#galOv');
   // Wi-Fi: medium previews only exist in mode "play"; the live view pauses meanwhile
   if(canWrite&&!isUsb&&!st.play){try{await api('/api/playback',{action:'enter'});await tick()}catch(e){msg(e.message,true)}}
   if(!cardLive){ // show the saved list at once, then the camera's
@@ -2712,7 +2767,7 @@ async function openGal(){
   }
   renderGal(); panoScan();
 }
-function closeGal(){selMode=false;selSet.clear();ioTiles.clear();$('#galOv').hidden=true;if(io)io.disconnect();want.clear();better.clear();
+function closeGal(){selMode=false;selSet.clear();ioTiles.clear();overlayClose('#galOv','#hdrPlay');if(io)io.disconnect();want.clear();better.clear();
   if(st.play&&!leavingPlay){leavingPlay=true;api('/api/playback',{action:'leave'}).then(()=>{tick();props()}).catch(e=>msg(e.message,true)).finally(()=>leavingPlay=false)}}
 $('#galOpen').onclick=openGal;
 $('#hdrPlay').onclick=openGal;
@@ -3067,8 +3122,8 @@ function vCentre(e){const b=$('#vImgBox').getBoundingClientRect();return {x:e.cl
     if(side) return;
     const c=vCentre(e);vZoomTo(vZoom.s*Math.exp(-e.deltaY/300),c.x,c.y)},{passive:false});
 })();
-function openViewer(list,i){vList=list;vIdx=i;$('#viewer').hidden=false;$('#vImgBox').classList.remove('full');$('#vFit').textContent=tr('view.fit');showShot()}
-function closeViewer(){hslClose();aiClose();vZoomReset();vToken++;$('#viewer').hidden=true;$('#vImg').removeAttribute('src');pump()}
+function openViewer(list,i){vList=list;vIdx=i;overlayOpen('#viewer');$('#vImgBox').classList.remove('full');$('#vFit').textContent=tr('view.fit');showShot()}
+function closeViewer(){hslClose();aiClose();vZoomReset();vToken++;overlayClose('#viewer','#shoot');$('#vImg').removeAttribute('src');pump()}
 function stepViewer(d){const n=vIdx+d;if(n>=0&&n<vList.length){vIdx=n;showShot()}}
 /* Swipe: slide the picture out to the side, show the next one and let it slide in from the other side */
 let vSliding=false;
@@ -3983,7 +4038,7 @@ function applyZoom(anim){
   px=Math.min(0,Math.max(r.width*(1-z),px)); py=Math.min(0,Math.max(r.height*(1-z),py));
   layer.style.transition=anim&&!calm.matches?'transform 120ms ease-out':'none'; // only a button or map click glides, never a gesture
   layer.style.transform=`translate(${px}px,${py}px) scale(${z})`;
-  document.querySelectorAll('[data-z]').forEach(b=>b.classList.toggle('on',Math.abs(+b.dataset.z-z)<.02));
+  document.querySelectorAll('[data-z]').forEach(b=>press(b,Math.abs(+b.dataset.z-z)<.02));
   if(!usbZoom){wzUi(); wzSizeSoon()}
 }
 // The view as the shared zoom maths know it (scale, centre as fractions of the picture), and back
@@ -4625,21 +4680,47 @@ function focusField(a){
 }
 function showAf(){
   if(!af) return;
-  document.querySelectorAll('[data-af]').forEach(b=>b.classList.toggle('on',+b.dataset.af===af.mode));
+  document.querySelectorAll('[data-af]').forEach(b=>press(b,+b.dataset.af===af.mode));
   const [r0,c0]=fieldRC(af.field),r=r0+1,c=c0+1;
   const pos=tr('af.pos',{r,c});
-  $('#afInfo').textContent=!af.modes?pos:af.mode===33024?AF_NAMES[af.mode]:`${AF_NAMES[af.mode]} · ${pos}`;
+  if(!afKey) $('#afInfo').textContent=!af.modes?pos:af.mode===33024?AF_NAMES[af.mode]:`${AF_NAMES[af.mode]} · ${pos}`;
   drawAf();
 }
+function starPick(x,y){
+  starPt={x:Math.max(.05,Math.min(.95,x)),y:Math.max(.05,Math.min(.95,y))};
+  starBestHfr=null; $('#starBest').textContent=''; starAidReset(); aidTick();
+  // Over USB with write enabled and MF/S-AF+MF: tapping a star immediately runs Auto Star AF on it (user 2026-11-23)
+  if(canWrite&&features.has('mf_drive')&&isStarMfReady()&&!(st&&st.star_af&&st.star_af.running)&&!zBlock) runStarAuto();
+}
+/* The same by keyboard: the picture is one Tab stop, arrows move a mark, Enter or Space focuses there like a tap */
+let afKey=null; // {field} or, with Star AF, {x,y}: chosen with the arrows, not sent yet
+const afKeyReady=()=>!!st.live&&!isStarLocked()&&(isStarActive()||!!af&&canWrite&&curFm()!=='1');
+$('#afGrid').onkeydown=e=>{
+  const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key], go=e.key==='Enter'||e.key===' ', star=isStarActive();
+  if(e.key==='Escape'&&afKey){afKey=null; showAf(); return}
+  if(!way&&!go||e.ctrlKey||e.metaKey||e.altKey) return;
+  e.preventDefault(); if(!afKeyReady()) return;
+  if(go){
+    if(e.repeat) return;
+    const k=afKey; afKey=null;
+    if(star){const p=k||starPt||{x:.5,y:.5}; starPick(p.x,p.y); drawAf()}
+    else setAf(af.mode===33024?{focus:true}:{field:k&&k.field||af.field});
+    return;
+  }
+  const t=-lvRot*Math.PI/180, dx=Math.round(way[0]*Math.cos(t)-way[1]*Math.sin(t)), dy=Math.round(way[0]*Math.sin(t)+way[1]*Math.cos(t)); // portrait: screen -> picture
+  const lim=(v,a,b)=>Math.max(a,Math.min(b,v));
+  if(star){const p=afKey&&afKey.x!=null?afKey:starPt||{x:.5,y:.5}, step=e.shiftKey?.1:.02; afKey={x:lim(p.x+dx*step,.05,.95),y:lim(p.y+dy*step,.05,.95)}; drawAf(); return}
+  if(af.mode===33024) return; // All Targets: the camera chooses, Enter focuses
+  const [r,c]=fieldRC(afKey&&afKey.field||af.field), nr=lim(r+dy,0,8), nc=lim(c+dx,0,8);
+  afKey={field:nr*9+nc+1}; $('#afInfo').textContent=tr('af.pos',{r:nr+1,c:nc+1}); drawAf();
+};
+$('#afGrid').onblur=()=>{if(afKey){afKey=null; showAf(); drawAf()}};
 function pickField(e){
   if(isStarLocked()) return;
   if(isStarActive()){
     const b=lvRect(layer.getBoundingClientRect());
     if(b.width>0&&b.height>0){
-      starPt={x:Math.max(.05,Math.min(.95,(e.clientX-b.left)/b.width)),y:Math.max(.05,Math.min(.95,(e.clientY-b.top)/b.height))};
-      starBestHfr=null; $('#starBest').textContent=''; starAidReset(); aidTick();
-      // Over USB with write enabled and MF/S-AF+MF: tapping a star immediately runs Auto Star AF on it (user 2026-11-23)
-      if(canWrite&&features.has('mf_drive')&&isStarMfReady()&&!(st&&st.star_af&&st.star_af.running)&&!zBlock) runStarAuto();
+      starPick((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height);
     }
     return;
   }
@@ -4668,11 +4749,16 @@ function drawAf(){
   const c=$('#afGrid'),b=lvRect(vp.getBoundingClientRect()),d=devicePixelRatio||1;
   if(c.width!==Math.round(b.width*d)||c.height!==Math.round(b.height*d)){c.width=Math.round(b.width*d);c.height=Math.round(b.height*d)}
   const g=c.getContext('2d'); g.clearRect(0,0,c.width,c.height);
+  const ready=afKeyReady(), key=ready?afKey:null; if(c.tabIndex!==(ready?0:-1)&&(ready||document.activeElement!==c)) c.tabIndex=ready?0:-1;
+  const name=tr(isStarActive()?'af.keysStar':'af.keys'); if(c.getAttribute('aria-label')!==name) c.setAttribute('aria-label',name);
+  if(key&&key.x!=null&&isStarActive()){const x=key.x*c.width,y=key.y*c.height,s=16*d; g.strokeStyle=uiCol('#F5B841'); g.lineWidth=3*d; g.strokeRect(x-s,y-s,2*s,2*s)}
   if(isStarActive()||curFm()==='1') return; // no grid and no AF box while Star AF is on and in MF (user 2026-11-23)
   // without the grid ("Show AF targets" off) only the chosen frame shows for a moment after a tap (REQ-F41)
   const grid=$('#afShow').checked, tapOnly=!grid&&Date.now()<afTapShow;
-  if(!af||!st.live||(!grid&&!tapOnly)) return;
+  if(!af||!st.live||(!grid&&!tapOnly&&!key)) return;
   const a=af.area,X=a.x0/a.w*c.width,Y=a.y0/a.h*c.height,W=(a.x1-a.x0)/a.w*c.width,H=(a.y1-a.y0)/a.h*c.height,cw=W/9,ch=H/9;
+  if(key&&key.field){const [r,k]=fieldRC(key.field); g.strokeStyle=uiCol('#F5B841'); g.lineWidth=4*d; g.strokeRect(X+k*cw,Y+r*ch,cw,ch)}
+  if(!grid&&!tapOnly) return;
   const [row,col]=fieldRC(af.field);
   if(tapOnly){
     // green in focus, red without focus, white while focusing
@@ -5074,6 +5160,15 @@ setInterval(aidTick,250); // 4 frames/s are enough and keep the CPU low
 setInterval(()=>{if(features.has('level')&&st&&st.live&&$('#lvlOn').checked)pollLevel()},150);
 function lvRedraw(){zMeasure();drawGrid();usbZoom?zRender():applyZoom();drawAf();drawLevel()}
 new ResizeObserver(lvRedraw).observe(vp);
+/* Header, suggestions and tools can wrap: the live view gets the height that is really left, so Take picture stays on screen */
+function fitView(){
+  const h=e=>e?e.getBoundingClientRect().height:0, root=document.documentElement.style;
+  const rows=['#lvBar','#starRow','#ovlRow'].map(q=>h($(q))).filter(v=>v);
+  root.setProperty('--top',Math.ceil(h($('header')))+'px');
+  root.setProperty('--below',Math.ceil(rows.reduce((a,v)=>a+v+10,0)+32)+'px'); // 32: one status line and its gap; a longer message must not resize the picture
+  root.setProperty('--shut',Math.ceil(h($('[data-id=shutter]')))+'px');
+}
+{const ro=new ResizeObserver(fitView); for(const q of ['header','#lvBar','#starRow','#ovlRow','[data-id=shutter]']) ro.observe($(q))}
 function lvRotate(deg){ // deg: what the camera reports with the frame just shown (REQ-F32)
   lvRotCam=deg; const d=$('#rotOn').checked?deg:0;
   if(d===lvRot) return;
@@ -5107,14 +5202,9 @@ addEventListener('orientationchange',()=>{
 /* Panorama guide: the live frame of the last release stays as a strip on the side where the next picture joins on.
    It comes from the live view itself, so it is there at once and works the same over USB and Wi-Fi. */
 const PG_STRIP=.35, PG_SHOW=.55; // width of the strip (part of the picture), how solid it is
-let pg=null; // {dir: auto = found from the live view, else the arrow chosen when that is not possible; way: pan direction in the stored picture, null = not known yet;
+let pg=null; // {way: pan direction in the stored picture, always found from the live view, null = not known yet;
    // turn: how the camera has moved since the last picture; shots:[{frame, file, skip}], known: JPGs on the card at the start (Wi-Fi)}
 const PG_VEC={right:[1,0],left:[-1,0],up:[0,-1],down:[0,1]};
-// direction on the screen -> direction in the stored picture (the live view may be shown turned, REQ-F32)
-function pgWay(){
-  const [x,y]=PG_VEC[pg.dir], a=-lvRot*Math.PI/180, u=Math.round(x*Math.cos(a)-y*Math.sin(a)), v=Math.round(x*Math.sin(a)+y*Math.cos(a));
-  return Object.keys(PG_VEC).find(k=>PG_VEC[k][0]===u&&PG_VEC[k][1]===v);
-}
 const pgLoupe=()=>vp.classList.contains('loupe');
 const pgFocal=()=>{const f=st&&st.lvinfo&&st.lvinfo.focal; return f?f[2]:null};
 const pgZoomed=()=>{const k=pgKept(), a=k.length&&k[0].focal, b=pgFocal(); return !!(a&&b&&Math.abs(b-a)>a*.02)}; // the pictures only fit at one focal length
@@ -5130,7 +5220,7 @@ const pgSlow=()=>{const s=pgOpen(); return !!s&&performance.now()-s.at>6000};
 function panoGrab(){
   const i=$('#live'); if(!pg) return null;
   const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0);
-  c.way=pgKept().length?pg.way:pg.dir==='auto'?null:pgWay(); c.focal=pgFocal(); return c; // now: the live view may stop during the release and lose its turn
+  c.way=pgKept().length?pg.way:null; c.focal=pgFocal(); return c; // now: the live view may stop during the release and lose its turn
 }
 // a picture without its strip would break the series: say why instead of releasing
 const panoBlock=()=>!pg?null:pg.busy?'pg.wait':pgOpen()?'pg.stay':pgKept().length>=10?'pg.full':!$('#live').naturalWidth?'pg.needLive':pgFix()||(pgKept().length&&!pg.way?(pgUnsure()?'pg.unsure':'pg.turn'):null);
@@ -5153,7 +5243,7 @@ function pgGone(s){
   s.gone=s.skip=true; pg.empty=true;
   const last=pgKept().pop();
   pgReturn(s,last);
-  if(!last){pg.dir='auto'; pg.way=null}
+  if(!last) pg.way=null
   pgDraw(); msg(tr('pg.gone'),true);
 }
 // newest card JPG before the next guide shot (Wi-Fi)
@@ -5225,8 +5315,6 @@ function pgDraw(){
   if(document.body.classList.contains('pano')!==on){document.body.classList.toggle('pano',on); applyContext(); drawAf(); renderStrip(); updateStarAfUi()} // Star AF pauses or comes back
   if(!on){focusChipUpdate();return}
   // only what can be used now
-  show('#panoDir',!pg.busy&&n===1&&(pg.dir!=='auto'||!pg.way&&pgUnsure()));
-  document.querySelectorAll('[data-pd]').forEach(b=>{b.classList.toggle('on',b.dataset.pd===pg.dir); b.setAttribute('aria-pressed',b.dataset.pd===pg.dir)});
   const open=pgOpen(); show('#panoUndo',n&&!pg.busy&&!open); show('#panoJoin',n>1&&!pg.busy&&!open);
   $('#panoJoin').textContent=tr(pg.failed?'pg.again':'pg.finish');
   const wrong=!pg.fix&&pgWrong(), good=!pg.note&&!pg.fix&&!pg.busy&&!open&&!pg.empty&&n<10&&!wrong&&pgFarNow()==='good';
@@ -5334,7 +5422,7 @@ function pgTick(){
   const t=pg.turn, state=()=>[pg.way,t.now,t.bad>=PG_UNSURE,t.far,t.tried,!!t.doubt,pgSlow(),pg.empty].join(), was=state(), cur=pgLook(i,i.naturalWidth,i.naturalHeight);
   if(cur.h!==t.ref.h) return;
   const m=pgFollow(t,cur.d,cur.w,cur.h); pgTurn(t,m);
-  if(pg.dir==='auto'&&(kept.length===1||!pg.way)&&t.now) pg.way=t.now; // may still change until the second picture
+  if((kept.length===1||!pg.way)&&t.now) pg.way=t.now; // may still change until the second picture
   if(pg.way) pgFar(t,m,pg.way);
   pgAuto(t,m,i);
   if(state()!==was) pgDraw();
@@ -5361,7 +5449,7 @@ function pgMove(a,b,w,h){ // a small movement between two looks; 1: more than 4 
   return Math.hypot(x-R+fine(v[k-1],v[k+1]),y-R+fine(v[k-n],v[k+n]))/w;
 }
 setInterval(()=>{try{pgTick()}catch{}},250);
-// the other way round than pgWay: stored picture -> screen, for the words
+// direction in the stored picture -> on the screen (the live view may be shown turned, REQ-F32), for the words
 function pgSide(way){
   const [x,y]=PG_VEC[way], a=lvRot*Math.PI/180, u=Math.round(x*Math.cos(a)-y*Math.sin(a)), v=Math.round(x*Math.sin(a)+y*Math.cos(a));
   return Object.keys(PG_VEC).find(k=>PG_VEC[k][0]===u&&PG_VEC[k][1]===v);
@@ -5384,7 +5472,7 @@ $('#panoGo').onclick=async()=>{
   if(isMovie()){msg(tr('pg.still'),true);return}
   if(pgLoupe()){msg(tr('pg.loupe'),true);return}
   setZoom(1,undefined,undefined,true); // the strip sits at the edge of the picture
-  const mine=pg={dir:'auto',way:null,turn:null,fix:null,note:null,failed:false,empty:false,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
+  const mine=pg={way:null,turn:null,fix:null,note:null,failed:false,empty:false,shots:[],known:new Set(),busy:false}; pgDraw(); $('#shoot').focus({preventScroll:true}); msg(tr('pg.near'));
   if(isUsb){const p=await pgLast(); if(p) mine.known.add(p); return}
   // Wi-Fi reports no file names of a shot: remember what is on the card now (times are too coarse to sort by)
   mine.busy=true; pgDraw(); pgSay(tr('pg.reading'));
@@ -5398,8 +5486,7 @@ async function pgEnd(quiet){const mine=pg; pg=null; pgDraw(); $('#panoGo').focus
   await pgFree(mine);
   if(!quiet) msg(tr('pg.cancelled')); return true}
 addEventListener('beforeunload',e=>{if(pg&&connected&&pg.shots.length) e.preventDefault()}); // the series would be lost
-document.querySelectorAll('[data-pd]').forEach(b=>b.onclick=()=>{pg.dir=b.dataset.pd; pg.note=null; pg.way=pgWay(); pgDraw()});
-$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){const s=k[k.length-1]; s.skip=true;pgReturn(s,k[k.length-2]);pg.note=null;pg.failed=false;if(k.length===1){pg.dir='auto';pg.way=null;pgFree(pg)}pgDraw()}};
+$('#panoUndo').onclick=()=>{const k=pgKept(); if(k.length){const s=k[k.length-1]; s.skip=true;pgReturn(s,k[k.length-2]);pg.note=null;pg.failed=false;if(k.length===1){pg.way=null;pgFree(pg)}pgDraw()}};
 $('#panoEnd').onclick=()=>pgEnd();
 $('#panoJoin').onclick=async()=>{
   const mine=pg; mine.busy=true; mine.note=null; mine.failed=false; pgDraw(); pgSay(tr('pg.find'));
@@ -5467,11 +5554,11 @@ function renderLayout(){
     layout[g]=layout[g]||{off:[]}; layout[g].off=layout[g].off||[];
     items.forEach((e,i)=>{
       const r=document.createElement('div'); r.className='lr';
-      const c=document.createElement('input'); c.type='checkbox'; c.checked=!layout[g].off.includes(e.dataset.id);
+      const c=document.createElement('input'); c.type='checkbox'; c.checked=!layout[g].off.includes(e.dataset.id); c.setAttribute('aria-label',e.dataset.label);
       c.onchange=()=>{layout[g].off=layout[g].off.filter(x=>x!==e.dataset.id);if(!c.checked)layout[g].off.push(e.dataset.id);commit()};
       const n=document.createElement('span'); n.textContent=e.dataset.label;
-      const mv=(t,d)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.disabled=!ids[i+d];
-        b.onclick=()=>{[ids[i],ids[i+d]]=[ids[i+d],ids[i]];layout[g].order=ids;commit()};return b};
+      const mv=(t,d)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.mv=e.dataset.id+d;b.setAttribute('aria-label',tr(d<0?'layout.up':'layout.down',{name:e.dataset.label}));b.disabled=!ids[i+d];
+        b.onclick=()=>{[ids[i],ids[i+d]]=[ids[i+d],ids[i]];layout[g].order=ids;commit();const f=document.querySelector(`[data-mv="${b.dataset.mv}"]`);if(f)(f.disabled?f.parentElement.querySelector('button:not(:disabled)'):f)?.focus()};return b}; // the list is rebuilt: keep the focus on the moved entry
       r.append(c,n,mv('↑',-1),mv('↓',1)); body.append(r);
     });
   }
@@ -5662,6 +5749,7 @@ async function showFast(){ // USB: thumbnail from the camera's own JPEG; showLas
   lastOpen=null; img.onerror=null; img.src=url; img.hidden=false; lastShotFade();
   if(old.startsWith('blob:')) URL.revokeObjectURL(old);
 }
+$('#lastShot').onkeydown=keyClick;
 $('#lastShot').onclick=()=>{
   if(lastOpen) openViewer([lastOpen],0);
   else{ // no card record yet (fast USB thumbnail, or a JPG saved on the computer): single view of the picture itself
@@ -5729,9 +5817,9 @@ const shootNow=async auto=>{ // auto: released by the panorama guide, no self-ti
   shutterBlackout();
   if(st.stage>=1){
     if(!await act(tr('msg.shutter'),'/api/shutter',{stage:2})) return;
-    saved=(await act(tr('msg.taken'),'/api/shutter',{stage:0}))?.saved;
+    saved=(await act(tr('msg.taken'),'/api/shutter',{stage:0},tr('msg.notTaken')))?.saved;
   }else{
-    const j=await act(tr('msg.taken'),'/api/shoot',{});
+    const j=await act(tr('msg.taken'),'/api/shoot',{},tr('msg.notTaken'));
     if(!j){if(/no focus/i.test(actErr||''))showNoFocus();return}
     saved=j.saved;
     if(j.note) msg(tr('msg.stackOne')); // USB: Focus Stacking was on, but the camera took one picture (REQ-F69)
@@ -5744,7 +5832,7 @@ const shootNow=async auto=>{ // auto: released by the panorama guide, no self-ti
 };
 document.querySelectorAll('#timerSeg [data-t]').forEach(b=>b.onclick=()=>{
   $('#timerSel').value=b.dataset.t;
-  document.querySelectorAll('#timerSeg [data-t]').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('#timerSeg [data-t]').forEach(x=>press(x,x===b));
 });
 $('#half').onclick=async()=>{
   const pressing=st.stage<1;
@@ -5893,7 +5981,7 @@ const LAST_KEY='omcap.connection';
 function lastConn(){try{return localStorage.getItem(LAST_KEY)}catch{return null}}
 let selected=null,pollTimer=null,polling=false,connecting=false;
 function markSelected(){
-  document.querySelectorAll('.ctile').forEach(t=>t.classList.toggle('sel',t.dataset.conn===selected));
+  document.querySelectorAll('.ctile').forEach(t=>{t.classList.toggle('sel',t.dataset.conn===selected);t.setAttribute('aria-pressed',t.dataset.conn===selected)});
   $('#startGo').disabled=!selected||connecting;
 }
 async function pollConn(){
@@ -5908,6 +5996,7 @@ async function pollConn(){
       const name=c.names&&c.names[k];
       document.querySelector(`[data-note=${k}]`).textContent=c[k]?(name?tr('start.found',{name}):tr('start.foundCamera')):tr('start.notFound');
     }
+    $('#startHelp').hidden=c.usb||c.wifi;
     const last=lastConn();
     selected=c.usb&&c.wifi?(last==='usb'||last==='wifi'?last:null):c.usb?'usb':c.wifi?'wifi':null;
     markSelected();
@@ -5960,7 +6049,7 @@ function showStopped(){
   $('#start').hidden=true; $('#app').hidden=true; $('#stopped').hidden=false;
 }
 document.querySelectorAll('.quitBtn').forEach(b=>b.onclick=async()=>{
-  if(!armed(b,tr('app.quitConfirm'),t=>{if($('#app').hidden)$('#startMsg').textContent=t;else msg(t,!!t)}))return;
+  if(!armed(b,tr('app.quitConfirm'),t=>{if($('#app').hidden)$('#startMsg').textContent=t;else msg(t,!!t)},tr('app.quitAgain')))return;
   if(pg&&!await pgEnd(true)) return;
   try{await api('/api/quit',{})}
   catch(e){if(e.message!==tr('srv.offline')){msg(e.message||String(e),true);return}} // only "server gone" counts as stopped
@@ -5996,7 +6085,7 @@ async function enterApp(){
     $('#lvAutoLab').hidden=isUsb||!features.has('lvsize'); // Wi-Fi only; the phone has no choice
     statusBase={model:s.model,conn:s.type==='usb'?'USB':'Wi-Fi',rights:canWrite?tr('app.write'):tr('app.readOnly')};
     showStatus();
-    if(!canWrite) document.querySelectorAll('button.w').forEach(b=>{b.disabled=true;b.classList.add('na');b.title=tr('na.readOnly')});
+    if(!canWrite) document.querySelectorAll('button.w,#half,#shoot').forEach(b=>{b.disabled=true;b.classList.add('na');b.title=tr('na.readOnly')});
     usbZoom=features.has('loupe')&&canWrite; // read-only: no camera zoom, the screen zoom stays
     $('#zoomApp').hidden=usbZoom; $('#zoomUsb').hidden=!usbZoom;
     showSaved(); // before props: over USB props waits for the card index (~1 min)

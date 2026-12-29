@@ -5,12 +5,33 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 
 ## Unreleased
 
+Everything in this first block was checked in the browser with a simulated camera over Wi-Fi and USB, not on a camera yet. 🟡
+
+### Added
+- **Keyboard:** choose the AF target with the arrow keys and focus with Enter; with Star AF the arrows move the star mark. Playback, the picture view, selecting and the calendar work by keyboard. The focus goes into Playback and back to where you were.
+- **Start page:** short help for USB and Wi-Fi while no camera is found.
+- **Movie mode:** Start / Stop recording is the main button; Take picture is smaller beside it.
+
 ### Changed
+- **Options** replaces "Customize layout" in the header: camera clock, GPS, Rotate portrait, Focus tone and the layout are there now, also on the phone.
+- **Take picture stays on screen:** the live view takes the height that is really left. At 1280×720 to 1440×900 the button was partly or fully below the window. The header fits into one row from 1280 px on over Wi-Fi.
+- **Live view size (Wi-Fi):** Size stays in its place when Auto is switched, and shows the size in use.
+- **Panorama guide:** the direction is always found by itself. When it is not clear the app asks you to turn back to the last picture; the four arrow buttons are gone. (REQ-F78)
+- **Camera gone:** the old picture is greyed out and the message line no longer says "Live view running".
+- **Screen readers:** messages are read out, chosen buttons say so, every field has a name.
+
+### Fixed
+- **Space or Enter in the picture view could take a picture:** the keyboard focus stayed on Take picture behind it.
+- A failed release said "Picture taken: No focus"; it now says "No picture taken".
+- The zoom overview covered mode, shutter speed and aperture. The mode names iAUTO and Movie were cut off in narrow windows.
+- A finished time lapse says so (before: "started" stayed). "1 shots saved" is now "1 shot saved".
+
+### Changed (panorama, clock, GPS)
 - **Panorama guide releases by itself:** from the second picture on the app takes the picture when the overlap is right and the camera stands still, one try per place and without the self-timer. The first picture and **Finish and join** stay yours, the shutter button still works. ✅ over USB and Wi-Fi (one series of 3 each) (REQ-F78)
 - **Panorama guide, overlap:** the app follows the turn from one live picture to the next, so near objects that move differently from the background (parallax) disturb less. When it is not certain it says "Overlap not clear" and does not release. ✅ over USB and Wi-Fi (REQ-F78) The start hint now names a distance: at least 2 m to the nearest object.
 - **Panorama guide over Wi-Fi, focus:** Wi-Fi cannot hold the focus, so the app now says when it jumped so far between two pictures that the panorama changes its sharpness visibly. **Leave out last** then lets you take that picture again; without it the series goes on as before. The limit comes from 34 real picture pairs at 14 mm; the message itself is simulator only 🟡 (REQ-F78)
-- **Camera clock sets itself:** when the camera connects over USB and its clock is 3 s or more off, the app sets it to the computer's time and says so. On by default; switch it off under "Save to". **USB only** (Wi-Fi cannot read the clock), needs write access. Replaces the question after connecting. ✅ over USB (REQ-F33)
-- **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under "Save to", it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
+- **Camera clock sets itself:** when the camera connects over USB and its clock is 3 s or more off, the app sets it to the computer's time and says so. On by default; switch it off under **Options**. **USB only** (Wi-Fi cannot read the clock), needs write access. Replaces the question after connecting. ✅ over USB (REQ-F33)
+- **GPS in saved pictures is off by default** and the app no longer asks about it after connecting. Switched on once under **Options**, it stays on and works by itself over USB and Wi-Fi. 🟡 (REQ-F67)
 
 ### Fixed
 - **Disconnect stays disconnected:** with a second tab (or the phone) open, that page connected to the camera again a few seconds later. Now no page connects by itself after **Disconnect** until you connect again or restart the app. ✅ over USB, Wi-Fi 🟡
