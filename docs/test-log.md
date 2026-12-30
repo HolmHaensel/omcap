@@ -3,6 +3,10 @@
 Full change notes with test details (camera body, lens, connection, date, measurements) for 0.8.0 and later.
 Short version: [CHANGELOG.md](../CHANGELOG.md).
 
+## 0.12.3 – 2026-12-30
+
+- Phone over `--lan` (REQ-F47), 2026-12-30, unit tests only (tests/test_lan_files.py, 5 tests; the full suite 1006 OK). Not tested: a real phone on the network, the camera.
+
 ## 0.12.2 – 2026-12-30
 
 - AI Denoise too soft (REQ-F58), 2026-12-29, on the computer with 8 ORF and 14 JPG files of an E-M1 (ISO 200 to 1600), strength 75, no camera. Sharpness is the Laplace variance in the most detailed blocks. ORF (RawNIND, build 511b3f4), against the camera JPG: 15 to 37 % before, 24 to 65 % after (6 files with a full-size camera JPG), noise in flat areas at most about 0.1 of 255 above the camera JPG in these; no halos seen. JPG (DRUNet) at ISO 1600, against the original, 3 files on a 1024 px crop: 58, 87 and 93 % before, 77, 93 and 97 % after. At strength 50 the ORF grain is above the camera JPG. ISO 3200 and up not checked, no pictures.
