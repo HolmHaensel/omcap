@@ -7,7 +7,7 @@ Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-l
 
 ### Fixed
 - **Stop could take a picture (USB):** Stop for LIVE TIME and LIVECOMP pressed the shutter button even when no exposure was running, most easily through Claude (MCP). When the app did not start the exposure itself, it now asks the camera first and does not press when none is running or the camera cannot say; it also refuses Stop during a movie or series. After an app restart a running LIVE TIME or LIVECOMP exposure may have to be ended on the camera (always with the libgphoto2 connection). BULB and Wi-Fi are unchanged. ✅ (REQ-S02, REQ-F35)
-- **Claude (MCP) could not leave Playback** over Wi-Fi: it took Playback itself for "busy". 🟡 (REQ-F35)
+- **Claude (MCP) could not leave Playback** over Wi-Fi: it took Playback itself for "busy". ✅ (REQ-F35)
 - **KStars/Ekos over Wi-Fi** could get an old picture as the new one when the card list was not readable for a moment. The app now takes no picture then and says so. An abort before the release is kept (USB and Wi-Fi). 🟡
 - **Self-timer over USB:** the app no longer fetches the quick preview with the self-timer, it could be the picture before. The picture comes from the card as usual. ✅
 - **Read only over USB without a card:** a picture still in the camera is no longer fetched before the write check. 🟡 (REQ-S02, REQ-F61)
