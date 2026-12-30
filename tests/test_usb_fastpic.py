@@ -192,7 +192,7 @@ class Server(unittest.TestCase):
 class Guards(unittest.TestCase):
     def cam(self, **values):
         cam, got = cam_with(FastPtp())
-        vals = {"drivemode": "1", "d006": "3", "shutterspeed": "1/250", "d0cb": "0", "d0ce": "2", "d0a6": "2", **values}
+        vals = {"d009": "1", "d006": "3", "shutterspeed": "1/250", "d0cb": "0", "d0ce": "2", "d0a6": "2", **values}
 
         def value(n):
             if vals[n] == "ERR":
@@ -207,12 +207,12 @@ class Guards(unittest.TestCase):
         self.assertEqual(got, [JPEG])
 
     def test_unreadable_value_does_not_skip(self):
-        cam, got = self.cam(drivemode="ERR", d006="ERR", shutterspeed="ERR")
+        cam, got = self.cam(d009="ERR", d006="ERR", shutterspeed="ERR")
         cam._fast_picture()
         self.assertEqual(got, [JPEG])
 
     def test_skipped_cases(self):
-        for name, v in (("drivemode", "4"), ("drivemode", "5"), ("drivemode", "6"), ("drivemode", "20"),
+        for name, v in (("d009", "4"), ("d009", "5"), ("d009", "6"), ("d009", "20"),
                         ("d006", "8"), ("shutterspeed", "Bulb"), ("shutterspeed", "Time"),
                         ("shutterspeed", "Composite")):
             cam, got = self.cam(**{name: v})
@@ -234,7 +234,7 @@ class Guards(unittest.TestCase):
         fake = FastPtp()
         fake.get_image = lambda: self.fail("must not ask")
         cam, got = cam_with(fake)
-        cam._value = lambda n: "4" if n == "drivemode" else "1"
+        cam._value = lambda n: "4" if n == "d009" else "1"
         cam._fast_picture()
 
 

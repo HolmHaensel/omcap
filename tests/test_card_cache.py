@@ -199,7 +199,7 @@ class UsbRefreshAndTakeStop(unittest.TestCase):
         cam = UsbCamera.__new__(UsbCamera)
         cam._take_t0 = 100.0
         cam._direct_wait = False
-        cam.shooting = True
+        cam.shooting = cam.allow_write = True
         cam._new_files = []
         cam._hold_add = lambda d: holds.append(d)
         cam._is_bulb = lambda: False
@@ -211,6 +211,7 @@ class UsbRefreshAndTakeStop(unittest.TestCase):
                 cam._new_files.append("/store_00010001/DCIM/100OLYMP/PC060068.JPG")
 
         cam._events = fake_events
+        cam.stage, cam._shutter = 0, lambda step: None
         cam.take_prepare()
         self.assertEqual(holds, [1, -1])
         holds.clear()

@@ -3,6 +3,17 @@
 What changed for you in each version. ✅ tested on the camera · 🟡 not tested on the camera yet (offline or browser only).
 Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-log.md).
 
+## Unreleased
+
+### Fixed
+- **Stop could take a picture (USB):** Stop for LIVE TIME and LIVECOMP pressed the shutter button even when no exposure was running, most easily through Claude (MCP), and Disconnect or Quit during a Stop pressed it again. Now the app presses once and asks the camera first whether it exposes (not possible with the libgphoto2 connection); Stop is refused during a movie, a series or while the shutter button is held. Disconnect and Quit wait for the picture of a running Stop. With libgphoto2 a LIVE TIME or LIVECOMP exposure has to be ended on the camera after a failed Stop or an app restart. ✅ (Disconnect and Quit during a Stop: 🟡) (REQ-S02, REQ-F35)
+- **Claude (MCP) could not leave Playback** over Wi-Fi: it took Playback itself for "busy". ✅ (REQ-F35)
+- **KStars/Ekos over Wi-Fi** could get an old picture as the new one when the card list was not readable for a moment. The app now takes no picture then and says so. An abort before the release is kept (USB and Wi-Fi). 🟡
+- **Self-timer over USB:** the app no longer fetches the quick preview with the self-timer, it could be the picture before. The picture comes from the card as usual. ✅
+- **Read only over USB without a card:** a picture still in the camera is no longer fetched before the write check. 🟡 (REQ-S02, REQ-F61)
+- **Damaged files:** a damaged ORF gives a message in Looks & HSL and AI Denoise instead of no answer; damaged picture data no longer breaks "Copy to computer" with GPS switched on. Same over USB and Wi-Fi. 🟡
+- Stricter checks of numbers and file names in requests, of damaged picture data, of the Wi-Fi live view and of two starts at once (series, long exposure, movie). 🟡
+
 ## 0.12.3 – 2026-12-30
 
 ### Security

@@ -73,6 +73,9 @@ def parse_extension(ext):
     return out
 
 
+MAX_FRAME = 4 << 20  # bytes; a live view JPEG is far smaller. More without a frame end is not a picture
+
+
 class LiveView:
     def __init__(self, port=5555):
         self.port = port
@@ -149,6 +152,8 @@ class LiveView:
                     pass
                 hdr += 4 + 4 * n
             buf += pkt[hdr:]
+            if len(buf) > MAX_FRAME:  # frame end never came: drop it instead of filling the memory
+                buf, damaged = bytearray(), True
             if pkt[1] & 0x80:  # marker: frame complete
                 # do not pass on frames with lost packets (about 10 % on Wi-Fi).
                 complete = not damaged and buf[:2] == b"\xff\xd8" and buf[-2:] == b"\xff\xd9"

@@ -330,7 +330,8 @@ def _read_image(path, auto_bright=False, half_size=False):
     ext = os.path.splitext(path)[1].lower()
     if ext in (".orf", ".dng", ".raw"):
         import rawpy   # only needed for RAW
-        with rawpy.imread(path) as raw:
+        from .rawfile import open_raw
+        with open_raw(path) as raw:
             rgb = raw.postprocess(use_camera_wb=True, no_auto_bright=not auto_bright,
                                   half_size=bool(half_size),
                                   output_bps=16, output_color=rawpy.ColorSpace.sRGB)

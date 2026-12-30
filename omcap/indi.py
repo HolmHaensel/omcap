@@ -26,6 +26,7 @@ from .mcp_server import DEFAULT_URL, LONG_SHUTTER, ApiError, HttpClient
 DEFAULT_PORT = 7624
 DEVICE = "E-M1 Capture"
 MAX_BLOB = 64 << 20
+MAX_MESSAGE = 1 << 20  # bytes of an unfinished message; clients only send short ones
 NR_BASE, NR_MAX = 8.0, 60.0  # s: as WIFI_NR_BASE / WIFI_NR_MAX in omcap/server.py
 
 
@@ -94,17 +95,27 @@ class AppCamera:
         shutter = str((props.get("shutspeedvalue") or {}).get("value"))
         long_exp = mode == "M" and shutter in LONG_SHUTTER  # outside M the value is the last M one, not in use
         before = None if usb else self._jpgs()
+        if not usb and before is None:  # without it an old picture could pass for the new one
+            raise ApiError("Card list not readable, no picture taken: try again")
         last = (self.client.get_json("/api/lastshot") or {}) if usb else {}
         before_last, before_fast = last.get("path"), last.get("fast")
         wait = 6.0
         if long_exp and shutter == "livecomp":
             raise ApiError("LIVECOMP is not supported over INDI: use BULB or LIVE TIME")
+        if abort.is_set():  # aborted while the settings were read: do not release
+            raise ApiError("Aborted")
         if long_exp:
             self.client.post_json("/api/take", {"action": "start"}, timeout=30.0)
             end = time.monotonic() + seconds
             while time.monotonic() < end and not abort.is_set():
                 abort.wait(min(0.2, max(0.0, end - time.monotonic())))
-            self.client.post_json("/api/take", {"action": "stop"}, timeout=120.0 + seconds)
+            try:
+                self.client.post_json("/api/take", {"action": "stop"}, timeout=120.0 + seconds)
+            except ApiError:
+                if (self.client.get_json("/api/state") or {}).get("take") is None:
+                    raise  # not running any more, or the app cannot tell
+                time.sleep(1.0)
+                self.client.post_json("/api/take", {"action": "stop"}, timeout=120.0 + seconds)
             # noise reduction after the exposure (same budget as the app's Wi-Fi watchdog)
             wait = NR_BASE + min(seconds * 1.2, NR_MAX)
         else:
@@ -129,7 +140,7 @@ class AppCamera:
                     except ApiError:
                         pass
             else:
-                new = [p for p in self._jpgs() or () if before is None or p not in before]
+                new = [p for p in self._jpgs() or () if p not in before]
                 if new:
                     return self._full(new[0])
             if time.monotonic() >= end:
@@ -202,6 +213,9 @@ class Client(threading.Thread):
                 if not data:
                     break
                 msgs, buf = split_messages(buf + data)
+                if len(buf) > MAX_MESSAGE:
+                    print("INDI: message without an end, connection closed", flush=True)
+                    break
                 for raw in msgs:
                     try:
                         self.handle(ET.fromstring(raw.decode("utf-8", "replace")))
@@ -239,6 +253,8 @@ class Client(threading.Thread):
             chosen = next((k for k, v in on.items() if v), None)
             state = "Ok"
             try:
+                if not self.connected or chosen is None:
+                    raise ApiError("not connected" if chosen else "no value chosen")
                 self.server.camera.set_iso(chosen)
             except (ApiError, TypeError) as e:
                 print("INDI: ISO %s refused: %s" % (chosen, e), flush=True)

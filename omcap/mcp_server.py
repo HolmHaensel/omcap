@@ -1597,7 +1597,10 @@ def tool_playback(client, args, ctx):
         raise ValueError("'action' must be one of: enter, exit, download, hsl, hsl_auto, ai, ai_status, open_workspace")
     if action in ("enter", "exit"):
         _require_server_write(_optional_json(client, "/api/status"))
-        if _is_camera_busy(_optional_json(client, "/api/state") or {}):
+        state = dict(_optional_json(client, "/api/state") or {})
+        if action == "exit":
+            state.pop("play", None)  # Playback itself counts as busy, but it is what we want to leave
+        if _is_camera_busy(state):
             raise ApiError("The camera is busy (shot, series, movie or Press halfway): wait, then try again.")
         if args.get("confirm") is not True:
             return _text({"dry_run": True, "will_switch_camera_to": "Playback" if action == "enter" else "shooting",

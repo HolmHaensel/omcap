@@ -22,6 +22,7 @@ import secrets
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -132,6 +133,8 @@ WIFI_FAST_STALL, WIFI_FAST_CHECK, WIFI_NR_BASE, WIFI_NR_MAX = 1.0, 1.0, 8.0, 60.
 wifi_watch = {"gen": 0, "lost": False, "backoff": WIFI_BACKOFF_INIT, "retry_at": 0.0, "seq": -1, "fast_until": 0.0}  # seq: live.seq at the last restart
 connecting = threading.Lock()  # one connect at a time (auto-connect and a click came together, 2026-11-15)
 stop_job = threading.Event()
+TAKE_STOP_WAIT = 30.0  # s Disconnect and Quit wait for a running Stop over USB, plus the noise reduction
+job_lock = threading.Lock()  # one start at a time: series, long exposure, movie
 job = {"name": None, "running": False, "done": 0, "total": 0, "error": None}
 star_af_lock = threading.Lock()  # serializes Star AF start/stop and thread lifecycle
 star_af_thread = None
@@ -407,6 +410,9 @@ def disconnect():
     if conn_type == "usb":
         _focus_free_quiet()
     stop_index()  # the card index read ends at its next step (what it read is kept)
+    end = time.monotonic() + TAKE_STOP_WAIT + 1.2 * (time.time() - (state.get("take") or time.time()))  # noise reduction
+    while conn_type == "usb" and state.get("take_saving") and time.monotonic() < end:
+        time.sleep(0.05)  # a Stop still waits for its picture (noise reduction): closing now would lose it
     if conn_type == "usb" and state.get("take"):
         try:
             cam.take_stop()  # BULB: let go of the shutter button before the session closes
@@ -1458,7 +1464,7 @@ def geotag_saved(dest):
         return
     try:
         geotag.tag_file(dest, pos)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, OverflowError, struct.error) as e:  # the picture itself is saved already
         print("GPS tag failed for %s: %s" % (dest, e), flush=True)
 
 
@@ -1619,11 +1625,12 @@ def shot(seen):
 
 
 def run_job(name, total, work):
-    if job["running"]:
-        raise CameraError("A series is already running")
-    ensure_idle()
-    stop_job.clear()
-    job.update(name=name, running=True, done=0, total=total, error=None)
+    with job_lock:  # two requests at once: only one may start
+        if job["running"]:
+            raise CameraError("A series is already running")
+        ensure_idle()
+        stop_job.clear()
+        job.update(name=name, running=True, done=0, total=total, error=None)
 
     def runner():
         try:
@@ -1641,7 +1648,7 @@ def start_interval(count, seconds):
     count, seconds = int(count), float(seconds)
     if not 1 <= count <= 999:
         raise ValueError("Frame count must be between 1 and 999")
-    if seconds < MIN_INTERVAL:
+    if not (math.isfinite(seconds) and seconds >= MIN_INTERVAL):  # "NaN" and "inf" as text pass float()
         raise ValueError("Interval must be at least %d s" % MIN_INTERVAL)
 
     def work(seen):
@@ -2379,6 +2386,14 @@ def set_open_app(app_id, apps=None):
     return app_id
 
 
+def finite(text):
+    """JSON number for _body: NaN and Infinity (also 1e999) pass every "less than" check, so refuse them."""
+    v = float(text)
+    if not math.isfinite(v):
+        raise ValueError("Numbers must be finite")
+    return v
+
+
 PICTURE_EXT = (".jpg", ".jpeg", ".orf", ".tif", ".tiff")  # the only files the app serves from its folders
 
 
@@ -2420,7 +2435,8 @@ def cached_preview(kind, path, size, fetch):
     """
     if not size:
         return fetch()
-    name = "%s_%s_%s.jpg" % (path.strip("/").replace("/", "_"), int(size), kind)
+    # one plain file name: no separator of any system may leave the cache folder
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", "%s_%s_%s.jpg" % (path.strip("/"), int(size), kind))
     dest = os.path.join(PREVIEW_CACHE, name)
     if os.path.isfile(dest):
         with open(dest, "rb") as f:
@@ -2569,7 +2585,7 @@ def preview_path(path):
     if ext.lower() != ".orf":
         return path
     for jpg in (".JPG", ".jpg", ".JPEG", ".jpeg"):
-        if os.path.isfile(stem + jpg):
+        if os.path.isfile(stem + jpg) and not os.path.islink(stem + jpg):  # as in served_path
             return stem + jpg
     return path
 
@@ -2660,6 +2676,43 @@ def note_mcp(path, body, err=None):
 
 
 # --- HTTP --------------------------------------------------------------------
+def take_stop():
+    """End the running long exposure and save what it brought; the answer of /api/take."""
+    t_start = state.get("take")
+    try:
+        cam.take_stop()
+    finally:
+        if conn_type == "wifi" and t_start:  # noise reduction follows: restart the live view as soon as the camera is ready
+            wifi_watch.update(fast_until=time.monotonic() + WIFI_NR_BASE + min((time.time() - t_start) * 1.2, WIFI_NR_MAX),
+                              retry_at=0.0, backoff=WIFI_BACKOFF_INIT)  # before take is cleared: the watchdog never sees one without the other
+        if conn_type != "usb" or getattr(cam, "_take_t0", None) is None:
+            state["take"] = None  # else the press failed: still exposing, Stop and Disconnect may try again
+        state["take_stopping"] = False  # a new exposure may start while the files are saved
+    invalidate_device()  # card space has changed
+    if conn_type == "usb":
+        t_card = time.monotonic()
+        cam.refresh_card()
+        print("USB long stop: card state %.1f s" % (time.monotonic() - t_card), flush=True)
+        new = cam.take_new_files() if hasattr(cam, "take_new_files") else []
+        if new:
+            remember_shot(new)
+            if state["transfer"] == "both":
+                state["transfer_error"] = None
+                try:
+                    for p in jpg_last(new):
+                        save_capture(p)
+                except (CameraError, OSError) as e:
+                    state["transfer_error"] = str(e)
+        saved = cam.take_direct_files()  # no card: saved straight to the computer (REQ-F61)
+        out = {}
+        if saved:
+            out["saved"] = saved
+        if new:
+            out["new_files"] = new
+        return out or None
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     timing = False  # --timing: print each API request with its duration (performance checks)
 
@@ -2704,7 +2757,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        data = json.loads(self.rfile.read(n) or b"{}")
+        data = json.loads(self.rfile.read(n) or b"{}", parse_float=finite, parse_constant=finite)
         if not isinstance(data, dict):
             raise ValueError("JSON body must be an object")
         return data
@@ -3294,54 +3347,32 @@ class Handler(BaseHTTPRequestHandler):
             return {"loupe": cam.loupe_on, "rev": cam.loupe_rev}  # rev: the page waits for frames stamped with it
         elif path == "/api/take":
             if b.get("action") == "prepare":
-                ensure_idle()
-                cam.take_prepare()
+                with job_lock:
+                    ensure_idle()
+                    cam.take_prepare()
             elif b.get("action") == "start":
-                ensure_idle()
-                cam.take_start(b.get("exposuremin"), b.get("upperlimit"))
-                state["take"] = time.time()
+                with job_lock:  # a second start would press again and end the exposure
+                    ensure_idle()
+                    cam.take_start(b.get("exposuremin"), b.get("upperlimit"))
+                    state["take"] = time.time()
             else:
                 if state.get("take_stopping"):  # a second stop during the noise reduction wait would press again and may restart the exposure
                     return {"stopping": True}
-                state["take_stopping"] = True
-                t_start = state.get("take")
+                if not state["take"] and (job["running"] or state["movie"]):
+                    raise CameraError("No long exposure is running")
+                state["take_stopping"] = state["take_saving"] = True  # saving: Disconnect waits for it
                 try:
-                    cam.take_stop()
+                    return take_stop()
                 finally:
-                    if conn_type == "wifi" and t_start:  # noise reduction follows: restart the live view as soon as the camera is ready
-                        wifi_watch.update(fast_until=time.monotonic() + WIFI_NR_BASE + min((time.time() - t_start) * 1.2, WIFI_NR_MAX),
-                                          retry_at=0.0, backoff=WIFI_BACKOFF_INIT)  # before take is cleared: the watchdog never sees one without the other
-                    state["take"] = None
-                    state["take_stopping"] = False
-                invalidate_device()  # card space has changed
-                if conn_type == "usb":
-                    t_card = time.monotonic()
-                    cam.refresh_card()
-                    print("USB long stop: card state %.1f s" % (time.monotonic() - t_card), flush=True)
-                    new = cam.take_new_files() if hasattr(cam, "take_new_files") else []
-                    if new:
-                        remember_shot(new)
-                        if state["transfer"] == "both":
-                            state["transfer_error"] = None
-                            try:
-                                for p in jpg_last(new):
-                                    save_capture(p)
-                            except (CameraError, OSError) as e:
-                                state["transfer_error"] = str(e)
-                    saved = cam.take_direct_files()  # no card: saved straight to the computer (REQ-F61)
-                    out = {}
-                    if saved:
-                        out["saved"] = saved
-                    if new:
-                        out["new_files"] = new
-                    return out or None
+                    state["take_stopping"] = state["take_saving"] = False
         elif path == "/api/movie" and conn_type == "usb":
             # USB: the movie button records in every shooting mode (manual p.26), no mode switch
             # the REC button toggles: never press it for Stop when the app did not start a recording
             if b.get("action") == "start":
-                ensure_idle()
-                cam.movie_start()
-                state["movie"] = {"since": time.time()}
+                with job_lock:  # a second start would press again and end the recording
+                    ensure_idle()
+                    cam.movie_start()
+                    state["movie"] = {"since": time.time()}
             else:
                 if not state["movie"]:
                     raise CameraError("No recording is running")
@@ -3352,17 +3383,18 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/movie":
             if b.get("action") == "start":
                 # Over Wi-Fi the camera only records movies in Movie mode (n): switch briefly
-                ensure_idle()
-                before = cam.prop("takemode")
-                if before != "movie":
-                    cam.set_prop("takemode", "movie")
-                try:
-                    cam.movie_start()
-                except (CameraError, WriteBlocked):
+                with job_lock:
+                    ensure_idle()
+                    before = cam.prop("takemode")
                     if before != "movie":
-                        cam.set_prop("takemode", before)
-                    raise
-                state["movie"] = {"since": time.time(), "before": before}
+                        cam.set_prop("takemode", "movie")
+                    try:
+                        cam.movie_start()
+                    except (CameraError, WriteBlocked):
+                        if before != "movie":
+                            cam.set_prop("takemode", before)
+                        raise
+                    state["movie"] = {"since": time.time(), "before": before}
             else:
                 before = (state["movie"] or {}).get("before")
                 try:

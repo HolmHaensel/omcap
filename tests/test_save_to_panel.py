@@ -225,7 +225,7 @@ class CardFlag(unittest.TestCase):
         c = self.usb(False)
         c.on_direct_file, c._c = mock.Mock(), mock.Mock(omd_direct_info=1)
         c._stacking_on = lambda: False
-        c._save_leftover = lambda: None
+        c._save_leftover, c.allow_write = lambda: None, True
         c._pre_release()
         self.assertIs(c.card, False)
         c.refresh_card()  # after the shot: reuses the read of the release
