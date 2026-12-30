@@ -5,7 +5,8 @@ Short version: [CHANGELOG.md](../CHANGELOG.md).
 
 ## Unreleased
 
-- Fixes after an external review of 0.12.3, 2026-12-30, unit tests only (tests/test_review_fixes.py). Not tested on the camera: Stop without a running exposure over USB (LIVE TIME, LIVECOMP; the shooting state d084 was read on body 2 on 2026-12-28 as 4 during BULB and LIVE TIME and 7 at rest, never read during LIVECOMP), self-timer over USB, leaving Playback through MCP over Wi-Fi, INDI over Wi-Fi.
+- Fixes after an external review of 0.12.3 (REQ-S02, REQ-F35), 2026-12-30, camera test, body 2, USB, own PTP layer, mode M, build 707ddcb, called from a script, not from the page. Stop at rest (1/250 and with LIVE TIME set): refused, no picture. LIVE TIME, LIVECOMP and BULB: start and Stop work, JPG + ORF each. Stop after a simulated app restart (LIVE TIME, LIVECOMP): the exposure ends; the call returns after 2 s and the files come later, as before. A second Stop: refused 4 of 4 times. The shooting state d084 was 7 at rest and 4 during all three exposures. Self-timer (Custom, 3 pictures): no quick picture, as intended; Single: quick picture as before. Seen on the side: with the Custom self-timer only the first of the 3 pictures is reported for the shot, not looked into. Not tested: the page, a real restart, 2 s and 12 s self-timer, no card, libgphoto2.
+- The other fixes of that review: unit tests only (tests/test_review_fixes.py). Not tested on the camera: leaving Playback through MCP and INDI, both over Wi-Fi; a movie or series running at Stop.
 
 ## 0.12.3 – 2026-12-30
 

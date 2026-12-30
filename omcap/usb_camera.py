@@ -139,7 +139,7 @@ SECOND_FORMAT_WAIT = 1.5  # s to wait for the second format (ORF or JPG) of a ca
 DIRECT_NEXT_WAIT = 1.0  # seconds without a new event after a non-JPG file (ORF): no JPG follows; after a JPG we stop at once
 TAKE_STOP_NR_BASE = 8.0  # s extra wait for a real exposure (camera test 2026-12-06: file came about 8-10 s after a 4-6 s exposure)
 TAKE_STOP_NR_MAX = 60.0  # s cap for the extra wait after a long exposure (noise reduction)
-SHOOTING_STATE = "d084"  # read live; body 2: 7 at rest (2026-12-18), 4 during BULB and LIVE TIME (2026-12-28), LIVECOMP not seen
+SHOOTING_STATE = "d084"  # read live; body 2: 7 at rest (2026-12-18), 4 during BULB, LIVE TIME and LIVECOMP (2026-12-30)
 SHOOTING_EXPOSING, SHOOTING_IDLE = 4, 7
 TAKE_STOP_EVENTS = 2.0  # s of events read after a long-exposure Stop with a card (the card announces the file)
 
