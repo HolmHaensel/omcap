@@ -3,7 +3,7 @@
 What changed for you in each version. ✅ tested on the camera · 🟡 not tested on the camera yet (offline or browser only).
 Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-log.md).
 
-## Unreleased
+## 0.12.2 – 2026-12-30
 
 ### Fixed
 - **AI Denoise made pictures too soft:** for JPG the strength now follows the noise in the picture, not only the ISO; ORF files are sharpened lightly after denoising (also in "Before" and the 16-bit TIFF). Same over USB and Wi-Fi, it runs on the computer. 🟡 (REQ-F58)
