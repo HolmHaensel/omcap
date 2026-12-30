@@ -3,6 +3,11 @@
 What changed for you in each version. ✅ tested on the camera · 🟡 not tested on the camera yet (offline or browser only).
 Full notes with test details for 0.8.0 and later: [docs/test-log.md](docs/test-log.md).
 
+## 0.12.3 – 2026-12-30
+
+### Security
+- **Phone over `--lan`:** tighter checks for what another device on the network may change and fetch; the copy folder is now chosen only on the computer itself. Same over USB and Wi-Fi. 🟡 (REQ-F47)
+
 ## 0.12.2 – 2026-12-30
 
 ### Fixed

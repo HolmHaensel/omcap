@@ -1012,6 +1012,15 @@ def validate_save_dir(d):
     return d
 
 
+def folder_changed(d):
+    """True if d names another folder than the current one (a phone over --lan may not change it)."""
+    d = str(d or "").strip()
+    cur = save_cfg["dir"] or ""
+    if not d:
+        return bool(cur)
+    return os.path.normpath(os.path.expanduser(d)) != os.path.normpath(cur)
+
+
 def set_save_cfg(b):
     """Validate and store the save settings (folder, naming scheme, prefix)."""
     scheme = b.get("scheme", "original")
@@ -2122,10 +2131,7 @@ def _hsl_auto_snapshot():
 
 
 def hsl_out_path(name):
-    p = os.path.join(HSL_OUT, os.path.basename(name))
-    if not os.path.isfile(p):
-        raise KeyError("File not found: %s" % name)
-    return p
+    return served_path(HSL_OUT, name)
 
 
 def hsl_auto_run(dest):
@@ -2165,10 +2171,7 @@ def _ai_model_dirs():
 
 
 def ai_out_path(name):
-    p = os.path.join(AI_OUT, os.path.basename(name))
-    if not os.path.isfile(p):
-        raise KeyError("File not found: %s" % name)
-    return p
+    return served_path(AI_OUT, name)
 
 
 def ai_status():
@@ -2376,11 +2379,20 @@ def set_open_app(app_id, apps=None):
     return app_id
 
 
-def capture_path(name):
-    p = os.path.join(captures_dir(), os.path.basename(name))
-    if not os.path.isfile(p):
+PICTURE_EXT = (".jpg", ".jpeg", ".orf", ".tif", ".tiff")  # the only files the app serves from its folders
+
+
+def served_path(folder, name):
+    """A picture directly in folder: no other file type and no symlink (a phone over --lan reads these)."""
+    p = os.path.join(folder, os.path.basename(str(name)))
+    if (not p.lower().endswith(PICTURE_EXT) or os.path.islink(p) or not os.path.isfile(p)
+            or os.path.dirname(os.path.realpath(p)) != os.path.realpath(folder)):
         raise KeyError("File not found: %s" % name)
     return p
+
+
+def capture_path(name):
+    return served_path(captures_dir(), name)
 
 
 def card_cache(kind, imgs=None):
@@ -3066,6 +3078,8 @@ class Handler(BaseHTTPRequestHandler):
             power_off()
             return None
         if path == "/api/savecfg":
+            if not self._local() and folder_changed(b.get("dir")):
+                raise Forbidden("Choose the folder on the computer itself")
             return {"cfg": set_save_cfg(b)}
         if path == "/api/astro":
             return {"astro": astro_action(b)}
