@@ -226,7 +226,8 @@ def _read_rgb(path, half_size=False):
     ext = os.path.splitext(path)[1].lower()
     if ext in (".orf", ".dng", ".raw"):
         import rawpy
-        with rawpy.imread(path) as raw:
+        from .rawfile import open_raw
+        with open_raw(path) as raw:
             rgb = raw.postprocess(
                 use_camera_wb=True, no_auto_bright=True,
                 exp_shift=RAW_EXP_SHIFT, exp_preserve_highlights=1.0,

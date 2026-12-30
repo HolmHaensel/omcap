@@ -4,6 +4,7 @@ The page sends the browser's position (/api/position); every picture saved while
 a JPEG gets an XMP APP1 segment (only if it has none yet), a raw file a sidecar NAME.xmp next to it.
 Lightroom, darktable, digiKam and exiftool read the exif:GPS* tags of XMP.
 """
+import math
 import os
 import struct
 import time
@@ -27,6 +28,8 @@ def check_position(lat, lon, alt=None, accuracy=None):
     lat, lon = float(lat), float(lon)
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValueError("Position out of range")
+    if not all(math.isfinite(float(v)) for v in (alt, accuracy) if v is not None):
+        raise ValueError("Altitude and accuracy must be finite numbers")
     return {"lat": lat, "lon": lon,
             "alt": None if alt is None else float(alt),
             "accuracy": None if accuracy is None else float(accuracy)}

@@ -22,6 +22,7 @@ import secrets
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -132,6 +133,7 @@ WIFI_FAST_STALL, WIFI_FAST_CHECK, WIFI_NR_BASE, WIFI_NR_MAX = 1.0, 1.0, 8.0, 60.
 wifi_watch = {"gen": 0, "lost": False, "backoff": WIFI_BACKOFF_INIT, "retry_at": 0.0, "seq": -1, "fast_until": 0.0}  # seq: live.seq at the last restart
 connecting = threading.Lock()  # one connect at a time (auto-connect and a click came together, 2026-11-15)
 stop_job = threading.Event()
+job_lock = threading.Lock()
 job = {"name": None, "running": False, "done": 0, "total": 0, "error": None}
 star_af_lock = threading.Lock()  # serializes Star AF start/stop and thread lifecycle
 star_af_thread = None
@@ -1458,7 +1460,7 @@ def geotag_saved(dest):
         return
     try:
         geotag.tag_file(dest, pos)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, OverflowError, struct.error) as e:  # the picture itself is saved already
         print("GPS tag failed for %s: %s" % (dest, e), flush=True)
 
 
@@ -1619,11 +1621,12 @@ def shot(seen):
 
 
 def run_job(name, total, work):
-    if job["running"]:
-        raise CameraError("A series is already running")
-    ensure_idle()
-    stop_job.clear()
-    job.update(name=name, running=True, done=0, total=total, error=None)
+    with job_lock:  # two requests at once: only one may start
+        if job["running"]:
+            raise CameraError("A series is already running")
+        ensure_idle()
+        stop_job.clear()
+        job.update(name=name, running=True, done=0, total=total, error=None)
 
     def runner():
         try:
@@ -1641,7 +1644,7 @@ def start_interval(count, seconds):
     count, seconds = int(count), float(seconds)
     if not 1 <= count <= 999:
         raise ValueError("Frame count must be between 1 and 999")
-    if seconds < MIN_INTERVAL:
+    if not (math.isfinite(seconds) and seconds >= MIN_INTERVAL):  # "NaN" and "inf" as text pass float()
         raise ValueError("Interval must be at least %d s" % MIN_INTERVAL)
 
     def work(seen):
@@ -2379,6 +2382,14 @@ def set_open_app(app_id, apps=None):
     return app_id
 
 
+def finite(text):
+    """JSON number for _body: NaN and Infinity (also 1e999) pass every "less than" check, so refuse them."""
+    v = float(text)
+    if not math.isfinite(v):
+        raise ValueError("Numbers must be finite")
+    return v
+
+
 PICTURE_EXT = (".jpg", ".jpeg", ".orf", ".tif", ".tiff")  # the only files the app serves from its folders
 
 
@@ -2420,7 +2431,8 @@ def cached_preview(kind, path, size, fetch):
     """
     if not size:
         return fetch()
-    name = "%s_%s_%s.jpg" % (path.strip("/").replace("/", "_"), int(size), kind)
+    # one plain file name: no separator of any system may leave the cache folder
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", "%s_%s_%s.jpg" % (path.strip("/"), int(size), kind))
     dest = os.path.join(PREVIEW_CACHE, name)
     if os.path.isfile(dest):
         with open(dest, "rb") as f:
@@ -2569,7 +2581,7 @@ def preview_path(path):
     if ext.lower() != ".orf":
         return path
     for jpg in (".JPG", ".jpg", ".JPEG", ".jpeg"):
-        if os.path.isfile(stem + jpg):
+        if os.path.isfile(stem + jpg) and not os.path.islink(stem + jpg):  # as in served_path
             return stem + jpg
     return path
 
@@ -2704,7 +2716,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        data = json.loads(self.rfile.read(n) or b"{}")
+        data = json.loads(self.rfile.read(n) or b"{}", parse_float=finite, parse_constant=finite)
         if not isinstance(data, dict):
             raise ValueError("JSON body must be an object")
         return data

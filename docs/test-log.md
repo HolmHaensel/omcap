@@ -3,6 +3,10 @@
 Full change notes with test details (camera body, lens, connection, date, measurements) for 0.8.0 and later.
 Short version: [CHANGELOG.md](../CHANGELOG.md).
 
+## Unreleased
+
+- Fixes after an external review of 0.12.3, 2026-12-30, unit tests only (tests/test_review_fixes.py). Not tested on the camera: Stop without a running exposure over USB (LIVE TIME, LIVECOMP; the shooting state d084 was read on body 2 on 2026-12-28 as 4 during BULB and LIVE TIME and 7 at rest, never read during LIVECOMP), self-timer over USB, leaving Playback through MCP over Wi-Fi, INDI over Wi-Fi.
+
 ## 0.12.3 – 2026-12-30
 
 - Phone over `--lan` (REQ-F47), 2026-12-30, unit tests only (tests/test_lan_files.py, 5 tests; the full suite 1006 OK). Not tested: a real phone on the network, the camera.

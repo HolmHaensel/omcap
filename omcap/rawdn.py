@@ -142,8 +142,9 @@ def develop(path, model_path, strength=1.0, half_size=False):
     Raises ValueError for unsupported sensors, RuntimeError if the model cannot be used.
     """
     import rawpy
+    from .rawfile import open_raw
 
-    with rawpy.imread(path) as raw:
+    with open_raw(path) as raw:
         pattern = raw.raw_pattern
         if pattern is None or pattern.shape != (2, 2) or raw.color_desc != b"RGBG":
             raise ValueError("only 2x2 RGB Bayer sensors are supported")

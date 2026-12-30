@@ -139,6 +139,8 @@ SECOND_FORMAT_WAIT = 1.5  # s to wait for the second format (ORF or JPG) of a ca
 DIRECT_NEXT_WAIT = 1.0  # seconds without a new event after a non-JPG file (ORF): no JPG follows; after a JPG we stop at once
 TAKE_STOP_NR_BASE = 8.0  # s extra wait for a real exposure (camera test 2026-12-06: file came about 8-10 s after a 4-6 s exposure)
 TAKE_STOP_NR_MAX = 60.0  # s cap for the extra wait after a long exposure (noise reduction)
+SHOOTING_STATE = "d084"  # read live; body 2: 7 at rest (2026-12-18), 4 during BULB and LIVE TIME (2026-12-28), LIVECOMP not seen
+SHOOTING_EXPOSING, SHOOTING_IDLE = 4, 7
 TAKE_STOP_EVENTS = 2.0  # s of events read after a long-exposure Stop with a card (the card announces the file)
 
 
@@ -2028,8 +2030,27 @@ class UsbCamera:
             self.shooting, self._take_t0 = False, None
             raise
 
+    def _check_exposing(self):
+        """Stop without a running exposure started here (app restarted, stuck LIVECOMP, first Stop failed): LIVE TIME
+        and LIVECOMP stop with the same press that starts them, and outside them the press takes a picture. So press
+        only when the camera itself says that it exposes, or cannot say and an exposure of ours was never stopped."""
+        try:
+            state = int(self._call(self._c.get_prop_value, int(SHOOTING_STATE, 16)))
+        except (CameraError, AttributeError, TypeError, ValueError):  # AttributeError: libgphoto2 backend
+            state = None
+        if state == SHOOTING_IDLE:
+            self._take_t0 = None
+            raise CameraError("No long exposure is running")
+        if state != SHOOTING_EXPOSING and self._take_t0 is None:
+            raise CameraError("Not clear whether the camera is exposing: end the exposure on the camera")
+
     def take_stop(self):
+        self._need_write()
         t_start = self._take_t0
+        if self.shooting and t_start is None:  # a movie or a normal picture, not a long exposure
+            raise CameraError("No long exposure is running")
+        if not self.shooting and not self._is_bulb():  # BULB: a release never starts an exposure
+            self._check_exposing()
         if not self.shooting:
             self._new_files = []  # stop without a running take_start (e.g. stuck LIVECOMP): drop stale events
         self._hold_add(1)  # pause live view so frames do not collide with the stop command or file events
@@ -2066,10 +2087,10 @@ class UsbCamera:
             # noise reduction after a long exposure takes about as long as the exposure and ends with
             # 0xC003/3 like the mode dial: keep the dial check and session rebuilds quiet for that time
             # (seen 2026-11-13). A Stop without a running exposure (e.g. to end a stuck LIVECOMP) only presses.
-            if self._take_t0 is not None:
+            if t_start is not None:
                 now = time.monotonic()
-                self.last_press = now + (now - self._take_t0)
-            self._take_t0 = None
+                self.last_press = now + (now - t_start)
+            self._take_t0 = t_start if t_rel is None else None  # press failed: the next Stop may try again
 
     def _shutter(self, step):
         self._need_write()
@@ -2095,6 +2116,7 @@ class UsbCamera:
     def movie_start(self):
         """Start recording like the movie button; the session is not rebuilt while recording."""
         self.shooting = True
+        self._take_t0 = None
         try:
             self._movie_button()
         except Exception:
@@ -2194,7 +2216,7 @@ class UsbCamera:
                 return self._value(name)
             except Exception:
                 return None
-        drive = read("drivemode")
+        drive = read("d009")  # the USB layer knows the drive mode only by its code
         try:
             if int(float(drive)) & 15 in (4, 5, 6):
                 return "self-timer"
@@ -2286,6 +2308,7 @@ class UsbCamera:
         """Decide ONCE, while the camera is idle, whether this shot comes without a card (then `_direct_wait`
         makes the wait end at the camera's own offer). Also saves a picture the camera still holds from an
         earlier shot, so it cannot show up under this shot's name. Focus Stacking and Focus BKT need a card."""
+        self._need_write()  # first: saving a leftover picture also clears it in the camera
         self._direct_wait = False
         if not self._direct_capable():
             return
@@ -2384,6 +2407,8 @@ class UsbCamera:
             raise CameraError("Unknown shutter position: %r" % stage)
         if stage == self.stage:
             return
+        if stage == 2:
+            self._take_t0 = None  # as in _shoot
         if self.stage == 0:
             # keep last_af: _read_focus_position waits until the camera reports a new position
             if stage == 2:
@@ -2543,6 +2568,7 @@ class UsbCamera:
         self.stack_note = None
         self._new_files = []
         self.shooting = True  # the live view keeps running even if the camera does not release
+        self._take_t0 = None  # a new picture: no failed Stop is left to repeat
         t0 = time.monotonic()
         marks = []
         # Stop the live view before shooting: a preview request running during

@@ -90,6 +90,8 @@ class Dial(unittest.TestCase):
             if start:
                 cam.take_start()
                 cam._take_t0 -= 5  # a 5 s exposure
+            else:
+                cam._c.get_prop_value = lambda code: 4  # exposing, e.g. started before an app restart
             cam.take_stop()
         return cam
 
@@ -100,7 +102,7 @@ class Dial(unittest.TestCase):
         self.assertIsNone(cam._take_t0)
 
     def test_stop_without_exposure_keeps_dial_check(self):
-        cam = self.take(start=False)  # e.g. a second Stop click
+        cam = self.take(start=False)
         self.assertLessEqual(cam.last_press, time.monotonic())
 
     def test_dial_event(self):
