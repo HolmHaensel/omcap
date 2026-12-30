@@ -141,6 +141,8 @@ TAKE_STOP_NR_BASE = 8.0  # s extra wait for a real exposure (camera test 2026-12
 TAKE_STOP_NR_MAX = 60.0  # s cap for the extra wait after a long exposure (noise reduction)
 SHOOTING_STATE = "d084"  # read live; body 2: 7 at rest (2026-12-18), 4 during BULB, LIVE TIME and LIVECOMP (2026-12-30)
 SHOOTING_EXPOSING, SHOOTING_IDLE = 4, 7
+SHOOTING_ENDED = (5, 6, SHOOTING_IDLE, 8)  # 5 noise reduction, 6 seen after the first press of LIVECOMP, 8 done
+STATE_WAIT = 2.0  # s a Stop waits for a clear shooting state
 TAKE_STOP_EVENTS = 2.0  # s of events read after a long-exposure Stop with a card (the card announces the file)
 
 
@@ -601,6 +603,8 @@ class UsbCamera:
     features = FEATURES
     shooting = False
     _take_t0 = None  # start of a running long exposure (BULB, LIVE TIME, LIVECOMP)
+    _take_bulb = False  # the exposure started here is BULB
+    _stop_lock = threading.Lock()
     _last_level = None  # last level gauge reading, returned while a shot, movie or card read holds the camera
     _focal_range = None  # (min_mm, max_mm) from d04a descriptor, read once per session
     _last_focal = None   # last [min_mm, max_mm, now_mm] from d04a (PTP 0x1015), returned when throttled or busy
@@ -686,6 +690,7 @@ class UsbCamera:
         self._lock = threading.Lock()
         self._hold, self._hold_lock = 0, threading.Lock()
         self.shooting = False  # short image dropouts are normal while shooting
+        self._stop_lock = threading.Lock()
         self._reset_ring_cache()
         self._reset_focal_cache()
         self._connect(backend)
@@ -765,6 +770,8 @@ class UsbCamera:
             except Exception:  # noqa: BLE001 - the device is gone, every call may fail
                 pass
             self._c = self.gp.Camera()
+            if not self.shooting:
+                self._take_t0 = None  # after a lost camera nobody knows whether the exposure still runs
 
     def reopen(self, reason="?"):
         """Rebuild the session; True if the camera answered again."""
@@ -786,6 +793,8 @@ class UsbCamera:
         # logged: a rebuilt session drops live view for ~9 s and loses libgphoto2's file index
         print("USB session reopened (%s)" % reason, flush=True)
         self._reset_ring_cache()
+        if not self.shooting:
+            self._take_t0 = None  # as in release()
         self._reset_focal_cache()
         try:
             self._c.exit()
@@ -2012,85 +2021,140 @@ class UsbCamera:
             self._hold_add(-1)
 
     def _is_bulb(self):
-        return LONG_LABELS.get(self._value("shutterspeed")) == "livebulb"
+        return self._long_kind() == "livebulb"
+
+    def _long_kind(self):
+        """"livebulb", "livetime", "livecomp" or None, live where possible: the polled value may be old."""
+        if hasattr(self._c, "get_prop_value"):  # not on libgphoto2
+            try:
+                raw = str(self._live_int("d01c") & 0xFFFFFFFF)
+                return next((k for k, v in LONG_EXPOSURE.items() if v == raw), None)
+            except CameraError:
+                pass
+        return LONG_LABELS.get(self._value("shutterspeed"))
 
     def take_start(self, exposuremin=None, upperlimit=None):
         # BULB runs while the button is held; LIVE TIME and LIVECOMP take one press each
-        self.shooting = True  # no live view images during the exposure: never rebuild the session meanwhile
-        self._take_t0 = time.monotonic()
+        if self.shooting:
+            raise CameraError("Camera is busy")
+        self.shooting, self._take_t0 = True, None  # no live view images during the exposure: never rebuild the session meanwhile
         try:
             self._new_files = []
             self.direct_paths, self._direct_hit = [], False
             self._pre_release()  # no card: decided here, while the camera is idle
-            if self._is_bulb():
+            self._take_bulb = self._is_bulb()
+            if self._take_bulb:
                 self._shutter(OP_FULL)
             else:
                 self._pulse()
+            self._take_t0 = time.monotonic()  # only now there is something to stop
         except Exception:
-            self.shooting, self._take_t0 = False, None
+            self.shooting = False
             raise
 
     def _check_exposing(self):
-        """Stop without a running exposure started here (app restarted, stuck LIVECOMP, first Stop failed): LIVE TIME
-        and LIVECOMP stop with the same press that starts them, and outside them the press takes a picture. So press
-        only when the camera itself says that it exposes, or cannot say and an exposure of ours was never stopped."""
-        try:
-            state = int(self._call(self._c.get_prop_value, int(SHOOTING_STATE, 16)))
-        except (CameraError, AttributeError, TypeError, ValueError):  # AttributeError: libgphoto2 backend
-            state = None
-        if state == SHOOTING_IDLE:
-            self._take_t0 = None
-            raise CameraError("No long exposure is running")
-        if state != SHOOTING_EXPOSING and self._take_t0 is None:
-            raise CameraError("Not clear whether the camera is exposing: end the exposure on the camera")
+        """LIVE TIME and LIVECOMP stop with the same press that starts them, and outside them the press takes a
+        picture. So press only when the camera itself says that it exposes. Where it cannot say (libgphoto2, failed
+        read), only an exposure started here counts whose Stop was not tried yet.
+        False: the exposure started here has already ended (on the camera, by its limit), nothing to press."""
+        own, end = self._take_t0 is not None, time.monotonic() + STATE_WAIT
+        while True:
+            try:
+                state = int(self._call(self._c.get_prop_value, int(SHOOTING_STATE, 16)))
+            except (CameraError, AttributeError, TypeError, ValueError):  # AttributeError: libgphoto2 backend
+                state = None
+            if state is None or state == SHOOTING_EXPOSING:
+                break
+            # right after the start the camera is not at 4 yet (seen: 1)
+            if state in SHOOTING_ENDED and not (own and time.monotonic() - self._take_t0 < STATE_WAIT / 2):
+                if own:
+                    return False
+                if state == SHOOTING_IDLE:
+                    raise CameraError("No long exposure is running")
+            if time.monotonic() >= end:
+                break
+            time.sleep(0.05)
+        if state == SHOOTING_EXPOSING:
+            if not own and self._long_kind() not in ("livetime", "livecomp"):  # a normal picture, taken on the camera
+                raise CameraError("No long exposure is running")
+        elif not (state is None and own and self.shooting):
+            raise CameraError("Not clear whether the camera is exposing: try again or end the exposure on the camera")
+        return True
+
+    def _press_stop(self):
+        """End the exposure. One at a time: a second press (Disconnect or Quit during a Stop) would start a new one.
+        A refusal changes nothing. If the press fails, _take_t0 stays where a repeated Stop is safe."""
+        with self._stop_lock:
+            if self.stage or (self.shooting and self._take_t0 is None):  # button held, movie, picture, or stopped already
+                raise CameraError("No long exposure is running")
+            own = self._take_t0 is not None
+            try:
+                bulb = self._take_bulb if own else self._is_bulb()
+                running = bulb or self._check_exposing()  # BULB: a release never starts an exposure
+                if not own:
+                    self._new_files = []  # stop without a running take_start (e.g. stuck LIVECOMP): drop stale events
+                if not running:
+                    self.shooting, self._take_t0 = True, None  # only its files are left to collect
+                    return
+                if not bulb:
+                    try:
+                        self._shutter(OP_FULL)
+                    except CameraError:
+                        # the press may have reached the camera all the same: let go, and repeat it only if d084 can tell
+                        if not hasattr(self._c, "get_prop_value"):
+                            self._take_t0 = None
+                        try:
+                            self._shutter(OP_RELEASE)
+                        except CameraError:
+                            pass
+                        raise
+                    self._take_t0 = None  # this press ends the exposure, also if letting go fails
+                try:
+                    self._shutter(OP_RELEASE)
+                except CameraError:
+                    self._shutter(OP_RELEASE)  # the button must not stay down
+            except Exception:
+                self.shooting = False
+                raise
+            self.shooting, self._take_t0 = True, None  # until the files are there; a second Stop is refused
 
     def take_stop(self):
         self._need_write()
         t_start = self._take_t0
-        if self.shooting and t_start is None:  # a movie or a normal picture, not a long exposure
-            raise CameraError("No long exposure is running")
-        if not self.shooting and not self._is_bulb():  # BULB: a release never starts an exposure
-            self._check_exposing()
-        if not self.shooting:
-            self._new_files = []  # stop without a running take_start (e.g. stuck LIVECOMP): drop stale events
         self._hold_add(1)  # pause live view so frames do not collide with the stop command or file events
         t_stop = time.monotonic()
-        t_rel = t_events = None
         try:
-            if self._is_bulb():
-                self._shutter(OP_RELEASE)
-            else:
-                self._pulse()
-            t_rel = time.monotonic() - t_stop
-            if self._direct_wait:
-                # no card: noise reduction takes about as long as the exposure, then the camera offers the picture
-                t0 = time.monotonic()
-                wait = max(SHOT_TIMEOUT, (t0 - t_start if t_start else 0.0) * 1.2 + 15.0)
-                self._events(wait, "quiet")
-                self._direct_store(t0 + wait)
-            else:
-                # noise reduction after the exposure takes about as long as the exposure: the card announces
-                # the file only afterwards (camera test 2026-12-06: 2 s BULB and 4 s LIVE TIME missed a 2 s window)
-                nr = TAKE_STOP_NR_BASE + min((time.monotonic() - t_start) * 1.2, TAKE_STOP_NR_MAX) if t_start else 0.0
-                self._events(TAKE_STOP_EVENTS + nr, "quiet")
-                t_events = time.monotonic() - t_stop
-                if self._new_files:
-                    self._events(SECOND_FORMAT_WAIT)  # second format (ORF or JPG) follows shortly after
-        finally:
-            self._hold_add(-1)
-            if t_rel is not None:
+            self._press_stop()
+            t_rel, t_events = time.monotonic() - t_stop, None
+            try:
+                if self._direct_wait:
+                    # no card: noise reduction takes about as long as the exposure, then the camera offers the picture
+                    t0 = time.monotonic()
+                    wait = max(SHOT_TIMEOUT, (t0 - t_start if t_start else 0.0) * 1.2 + 15.0)
+                    self._events(wait, "quiet")
+                    self._direct_store(t0 + wait)
+                else:
+                    # noise reduction after the exposure takes about as long as the exposure: the card announces
+                    # the file only afterwards (camera test 2026-12-06: 2 s BULB and 4 s LIVE TIME missed a 2 s window)
+                    nr = TAKE_STOP_NR_BASE + min((time.monotonic() - t_start) * 1.2, TAKE_STOP_NR_MAX) if t_start else 0.0
+                    self._events(TAKE_STOP_EVENTS + nr, "quiet")
+                    t_events = time.monotonic() - t_stop
+                    if self._new_files:
+                        self._events(SECOND_FORMAT_WAIT)  # second format (ORF or JPG) follows shortly after
+            finally:
                 print("USB long stop: release %.1f s, file events %s, done %.1f s (exposure %.1f s)" % (
                     t_rel, "%.1f s" % t_events if t_events is not None else "-", time.monotonic() - t_stop,
                     time.monotonic() - t_start if t_start else 0.0), flush=True)
-            self._direct_wait = False
-            self.shooting = False
-            # noise reduction after a long exposure takes about as long as the exposure and ends with
-            # 0xC003/3 like the mode dial: keep the dial check and session rebuilds quiet for that time
-            # (seen 2026-11-13). A Stop without a running exposure (e.g. to end a stuck LIVECOMP) only presses.
-            if t_start is not None:
-                now = time.monotonic()
-                self.last_press = now + (now - t_start)
-            self._take_t0 = t_start if t_rel is None else None  # press failed: the next Stop may try again
+                self._direct_wait = False
+                self.shooting = False
+                # noise reduction after a long exposure takes about as long as the exposure and ends with
+                # 0xC003/3 like the mode dial: keep the dial check and session rebuilds quiet for that time
+                # (seen 2026-11-13). A Stop without a running exposure (e.g. to end a stuck LIVECOMP) only presses.
+                if t_start is not None:
+                    now = time.monotonic()
+                    self.last_press = now + (now - t_start)
+        finally:
+            self._hold_add(-1)
 
     def _shutter(self, step):
         self._need_write()
@@ -2115,6 +2179,8 @@ class UsbCamera:
 
     def movie_start(self):
         """Start recording like the movie button; the session is not rebuilt while recording."""
+        if self.shooting:
+            raise CameraError("Camera is busy")
         self.shooting = True
         self._take_t0 = None
         try:

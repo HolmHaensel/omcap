@@ -91,7 +91,7 @@ class Dial(unittest.TestCase):
                 cam.take_start()
                 cam._take_t0 -= 5  # a 5 s exposure
             else:
-                cam._c.get_prop_value = lambda code: 4  # exposing, e.g. started before an app restart
+                cam._c.get_prop_value = lambda code: 4 if code == 0xD084 else 4294967293  # LIVE TIME, exposing, e.g. started before an app restart
             cam.take_stop()
         return cam
 

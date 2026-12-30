@@ -43,6 +43,8 @@ class _Tiff:
     def value(self, entry):
         typ, cnt, raw = entry
         e = self.e
+        if not cnt:  # damaged entry without a value
+            return None
         if typ == 2:
             return raw.split(b"\0")[0].decode("latin-1").strip()
         if typ == 3:

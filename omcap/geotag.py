@@ -183,7 +183,10 @@ def read_position(path):
             pass
     if os.path.isfile(side):
         with open(side, "rb") as f:
-            pos = _from_xmp(f.read(64 * 1024))
+            try:
+                pos = _from_xmp(f.read(64 * 1024))
+            except ValueError:  # damaged sidecar: the EXIF may still have it
+                pos = None
             if pos:
                 return pos
     return exif.gps_position(data) if ext in (".jpg", ".jpeg") else None

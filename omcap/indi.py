@@ -109,7 +109,13 @@ class AppCamera:
             end = time.monotonic() + seconds
             while time.monotonic() < end and not abort.is_set():
                 abort.wait(min(0.2, max(0.0, end - time.monotonic())))
-            self.client.post_json("/api/take", {"action": "stop"}, timeout=120.0 + seconds)
+            try:
+                self.client.post_json("/api/take", {"action": "stop"}, timeout=120.0 + seconds)
+            except ApiError:
+                if (self.client.get_json("/api/state") or {}).get("take") is None:
+                    raise  # not running any more, or the app cannot tell
+                time.sleep(1.0)
+                self.client.post_json("/api/take", {"action": "stop"}, timeout=120.0 + seconds)
             # noise reduction after the exposure (same budget as the app's Wi-Fi watchdog)
             wait = NR_BASE + min(seconds * 1.2, NR_MAX)
         else:
@@ -247,6 +253,8 @@ class Client(threading.Thread):
             chosen = next((k for k, v in on.items() if v), None)
             state = "Ok"
             try:
+                if not self.connected or chosen is None:
+                    raise ApiError("not connected" if chosen else "no value chosen")
                 self.server.camera.set_iso(chosen)
             except (ApiError, TypeError) as e:
                 print("INDI: ISO %s refused: %s" % (chosen, e), flush=True)
